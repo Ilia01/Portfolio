@@ -27,7 +27,9 @@ export type Filter =
   | "invert"
   | "hue-rotate";
 export type Colour = "background" | "color" | "border" | "fill" | "stroke";
-export type Prop = Plain | Colour | "clip";
+/** Anything less usual that something animates, "css.mask-size" or "attr.cx", with its value the way it's written. */
+export type Look = `css.${string}` | `attr.${string}`;
+export type Prop = Plain | Colour | Look | "clip";
 /** A number, a colour as it's written in CSS, or every number in a clip-path. */
 export type Value = number | string | number[];
 
@@ -36,12 +38,17 @@ export type Ease =
   | { t: "bezier"; p: [number, number, number, number] }
   | { t: "back"; m: "in" | "out" | "inOut"; s: number }
   | { t: "elastic"; a: number; p: number }
-  | { t: "spring"; w: number; z: number }
+  /** speed, damping and the push it starts with, all against its own duration. springOf() has them as they're typed */
+  | { t: "spring"; w: number; z: number; v?: number }
   | { t: "steps"; n: number }
   /** a smooth line through x0, y0, x1, y1 and so on */
   | { t: "path"; p: number[] };
 
-export type Values = Partial<Record<Plain, number>> & { clip?: number[] };
+export type Values = Partial<Record<Plain, number>> & {
+  clip?: number[];
+  /** how far along its look is, from the first position to the last */
+  look?: number;
+};
 
 export type Layer = {
   id: number;
@@ -51,6 +58,18 @@ export type Layer = {
   /** left, top, right, bottom of whatever masks this layer */
   clip: [number, number, number, number] | null;
   origin: [number, number];
+  /** what it turns around when that isn't its middle: the way CSS has it, or a place in its SVG */
+  pivot?: { css?: string; svg?: [number, number] };
+  /** what a photo can't be made to do afterwards. It was put in a few positions between from and to */
+  look?: {
+    p: Look[];
+    from: string;
+    to: string;
+    /** it only moves: how far from its last place, x and y for every position */
+    slide?: [number, number][];
+    /** how many pictures there are in img, one below the other */
+    poses?: number;
+  };
   /** the way a line gets drawn; older recordings only say that it does */
   wipe: boolean | "right" | "left" | "up" | "down";
   /** its own box on the page, which a clip-path is measured in */
@@ -106,6 +125,18 @@ export type Motion = {
   id: string;
   name: string;
   selector: string;
+  /** what it is on the page, "path" or "li" */
+  tag?: string;
+  /** the element whose shadow root it's in, where a selector for the page doesn't reach */
+  host?: string;
+  /** in a scene of the mouse: it's the thing the mouse is on, or sits inside it */
+  within?: "self" | "inside";
+  /** nobody saw it before the click: hidden with visibility or display, or not on the page at all */
+  hidden?: "visibility" | "display" | "gone";
+  /** the display it has once it's there */
+  shown?: string;
+  /** the browser moved a picture of it: "view transition" */
+  via?: string;
   kind: "tween" | "raw";
   /** just true in older recordings */
   loop?: boolean | Loop;
@@ -129,8 +160,15 @@ export type Scene = {
   y: number;
   /** how many turns of the wheel in, on a page that doesn't scroll but takes the wheel itself */
   wheel?: number;
-  /** set when the scroll drives it. Then a second stands for `pace` px, counted from `from` px down the page */
-  by?: "scroll";
+  /** what drives it, when it isn't time passing. With scroll a second stands for `pace` px, counted from `from` px down the page */
+  by?: "scroll" | "hover" | "click";
+  /** what the mouse was on, x, y, width and height in the window */
+  who?: {
+    name: string;
+    selector: string;
+    tag?: string;
+    rect: [number, number, number, number];
+  };
   from?: number;
   pace?: number;
   width: number;

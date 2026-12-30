@@ -1,0 +1,189 @@
+<!doctype html>
+<meta charset="utf8" />
+<style>
+  body {
+    margin: 0;
+    font: 16px sans-serif;
+  }
+  .t {
+    width: 60px;
+    height: 24px;
+    background: #345;
+    margin: 6px 200px;
+  }
+  .col {
+    position: absolute;
+    top: 0;
+    left: 460px;
+  }
+  #looks .t {
+    width: 160px;
+    height: 34px;
+  }
+  .corner {
+    transform-origin: 0 100%;
+  }
+  @property --part {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 0%;
+  }
+  .paint {
+    background: linear-gradient(90deg, #c33 var(--part), #333 var(--part));
+  }
+  .masked {
+    mask-image: linear-gradient(#000 0 0);
+    mask-repeat: no-repeat;
+    mask-size: 0% 100%;
+  }
+  .glass {
+    background: #fff5;
+  }
+  .wipe {
+    background: linear-gradient(#a33, #a33) no-repeat 0 0 / 0% 100%;
+  }
+  .under {
+    position: relative;
+  }
+  .under::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 4px;
+    background: #c33;
+    transform-origin: 0 50%;
+    animation: under 0.8s 0.3s ease-in-out both;
+  }
+  @keyframes under {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  .fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    width: 260px;
+  }
+  .fold > div {
+    overflow: hidden;
+  }
+  .fold p {
+    margin: 0;
+    height: 120px;
+    background: #dcb;
+  }
+  .fold.on {
+    grid-template-rows: 1fr;
+  }
+  .pad {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.4s linear;
+    width: 260px;
+    background: #bcd;
+  }
+  .pad.on {
+    max-height: 90px;
+  }
+  .row {
+    width: 260px;
+    height: 10px;
+    background: #888;
+    margin: 3px 0;
+  }
+  .grow {
+    display: flex;
+    width: 400px;
+    height: 40px;
+  }
+  .grow div {
+    flex: 1 1 0;
+    background: #484;
+    border: 1px solid #fff;
+    transition: flex-grow 0.3s ease-in-out;
+  }
+  .grow div:hover {
+    flex-grow: 3;
+  }
+  .quick {
+    transition: transform 0.1s;
+  }
+  button {
+    width: 120px;
+    height: 24px;
+    display: block;
+  }
+  #page {
+    position: relative;
+  }
+  .flips {
+    display: flex;
+    width: 500px;
+    height: 50px;
+  }
+  .flips.right {
+    justify-content: flex-end;
+  }
+  .flips i {
+    width: 50px;
+    height: 50px;
+    background: #a4a;
+  }
+</style>
+<body>
+  <div id="page">
+    <div id="turns">
+      <svg viewBox="0 0 100 60" width="200" height="120" style="float: right">
+        <rect data-id="hand" x="48" y="10" width="4" height="20" />
+      </svg>
+    </div>
+    <div id="looks" class="col">
+      <div class="t masked" data-id="mask"></div>
+      <div class="t glass" data-id="glass"></div>
+      <div class="t paint" data-id="paint"></div>
+      <div class="t wipe" data-id="wipe"></div>
+      <div class="t" data-id="shadow"></div>
+      <div class="t" data-id="clip"></div>
+      <div class="t under"></div>
+      <svg width="200" height="60" style="display: block; margin: 6px 200px">
+        <path data-id="morph" d="M0 30 L100 0 L200 30 Z" fill="#a33" />
+        <circle data-id="dot" cx="10" cy="50" r="5" />
+      </svg>
+      <div style="position: relative; height: 30px">
+        <div
+          data-id="left"
+          style="
+            position: absolute;
+            left: 0;
+            width: 24px;
+            height: 24px;
+            background: #a60;
+          "
+        ></div>
+      </div>
+    </div>
+    <div id="hands" style="padding: 20px">
+      <button class="b-fold" aria-expanded="false">rows</button>
+      <div class="fold">
+        <div><p>text</p></div>
+      </div>
+      <button class="b-pad" aria-expanded="false">max</button>
+      <div class="pad"><p style="height: 200px; margin: 0">text</p></div>
+      <div class="rows"></div>
+      <button class="b-flip" aria-expanded="false">flip</button>
+      <div class="flips"><i></i></div>
+      <button class="b-view" aria-expanded="false">view</button>
+      <div class="flips two"><i style="view-transition-name: box"></i></div>
+      <div class="grow">
+        <div data-id="first"></div>
+        <div></div>
+        <div></div>
+      </div>
+    </div>
+    <div class="many"></div>
+  </div>
+</body>
+<script src="/js"></script>

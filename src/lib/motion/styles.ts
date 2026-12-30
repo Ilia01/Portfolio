@@ -1,7 +1,16 @@
-import { toCss } from "./css";
+import { cssEase, toCss } from "./css";
 import { easeFn } from "./ease";
-import { filterOf, isFilter, loopOf, shapeOf } from "./play";
-import type { Filter, Member, Motion, Prop, Scene } from "./types";
+import {
+  filterOf,
+  isFilter,
+  isLook,
+  loopOf,
+  numbersIn,
+  pivotOf,
+  shapeOf,
+} from "./play";
+import { slotsOf, type Slot } from "./slots";
+import type { Filter, Layer, Member, Motion, Prop, Scene } from "./types";
 
 /** The same motions without a library: keyframes, and the scroll as a timeline where that's what drives them. */
 
@@ -20,6 +29,8 @@ export function own(m: Motion, k: Prop, side: 0 | 1): string[] | null {
   const all = [...m.members]
     .sort((a, b) => a.layer - b.layer)
     .map((a) => a.props[k]?.[side]);
+  if (isLook(k))
+    return all.every((v) => v === all[0]) ? null : (all as string[]);
   if (typeof all[0] !== "number") return null;
   if (all.every((v) => Math.abs((v as number) - (all[0] as number)) < 0.02))
     return null;
@@ -39,9 +50,46 @@ const UNITS: Partial<Record<Prop, string>> = {
   radius: "px",
   spacing: "px",
 };
-const variable = (k: Prop, side: 0 | 1) => `--${k}-${side ? "to" : "from"}`;
+export const variable = (k: Prop, side: 0 | 1) =>
+  `--${k.replace(/^(css|attr)\.-*/, "")}-${side ? "to" : "from"}`;
+/** An unusual property as a line of CSS. An SVG's cx and r are properties, too, but its points aren't. */
+const lookLine = (k: string, v: string) => {
+  const [where, name] = [
+    k.slice(0, k.indexOf(".")),
+    k.slice(k.indexOf(".") + 1),
+  ];
+  if (where === "css") return `${name}: ${v};`;
+  if (name === "d") return `d: path("${v}");`;
+  if (/^(cx|cy|r|rx|ry|x|y|width|height)$/.test(name))
+    return `${name}: ${v}${/\d$/.test(v) ? "px" : ""};`;
+  return `/* ${name} can’t be animated in CSS, it goes to ${v} */`;
+};
+/** A variable changes at once unless the browser knows what kind of value it holds. */
+export function registered(list: Motion[]) {
+  const all = new Map<string, [syntax: string, first: string]>();
+  for (const m of list)
+    for (const [k, v] of Object.entries(m.members[0].props))
+      if (k.startsWith("css.--") && numbersIn(String(v![0])).length === 1) {
+        const from = String(v![0]),
+          kind =
+            { "%": "percentage", px: "length", deg: "angle" }[
+              from.match(/[a-z%]+$/)?.[0] ?? ""
+            ] ?? "number";
+        all.set(k.slice(4), [`<${kind}>`, from]);
+      }
+  return [...all];
+}
 
-function state(motion: Motion, m: Member, side: 0 | 1, scene: Scene): string[] {
+/** What it looks like at the start or at the end, a line for every property. */
+export function state(
+  motion: Motion,
+  m: Member,
+  side: 0 | 1,
+  scene: Scene,
+  slot?: Slot,
+  /** its own number written out, where a variable won't do */
+  plain = false,
+): string[] {
   const p = m.props,
     layer = scene.layers.find((l) => l.id === m.layer),
     out: string[] = [],
@@ -49,7 +97,7 @@ function state(motion: Motion, m: Member, side: 0 | 1, scene: Scene): string[] {
     has = (...k: Prop[]) => k.some((q) => p[q]),
     // a number with its unit, or the variable that each one has its own number in
     n = (k: Prop, none = 0, d = 2) =>
-      own(motion, k, side)
+      !plain && own(motion, k, side)
         ? `var(${variable(k, side)})`
         : num(v(k) ?? none, d) + (UNITS[k] ?? "");
   const t: string[] = [];
@@ -64,7 +112,12 @@ function state(motion: Motion, m: Member, side: 0 | 1, scene: Scene): string[] {
       y = n("scaleY", 1, 3);
     t.push(x === y ? `scale(${x})` : `scale(${x}, ${y})`);
   }
-  if (t.length) out.push(`transform: ${t.join(" ")};`);
+  if (slot?.own === "translate")
+    out.push(`translate: ${n("x")} ${n("y")}${p.z ? ` ${n("z")}` : ""};`);
+  else if (slot?.own === "rotate") out.push(`rotate: ${n("rotate")};`);
+  else if (slot?.own === "scale")
+    out.push(`scale: ${n("scaleX", 1, 3)} ${n("scaleY", 1, 3)};`);
+  else if (t.length) out.push(`transform: ${t.join(" ")};`);
   const filters = (Object.keys(p) as Prop[]).filter(isFilter);
   if (filters.length)
     out.push(
@@ -74,6 +127,17 @@ function state(motion: Motion, m: Member, side: 0 | 1, scene: Scene): string[] {
     if (/^(x|y|z|scale[XY]|rotate[XY]?|skew[XY])$/.test(k) || isFilter(k))
       continue;
     const x = p[k]![side];
+    if (isLook(k)) {
+      out.push(
+        lookLine(
+          k,
+          !plain && own(motion, k, side)
+            ? `var(${variable(k, side)})`
+            : String(x),
+        ),
+      );
+      continue;
+    }
     const text = Array.isArray(x)
       ? shapeOf(layer?.shape ?? "none", x)
       : typeof x === "string"
@@ -83,125 +147,291 @@ function state(motion: Motion, m: Member, side: 0 | 1, scene: Scene): string[] {
           : n(k, 0, k === "opacity" ? 3 : 2);
     out.push(`${NAMES[k] ?? k}: ${text};`);
   }
+  if (motion.hidden && motion.hidden !== "gone")
+    out.push(
+      motion.hidden === "visibility"
+        ? `visibility: ${side ? "visible" : "hidden"};`
+        : `display: ${side ? motion.shown : "none"};`,
+    );
+  // the point it turns around never changes, but where this ends up there's no other place to say it
+  if (plain) out.push(...around(layer, p));
   return out;
 }
+const around = (layer: Layer | undefined, props: object) => {
+  const at = pivotOf(layer, props);
+  if (!at) return [];
+  return [
+    `transform-origin: ${at.css ?? at.svg!.map((v) => `${num(v)}px`).join(" ")};`,
+  ];
+};
+const known = (list: Motion[]) =>
+  registered(list).map(
+    ([name, [syntax, first]]) =>
+      `@property ${name} {\n  syntax: "${syntax}";\n  inherits: true;\n  initial-value: ${first};\n}`,
+  );
 
 export function toStyles(motions: Motion[], scene: Scene): string {
   const list = motions.filter((m) => m.kind === "tween");
   if (!list.length)
     return "/* Nothing here follows an easing, so there is no code to copy. */";
+  if (scene.who) return touched(list, scene);
   const names = new Map<string, number>(),
-    scroll = scene.by === "scroll";
-  return list
-    .map((m) => {
-      const plain =
-          m.name
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^[-\d]+|-+$/g, "")
-            .slice(0, 24)
-            .replace(/-$/, "") || "move",
-        n = (names.get(plain) ?? 0) + 1,
-        // keyframes belong to the whole page, so the name says which scene they're from
-        at = +m.id.split(".")[0],
-        name = `${plain}${at || n > 1 ? `-${at + 1}` : ""}${n > 1 ? `-${n}` : ""}`;
-      names.set(plain, n);
-      const loop = loopOf(m),
-        first = [...m.members].sort((a, b) => a.layer - b.layer)[0],
-        // the wait between two rounds has to be part of the keyframes
-        waits = !!loop && ((loop.moves ?? 1) > 1 || !!loop.wait),
-        bounces = waits && loop.yoyo,
-        whole = waits ? loop.period : m.dur,
-        until = `${num((m.dur / whole) * 100, 1)}%`,
-        ease =
-          m.ease?.t === "steps"
-            ? `steps(${m.ease.n + 1}, jump-none)`
-            : toCss(easeFn(m.ease)).value,
-        body = (l: string[], pad: string) => l.map((x) => pad + x).join("\n");
-      const when = (t: number) => `${num((t / whole) * 100, 1)}%`,
-        from = body(state(m, first, 0, scene), "    "),
-        to = body(state(m, first, 1, scene), "    "),
-        turn = m.dur + (loop?.wait ?? 0),
-        timed = (css: string) => `    animation-timing-function: ${css};`;
-      const frames = [
-        `@keyframes ${name} {`,
-        "  from {",
-        ...(waits ? [timed(ease)] : []),
-        from,
-        "  }",
-        ...(bounces
-          ? [
-              `  ${when(m.dur)} {`,
-              to,
-              "  }",
-              `  ${when(turn)} {`,
-              // the same curve, backwards
-              timed(toCss((x) => 1 - easeFn(m.ease)(1 - x)).value),
-              to,
-              "  }",
-              `  ${when(turn + m.dur)}, to {`,
-              from,
-              "  }",
-            ]
-          : [`  ${waits ? `${until}, to` : "to"} {`, to, "  }"]),
-        "}",
+    scroll = scene.by === "scroll",
+    slots = slotsOf(list),
+    // every animation of an element has to be in the same rule, a second one would replace the first
+    rules = new Map<
+      string,
+      { notes: string[]; rule: string[]; runs: string[][]; frames: string[] }
+    >();
+  for (const m of list) {
+    const slot = slots.get(m)!;
+    const plain =
+        m.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^[-\d]+|-+$/g, "")
+          .slice(0, 24)
+          .replace(/-$/, "") || "move",
+      n = (names.get(plain) ?? 0) + 1,
+      // keyframes belong to the whole page, so the name says which scene they're from
+      at = +m.id.split(".")[0],
+      name = `${plain}${at || n > 1 ? `-${at + 1}` : ""}${n > 1 ? `-${n}` : ""}`;
+    names.set(plain, n);
+    const loop = loopOf(m),
+      first = [...m.members].sort((a, b) => a.layer - b.layer)[0],
+      // the wait between two rounds has to be part of the keyframes
+      waits = !!loop && ((loop.moves ?? 1) > 1 || !!loop.wait),
+      bounces = waits && loop.yoyo,
+      whole = waits ? loop.period : m.dur,
+      until = `${num((m.dur / whole) * 100, 1)}%`,
+      ease = cssEase(m.ease),
+      body = (l: string[], pad: string) => l.map((x) => pad + x).join("\n");
+    const when = (t: number) => `${num((t / whole) * 100, 1)}%`,
+      from = body(state(m, first, 0, scene, slot), "    "),
+      to = body(state(m, first, 1, scene, slot), "    "),
+      turn = m.dur + (loop?.wait ?? 0),
+      timed = (css: string) => `    animation-timing-function: ${css};`;
+    const frames = [
+      `@keyframes ${name} {`,
+      "  from {",
+      ...(waits ? [timed(ease)] : []),
+      from,
+      "  }",
+      ...(bounces
+        ? [
+            `  ${when(m.dur)} {`,
+            to,
+            "  }",
+            `  ${when(turn)} {`,
+            // the same curve, backwards
+            timed(toCss((x) => 1 - easeFn(m.ease)(1 - x)).value),
+            to,
+            "  }",
+            `  ${when(turn + m.dur)}, to {`,
+            from,
+            "  }",
+          ]
+        : [`  ${waits ? `${until}, to` : "to"} {`, to, "  }"]),
+      "}",
+    ];
+    const count = loop
+      ? loop.times
+        ? ` ${loop.times * (loop.yoyo && !bounces ? 2 : 1)}`
+        : " infinite"
+      : "";
+    const fill = slot.later ? "forwards" : "both",
+      rule: string[] = [];
+    let run: string[];
+    if (scroll) {
+      const y = scene.from! + m.start * scene.pace!;
+      run = [
+        `${name} ${ease} ${fill}`,
+        `${Math.round(y)}px ${Math.round(y + m.dur * scene.pace!)}px`,
       ];
-      const count = loop
-        ? loop.times
-          ? ` ${loop.times * (loop.yoyo && !bounces ? 2 : 1)}`
-          : " infinite"
-        : "";
-      const rule: string[] = [];
-      if (scroll) {
-        const y = scene.from! + m.start * scene.pace!;
-        rule.push(
-          `animation: ${name} ${ease} both;`,
-          "animation-timeline: scroll();",
-          `animation-range: ${Math.round(y)}px ${Math.round(y + m.dur * scene.pace!)}px;`,
-        );
-      } else {
-        rule.push(
-          `animation: ${name} ${num(whole)}s ${waits ? "linear" : ease}${m.start > 0.004 ? ` ${num(m.start)}s` : ""}${count}${loop?.yoyo && !bounces ? " alternate" : ""} both;`,
-        );
-        if (m.step)
-          rule.push(
-            `animation-delay: calc(${num(m.start)}s + var(--i) * ${num(m.step, 3)}s);`,
+    } else {
+      const wait = m.step
+        ? ` calc(${num(m.start)}s + var(--i) * ${num(m.step, 3)}s)`
+        : m.start > 0.004
+          ? ` ${num(m.start)}s`
+          : "";
+      run = [
+        `${name} ${num(whole)}s ${waits ? "linear" : ease}${wait}${count}${loop?.yoyo && !bounces ? " alternate" : ""} ${fill}`,
+      ];
+    }
+    if (first.props.dash)
+      rule.push(
+        `stroke-dasharray: ${num(Math.max(...(first.props.dash as number[])))};`,
+      );
+    rule.push(
+      ...around(
+        scene.layers.find((l) => l.id === first.layer),
+        first.props,
+      ),
+    );
+    const notes: string[] = m.host
+      ? [`/* this has to go inside ${m.host}, into its shadow root */`]
+      : [];
+    if (!scroll && m.on)
+      notes.push(
+        `/* ${m.on.trigger || m.on.each ? "add .seen once it scrolls into view" : `add .seen once the page is ${m.on.y}px down`} */`,
+      );
+    if (scroll && m.on?.pin)
+      notes.push(
+        `/* the page holds still for this: position: sticky, in a box ${Math.round(m.dur * scene.pace!)}px taller */`,
+      );
+    if (m.step && !scroll)
+      notes.push(
+        m.from
+          ? "/* --i is its place in the order they start, from 0 */"
+          : "/* --i is its place among them, from 0 */",
+      );
+    for (const k of Object.keys(first.props) as Prop[])
+      for (const side of [0, 1] as const) {
+        const list = own(m, k, side);
+        if (list)
+          notes.push(
+            `/* ${variable(k, side)} is different for each: ${list.join(", ")} */`,
           );
       }
-      if (first.props.dash)
-        rule.unshift(
-          `stroke-dasharray: ${num(Math.max(...(first.props.dash as number[])))};`,
-        );
-      const notes: string[] = [];
-      if (!scroll && m.on)
-        notes.push(
-          `/* ${m.on.trigger || m.on.each ? "add .seen once it scrolls into view" : `add .seen once the page is ${m.on.y}px down`} */`,
-        );
-      if (scroll && m.on?.pin)
-        notes.push(
-          `/* the page holds still for this: position: sticky, in a box ${Math.round(m.dur * scene.pace!)}px taller */`,
-        );
-      if (m.step && !scroll)
-        notes.push(
-          m.from
-            ? "/* --i is its place in the order they start, from 0 */"
-            : "/* --i is its place among them, from 0 */",
-        );
-      for (const k of Object.keys(first.props) as Prop[])
-        for (const side of [0, 1] as const) {
-          const list = own(m, k, side);
-          if (list)
-            notes.push(
-              `/* ${variable(k, side)} is different for each: ${list.join(", ")} */`,
-            );
-        }
-      const sel = m.selector
-        .split(", ")
-        .map((s) => (!scroll && m.on ? `${s}.seen` : s))
-        .join(",\n");
-      return [...notes, `${sel} {`, body(rule, "  "), "}", ...frames].join(
-        "\n",
-      );
-    })
-    .join("\n\n");
+    const sel = m.selector
+      .split(", ")
+      .map((s) => (!scroll && m.on ? `${s}.seen` : s))
+      // outside of its shadow root this finds nothing, and there it can't do any harm
+      .map((s) => (m.host ? `:host ${s}` : s))
+      .join(",\n");
+    const same = rules.get(sel);
+    if (same) {
+      same.notes.push(...notes.filter((n) => !same.notes.includes(n)));
+      same.rule.push(...rule);
+      same.runs.push(run);
+      same.frames.push(...frames);
+    } else rules.set(sel, { notes, rule, runs: [run], frames });
+  }
+  const joined = (name: string, all: string[]) =>
+    `${name}:${all.length > 1 ? "\n    " : " "}${all.join(",\n    ")};`;
+  return [
+    ...known(list),
+    ...[...rules].map(([sel, { notes, rule, runs, frames }]) =>
+      [
+        ...notes,
+        `${sel} {`,
+        ...[
+          ...rule,
+          joined(
+            "animation",
+            runs.map((r) => r[0]),
+          ),
+          ...(scroll
+            ? [
+                "animation-timeline: scroll();",
+                joined(
+                  "animation-range",
+                  runs.map((r) => r[1]),
+                ),
+              ]
+            : []),
+        ].map((l) => `  ${l}`),
+        "}",
+        ...frames,
+      ].join("\n"),
+    ),
+  ].join("\n\n");
+}
+
+/** What an element looks like when nobody has done anything to it. */
+const plainly =
+  /^(transform: (translate\(0px, 0px\)|scale\(1\)|rotate\(0deg\)|[ ])+;|opacity: 1;|translate: 0px 0px;|scale: 1 1;|rotate: 0deg;)$/;
+
+/** Hovering and clicking: a transition there and the same one back. */
+function touched(list: Motion[], scene: Scene): string {
+  const { selector: who } = scene.who!,
+    hover = scene.by === "hover",
+    slots = slotsOf(list),
+    rules = new Map<
+      string,
+      {
+        sel: string;
+        on: string;
+        rest: string[];
+        then: string[];
+        runs: string[];
+        notes: string[];
+      }
+    >();
+  for (const m of list) {
+    const first = [...m.members].sort((a, b) => a.layer - b.layer)[0],
+      slot = slots.get(m)!;
+    // only the first move of several, a transition has no second
+    if (slot.later) continue;
+    const from = state(m, first, 0, scene, slot),
+      to = state(m, first, 1, scene, slot),
+      ease = cssEase(m.ease),
+      wait = m.step
+        ? ` calc(${num(m.start)}s + var(--i) * ${num(m.step, 3)}s)`
+        : m.start > 0.02
+          ? ` ${num(m.start)}s`
+          : "",
+      sels = m.selector.split(", "),
+      on = sels
+        .map((s) =>
+          !hover
+            ? `${s}.open`
+            : m.within === "self"
+              ? `${who}:hover`
+              : m.within === "inside"
+                ? s.startsWith(`${who} `) || s.startsWith(`${who}::`)
+                  ? `${who}:hover${s.slice(who.length)}`
+                  : `${who}:hover :is(${s})`
+                : `body:has(${who}:hover) ${s}`,
+        )
+        .join(",\n"),
+      sel = m.within === "self" ? who : sels.join(",\n");
+    const r = rules.get(on) ?? {
+      sel,
+      on,
+      rest: [],
+      then: [],
+      runs: [],
+      notes: [],
+    };
+    rules.set(on, r);
+    r.rest.push(
+      ...from.filter((l) => !plainly.test(l)),
+      ...around(
+        scene.layers.find((l) => l.id === first.layer),
+        first.props,
+      ).filter((l) => !r.rest.includes(l)),
+    );
+    r.then.push(...to);
+    r.runs.push(
+      ...to.map((l) => {
+        const p = l.split(":")[0];
+        return `${p} ${num(m.dur)}s ${p === "display" ? "allow-discrete" : ease}${wait}`;
+      }),
+    );
+    if (m.step && !r.notes.length)
+      r.notes.push("/* --i is its place among them, from 0 */");
+  }
+  return [
+    ...known(list),
+    ...(hover
+      ? []
+      : [
+          `/* a click on ${who} puts .open on these, and takes it off again */`,
+        ]),
+    [...rules.values()]
+      .map((r) =>
+        [
+          ...r.notes,
+          `${r.sel} {`,
+          ...r.rest.map((l) => `  ${l}`),
+          `  transition:${r.runs.length > 1 ? "\n    " : " "}${r.runs.join(",\n    ")};`,
+          "}",
+          `${r.on} {`,
+          ...r.then.map((l) => `  ${l}`),
+          "}",
+        ].join("\n"),
+      )
+      .join("\n\n"),
+  ].join("\n");
 }

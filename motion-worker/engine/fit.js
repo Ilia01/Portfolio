@@ -54,17 +54,25 @@ const bez = (a, b, c, d) => (x) => {
   }
   return 3 * (1 - u) ** 2 * u * b + 3 * (1 - u) * u * u * d + u ** 3;
 };
-const spring = (w, z) => (x) => {
-  if (z < 1) {
-    const wd = w * Math.sqrt(1 - z * z);
-    return (
-      1 -
-      Math.exp(-z * w * x) *
-        (Math.cos(wd * x) + ((z * w) / wd) * Math.sin(wd * x))
-    );
-  }
-  return 1 - Math.exp(-w * x) * (1 + w * x);
-};
+/** A spring let go at 0 and pulled to 1. w and z are its speed and damping, v how fast it was already going. */
+const spring =
+  (w, z, v = 0) =>
+  (x) => {
+    if (x >= 1) return 1;
+    const a = z * w;
+    if (Math.abs(z - 1) < 1e-4) return 1 - Math.exp(-w * x) * (1 + (w - v) * x);
+    if (z < 1) {
+      const wd = w * Math.sqrt(1 - z * z);
+      return (
+        1 -
+        Math.exp(-a * x) *
+          (Math.cos(wd * x) + ((a - v) / wd) * Math.sin(wd * x))
+      );
+    }
+    const q = w * Math.sqrt(z * z - 1),
+      A = (a + q - v) / (2 * q);
+    return 1 - A * Math.exp((q - a) * x) - (1 - A) * Math.exp((-q - a) * x);
+  };
 function nm(f, x0, st, it = 220) {
   const n = x0.length;
   let S = [
@@ -186,15 +194,166 @@ function segments(T, hz, gap = 5) {
       if (a < 0) a = i - 1;
       still = 0;
     } else if (a >= 0 && (++still >= gap || i === v.length)) {
-      const e = i - still;
+      let e = i - still;
+      const least =
+          (Math.max(...v.slice(a, e + 1)) - Math.min(...v.slice(a, e + 1))) *
+          0.02,
+        d = (k) => Math.abs(v[k + 1] - v[k]),
+        /** One step far bigger than the ones next to it: it was put there, and moves from there on. */
+        leap = (k, one, two) =>
+          d(one) > 0 &&
+          d(two) > 0 &&
+          d(k) > least &&
+          d(k) > 4 * Math.max(d(one), d(two)) &&
+          (d(k) > 20 * d(one) || (v[k + 1] - v[k]) * (v[one + 1] - v[one]) < 0);
+      if (e - a >= 6 && leap(a, a + 1, a + 2)) {
+        S.push({ jump: true, t0: (a + f0) / hz, v: [v[a], v[a + 1]] });
+        a++;
+      }
+      let after;
+      if (e - a >= 6 && leap(e - 1, e - 2, e - 3)) {
+        after = { jump: true, t0: (e - 1 + f0) / hz, v: [v[e - 1], v[e]] };
+        e--;
+      }
       if (e - a >= 4)
         S.push({ t0: (a + f0) / hz, t1: (e + f0) / hz, v: v.slice(a, e + 1) });
       else S.push({ jump: true, t0: (a + f0) / hz, v: [v[a], v[e]] });
+      if (after) S.push(after);
       a = -1;
       still = 0;
     }
   }
   return S;
+}
+/**
+ * The spring behind a movement. It never quite gets there, libraries stop it once it's close enough, so the last sample
+ * says nothing about it.
+ */
+function asSpring(p, hz, D, idx) {
+  const at = idx.filter((i) => i < p.length - 1),
+    ok = ([w, z, s, v = 0]) =>
+      w > 0.5 &&
+      w < 400 &&
+      z > 0.02 &&
+      z < 6 &&
+      Math.abs(s) < 2.5 / hz &&
+      Math.abs(v) < 80,
+    off = ([w, z, s, v]) => {
+      const E = spring(w, z, v);
+      return at.map((i) => E(Math.max(0, (i / hz - s) / D)) - p[i]);
+    },
+    rms = (x) => {
+      if (!ok(x)) return 9;
+      const r = off(x);
+      return Math.sqrt(r.reduce((a, b) => a + b * b, 0) / r.length);
+    },
+    best = (seeds, st) => {
+      let b = [9];
+      for (const x of seeds) {
+        let r = nm(rms, x, st(x), 160);
+        if (r[0] > 0.2) continue;
+        const l = lm(off, r[1], ok);
+        if (l[0] < r[0]) r = l;
+        if (r[0] < b[0]) b = r;
+        if (b[0] < 2e-4) break;
+      }
+      return b;
+    };
+  // how often it swings past tells how fast it is
+  let swings = 0;
+  for (let i = 1; i < p.length - 1; i++)
+    if ((p[i] - 1) * (p[i - 1] - 1) < 0 && Math.abs(p[i] - p[i - 1]) > 1e-4)
+      swings++;
+  const seeds = [
+    ...(swings ? [[Math.PI * (swings + 0.5), 0.35, 0]] : []),
+    ...[
+      [8, 0.9],
+      [14, 0.5],
+      [25, 0.3],
+      [12, 0.2],
+      [10, 1.6],
+    ].map((q) => [...q, 0]),
+  ];
+  let r = best(seeds, (x) => [x[0] * 0.3, 0.15, 1 / hz]);
+  if (r[0] > 4e-4) {
+    // something was pushing it when it was let go
+    const from = r[0] < 9 ? [r[1], ...seeds] : seeds,
+      q = best(
+        from.flatMap((x) => [
+          [...x, 3],
+          [...x, -3],
+        ]),
+        (x) => [x[0] * 0.3, 0.15, 1 / hz, 2],
+      );
+    if (q[0] < r[0] * 0.5) r = q;
+  }
+  if (r[0] === 9) return null;
+  const [w, z, s, v = 0] = r[1];
+  let spec = { w, z, v },
+    miss = r[0],
+    start = s;
+  // the numbers somebody typed. How heavy it is can't be seen, twice the weight on twice the spring moves the same
+  const k = (w / D) ** 2,
+    c = (2 * z * w) / D;
+  typed: for (const a of [50, 10, 5, 1])
+    for (const b of [10, 5, 1, 0.5]) {
+      const K = Math.round(k / a) * a,
+        C = Math.round(c / b) * b;
+      if (!K || !C || Math.abs(K - k) > k * 0.03 || Math.abs(C - c) > c * 0.03)
+        continue;
+      const W = Math.sqrt(K) * D,
+        Z = C / (2 * Math.sqrt(K)),
+        q = nm(
+          ([s, v]) => rms([W, Z, s, v]),
+          [s, v],
+          [0.3 / hz, v ? v * 0.05 : 0],
+          60,
+        );
+      if (q[0] < miss * 1.5 + 3e-4) {
+        spec = { w: W, z: Z, v: q[1][1] };
+        miss = q[0];
+        start = q[1][0];
+        break typed;
+      }
+    }
+  // A heavy brake hides the stiffness: all that shows is how slowly it creeps in, and many pairs do that alike. So the
+  // roundest pair that does it as well is the likely one.
+  if (z > 1.2) {
+    let least = 9;
+    for (const [a, b] of [
+      [100, 10],
+      [50, 10],
+      [50, 5],
+      [10, 5],
+    ]) {
+      if (least < 9) break;
+      for (let K = a; K < k * 1.8; K += a) {
+        const C = Math.round((c * K) / k / b) * b;
+        if (K < k * 0.55 || !C) continue;
+        const W = Math.sqrt(K) * D,
+          Z = C / (2 * Math.sqrt(K)),
+          q = nm(([s]) => rms([W, Z, s, 0]), [start], [0.3 / hz], 40);
+        if (q[0] < Math.min(least, r[0] * 1.6 + 1e-3)) {
+          least = q[0];
+          spec = { w: W, z: Z, v: 0 };
+          miss = q[0];
+          start = q[1][0];
+        }
+      }
+    }
+  }
+  return {
+    spec: {
+      t: "spring",
+      w: +spec.w.toFixed(4),
+      z: +spec.z.toFixed(4),
+      ...(spec.v && { v: +spec.v.toFixed(3) }),
+    },
+    rms: miss,
+    start,
+    dur: D,
+    E: spring(spec.w, spec.z, spec.v),
+  };
 }
 /** `noise` is how far off the samples themselves can be, as a part of the whole movement: colours come in whole steps. */
 function fit(seg, hz, noise = 0) {
@@ -356,33 +515,14 @@ function fit(seg, hz, noise = 0) {
           E: elOut(r[1][2], r[1][3]),
         });
       }
-      for (const [w, z] of [
-        [8, 0.9],
-        [14, 0.5],
-        [25, 0.3],
-        [12, 0.2],
-      ]) {
-        const r = nm(
-          (x) =>
-            x[0] <= 0 || x[1] <= 0.02 || x[1] > 1.3
-              ? 9
-              : err(spring(x[0], x[1]), x[2], D, some),
-          [w, z, 0],
-          [w * 0.3, 0.15, 1 / hz],
-          300,
-        );
-        const W = r[1][0] / D,
-          Z = r[1][1];
-        c.push({
-          spec: { t: "spring", w: +r[1][0].toFixed(3), z: +Z.toFixed(3) },
-          rms: r[0],
-          start: r[1][2],
-          dur: D,
-          E: spring(r[1][0], Z),
-        });
-      }
+      const sp = asSpring(p, hz, D, idx);
+      if (sp) c.push(sp);
     }
     c.sort((a, b) => a.rms - b.rms);
+    // elastic.out is a spring that gets a push, so both fit. The one with less to say about it is right
+    const plain =
+      c[0].spec.v && c.find((q) => q.spec.t !== "spring" && q.rms < 1.5e-3);
+    if (plain) c.unshift(plain);
     if (c[0].rms < best.rms * 0.7 && c[0].rms < best.rms - noise * 0.3)
       best = c[0];
   }
@@ -552,7 +692,7 @@ function curve(e) {
         ? inout(backIn(e.s))
         : backIn(e.s);
   if (e.t === "elastic") return elOut(e.a, e.p);
-  if (e.t === "spring") return spring(e.w, e.z);
+  if (e.t === "spring") return spring(e.w, e.z, e.v);
   // GSAP counts the resting places, so steps(8) changes 8 times and holds the last one too
   if (e.t === "steps")
     return (x) => Math.min(e.n, Math.floor(x * (e.n + 1) + 1e-6)) / e.n;

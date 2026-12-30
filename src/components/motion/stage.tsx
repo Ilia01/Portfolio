@@ -56,6 +56,9 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
       el.style.filter = s.filter;
       const cut = cuts.current.get(l.id);
       if (cut) cut.style.clipPath = s.shape;
+      const poses = l.look?.poses;
+      if (poses)
+        el.style.setProperty("--pose", `${(-100 * s.pose) / poses}%`);
     }
   };
   useImperativeHandle(ref, () => ({ seek: paint }));
@@ -199,7 +202,22 @@ function Cut({
   );
 }
 
-function Photo({ layer: { rect, img } }: { layer: Layer }) {
+function Photo({ layer: { rect, img, look } }: { layer: Layer }) {
+  if (look?.poses)
+    return (
+      <div
+        className="ms-pose"
+        style={{ left: rect[0], top: rect[1], width: rect[2], height: rect[3] }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={img}
+          alt=""
+          draggable={false}
+          style={{ width: "100%", height: `${look.poses * 100}%` }}
+        />
+      </div>
+    );
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -295,6 +313,9 @@ function Trail({
           clipPath: s.clipPath,
           filter: s.filter,
           opacity: 0.2,
+          ...(layer.look?.poses && {
+            "--pose": `${(-100 * s.pose) / layer.look.poses}%`,
+          }),
           transformOrigin: `${layer.origin[0]}px ${layer.origin[1]}px`,
         }}
       >

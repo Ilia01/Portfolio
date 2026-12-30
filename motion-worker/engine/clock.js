@@ -155,8 +155,36 @@
       return t;
     },
   });
+  // closed shadow roots don't show themselves later on, so every one is written down when it's made
+  const roots = new Map(),
+    attach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (o) {
+    const r = attach.call(this, o);
+    roots.set(this, r);
+    return r;
+  };
+  const shadow = (e) => roots.get(e) || e.shadowRoot;
+  // who listens to the mouse
+  const heard = new WeakMap(),
+    listen = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (type, ...a) {
+    const kind = /^(mouse|pointer)(enter|over)$/.test(type)
+      ? "enter"
+      : type === "click"
+        ? "click"
+        : null;
+    if (kind && this instanceof Element) {
+      if (!heard.has(this)) heard.set(this, new Set());
+      heard.get(this).add(kind);
+    }
+    return listen.call(this, type, ...a);
+  };
+  const nobody = new Set();
   const seek = (dt) => {
-    for (const a of document.getAnimations())
+    const all = document.getAnimations();
+    for (const [e, r] of roots)
+      if (e.isConnected) all.push(...r.getAnimations());
+    for (const a of all)
       if (
         !own.has(a) &&
         !done.has(a) &&
@@ -200,12 +228,17 @@
           if (drawing) return f.apply(this, a);
         };
     }
-  let holding = true;
-  (function hold() {
-    if (!holding) return;
-    seek(0);
-    R.st(hold, 4);
-  })();
+  let holding = false;
+  const hold = () => {
+    if (holding) return;
+    holding = true;
+    (function again() {
+      if (!holding) return;
+      seek(0);
+      R.st(again, 4);
+    })();
+  };
+  hold();
   const drain = () => {
     for (let n = 0; n < 500; n++) {
       let k = null,
@@ -221,6 +254,65 @@
       run(m.f, ...m.a);
     }
   };
+  // what each animation changes, by the names CSS has for it
+  const names = new WeakMap();
+  const variables = (name) => {
+    const out = new Map(),
+      walk = (rules) => {
+        for (const r of rules)
+          if (r instanceof CSSKeyframesRule) {
+            if (r.name !== name) continue;
+            for (const k of r.cssRules)
+              for (const p of k.style)
+                if (p.startsWith("--"))
+                  out.set(p, [
+                    ...(out.get(p) ?? []),
+                    k.style.getPropertyValue(p).trim(),
+                  ]);
+          } else if (r.cssRules) walk(r.cssRules);
+      };
+    for (const s of document.styleSheets)
+      try {
+        walk(s.cssRules);
+      } catch {
+        // from another address, and closed
+      }
+    return out;
+  };
+  const changes = (a) => {
+    if (!names.has(a)) {
+      const all = new Map();
+      for (const k of a.effect?.getKeyframes?.() ?? [])
+        for (const p in k)
+          if (!/^(offset|computedOffset|easing|composite)$/.test(p)) {
+            const css =
+              p === "cssOffset"
+                ? "offset"
+                : p.startsWith("--")
+                  ? p
+                  : p.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+            all.set(css, [...(all.get(css) ?? []), String(k[p])]);
+          }
+      // the browser leaves variables out of what it says about an animation written in CSS
+      if (a.animationName)
+        for (const [p, v] of variables(a.animationName))
+          if (!all.has(p)) all.set(p, v);
+      names.set(a, all);
+    }
+    return names.get(a);
+  };
+  // a view transition waits for the browser to take its pictures, and only then has something to animate
+  let crossing = null;
+  const cross = Document.prototype.startViewTransition;
+  if (cross)
+    Document.prototype.startViewTransition = function (...a) {
+      const v = cross.apply(this, a);
+      crossing = Promise.race([
+        v.ready.catch(() => {}),
+        new Promise((r) => R.st(r, 1500)),
+      ]);
+      return v;
+    };
   window.__clock = {
     real: R,
     get t() {
@@ -237,18 +329,25 @@
       for (const f of q.values()) run(f, t);
       seek(0);
     },
+    /** Keeps whatever starts from now on where it starts, until the next step. */
+    hold,
+    shadow,
+    listens: (e) => heard.get(e) || nobody,
     draw(on) {
       drawing = on;
     },
-    /** What the browser itself is animating right now. */
-    targets: () => [...own.keys()].map((a) => a.effect?.target),
-    /** The ones whose size is being animated. */
-    sized: () =>
+    /** What the browser itself is animating right now: the element, ::after or so, what changes, and by what. */
+    running: () =>
       [...own.keys()]
-        .filter((a) =>
-          a.effect?.getKeyframes?.().some((k) => "width" in k || "height" in k),
-        )
-        .map((a) => a.effect.target),
+        .filter((a) => a.effect?.target)
+        .map((a) => [a.effect.target, a.effect.pseudoElement, changes(a), a]),
+    crossed: () => crossing,
     breathe: (ms) => new Promise((r) => R.st(r, ms)),
+    /** Until the browser has really drawn this many frames. */
+    frames: (n) =>
+      new Promise((r) => {
+        const one = () => (n-- ? R.raf(one) : r());
+        one();
+      }),
   };
 })();

@@ -1,6 +1,6 @@
 // Turns a recording into the document the interface draws: scenes, layers and columns of motion.
 const sharp = require("sharp");
-const { analyse, at: valueAt, tiny } = require("./analyse");
+const { analyse, at: valueAt, tiny, isLook, COLOURS } = require("./analyse");
 const { place, between, eachItsOwn } = require("./triggers");
 const UTIL =
   /^(flex|grid|block|inline|hidden|absolute|relative|fixed|sticky|static|isolate|group|container|antialiased|uppercase|truncate|border|rounded|shadow|transition|transform|pointer|overflow|tracking|leading|font|text|bg|from|to|via|min|max|w|h|p|m|px|py|pt|pb|pl|pr|mx|my|mt|mb|ml|mr|gap|space|items|justify|self|content|col|row|order|z|top|left|right|bottom|inset|opacity|select|cursor|duration|ease|animate|object|aspect|size|scale|translate|origin|will|line|divide|ring|fill|stroke|underline|whitespace|break|basis|grow|shrink|table)(-|$)/;
@@ -126,7 +126,6 @@ async function cels(d, sc, hz, n, save) {
 }
 
 /** Colours have three parts and a strength, and get written the way they're written in code. */
-const COLOURS = /^(background|color|border|fill|stroke)$/;
 const hex = ([r, g, b, a]) =>
   a < 0.995
     ? `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${+a.toFixed(2)})`
@@ -165,10 +164,11 @@ function staggers(moves, layerOf) {
       m.loop && [m.loop.period.toFixed(1), m.loop.yoyo],
       l.tag,
       l.path,
+      l.host,
       // letters going green are one wave, going white again is the next
-      ...Object.values(m.props)
-        .flat()
-        .filter((v) => typeof v === "string"),
+      ...Object.entries(m.props)
+        .filter(([p]) => COLOURS.test(p))
+        .flatMap(([, v]) => v),
     ].join("|");
     const again = `${m.i}|${like}`,
       n = times.get(again) ?? 0;
@@ -228,8 +228,51 @@ function selector(members, layerOf, places) {
   return { selector: best[1], extra: best[0] || undefined };
 }
 
+/** An unusual property the way it's written, "blur(4px)" or "0 0 40px". */
+function written(el, p, many) {
+  return many.map((v) => {
+    let n = 0;
+    return el.shape[p].replace(/#/g, () => String(r3(v[n++] ?? 0)));
+  });
+}
+
+/** Where a layer turns around, and how that's written: a share of its own size, or a place in its SVG. */
+function turns({ origin, pivot }, arc) {
+  if (!pivot) return { origin: origin.map(r3) };
+  const { rest, unit, share, point } = pivot,
+    [dx, dy] = arc ?? [0, 0],
+    at = arc ? [rest[0] + dx * unit, rest[1] + dy * unit] : origin;
+  const part = (v, size) => Math.round((v / (size || 1)) * 1000) / 10;
+  if (point)
+    return {
+      origin: at.map(r3),
+      pivot: { svg: [r3(point[0] + dx), r3(point[1] + dy)] },
+    };
+  const x = part(share[0] + dx, share[2]),
+    y = part(share[1] + dy, share[3]);
+  return {
+    origin: at.map(r3),
+    pivot:
+      Math.abs(x - 50) > 0.3 || Math.abs(y - 50) > 0.3
+        ? { css: `${x}% ${y}%` }
+        : undefined,
+  };
+}
+/** What only pictures can show, from the first position to the last. */
+function look(l, el) {
+  const [p, a, b] = l.look.ends[0],
+    [from, to] = written(el, p, [a, b]);
+  return {
+    p: l.look.p,
+    from,
+    to,
+    slide: l.look.slide?.map((v) => v.map(r3)),
+    poses: l.look.photos?.length,
+  };
+}
+
 /** Merges what one element does at the same time along the same curve. */
-function together(list, t0) {
+function together(list, t0, els) {
   const M = [];
   for (const a of list) {
     const key = JSON.stringify(a.spec || a.kind),
@@ -247,10 +290,14 @@ function together(list, t0) {
     const value = a.many
         ? COLOURS.test(a.prop)
           ? a.many.map(hex)
-          : a.many.map((v) => v.map(r3))
+          : isLook(a.prop)
+            ? written(els[a.i], a.prop, a.many)
+            : a.many.map((v) => v.map(r3))
         : [neat(a.from), neat(a.to)],
       keys =
-        a.keys && a.keys.map((v, n) => r3(n % 2 ? a.from + v * a.range : v));
+        a.keys &&
+        !a.many &&
+        a.keys.map((v, n) => r3(n % 2 ? a.from + v * a.range : v));
     if (m) {
       m.props[a.prop] = value;
       if (keys) m.keys[a.prop] = keys;
@@ -333,7 +380,26 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
     const M = together(
       inside.filter((a) => a.kind !== "jump"),
       t0,
+      rec.els,
     );
+    // a variable is only worth a line when nothing else tells what it does
+    const above = (i, j) => {
+      for (let a = i; a >= 0; a = rec.els[a].up) if (a === j) return true;
+      return false;
+    };
+    for (const m of [...M])
+      if (
+        Object.keys(m.props).every((p) => p.startsWith("css.--")) &&
+        M.some(
+          (o) =>
+            o !== m &&
+            above(o.i, m.i) &&
+            !Object.keys(o.props).every((p) => p.startsWith("css.--")) &&
+            Math.abs(o.start - m.start) < 0.05 &&
+            Math.abs(o.dur - m.dur) < 0.1,
+        )
+      )
+        M.splice(M.indexOf(m), 1);
 
     // what set each of them off, and with that when its time starts to count
     const shift = new Map();
@@ -479,7 +545,8 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
           l.rect.b - l.rect.y,
         ].map(r3),
         clip: l.clip && [l.clip.x, l.clip.y, l.clip.r, l.clip.b].map(r3),
-        origin: l.origin.map(r3),
+        ...turns(l, src.pivots?.get(l.i)),
+        look: l.look && look(l, rec.els[l.i]),
         box: l.box?.map(r3),
         wipe: l.wipe,
         deep: rec.els[l.i].deep,
@@ -489,7 +556,12 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
       const last = scroll ? Math.round(sc.at) : sc.f1,
         d = shift.get(l.i) ?? 0;
       for (const p of l.props) {
-        if (COLOURS.test(p) || (scroll && !follows.has(`${l.i}|${p}`)))
+        if (src.pivots?.has(l.i) && /^[xy]$/.test(p)) continue;
+        if (
+          COLOURS.test(p) ||
+          isLook(p) ||
+          (scroll && !follows.has(`${l.i}|${p}`))
+        )
           continue;
         const many = p === "clip";
         const read = (f) => {
@@ -545,7 +617,32 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
       );
     if (sc.images?.plate) {
       sc.plate = await img("plate", 78);
-      for (const l of layers) if (!l.cels) l.img = await img(l.id, 84);
+      for (const l of layers) {
+        if (l.cels) continue;
+        const { photos } = by.get(l.id).look ?? {};
+        if (!photos) {
+          l.img = await img(l.id, 84);
+          continue;
+        }
+        // one below the other in a single picture
+        const [, , width, height] = l.rect.map(Math.round);
+        l.img = await save(
+          `${n}-${l.id}.webp`,
+          await sharp({
+            create: {
+              width,
+              height: height * photos.length,
+              channels: 4,
+              background: { r: 0, g: 0, b: 0, alpha: 0 },
+            },
+          })
+            .composite(
+              photos.map((input, k) => ({ input, left: 0, top: k * height })),
+            )
+            .webp({ quality: 80 })
+            .toBuffer(),
+        );
+      }
     }
     const off = (g) => {
       // the biggest miss that could be seen: in px, or what a turn or a stretch adds up to at the edge
@@ -570,7 +667,19 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
     scenes.push({
       y: Math.round(sc.y),
       wheel: sc.wheel,
-      by: scroll ? "scroll" : undefined,
+      by: sc.by,
+      // what the mouse was on
+      who: sc.who && {
+        name: nameOf(sc.who),
+        selector: sc.who.selector ?? sc.who.tag,
+        tag: sc.who.tag,
+        rect: [
+          sc.who.rect.x,
+          sc.who.rect.y,
+          sc.who.rect.r - sc.who.rect.x,
+          sc.who.rect.b - sc.who.rect.y,
+        ].map(r3),
+      },
       from: scroll ? Math.round(t0 * rec.pace) : undefined,
       pace: scroll ? rec.pace : undefined,
       width: sc.width,
@@ -579,6 +688,12 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
       plate: sc.plate,
       layers,
       motions: G.map((g, k) => ({
+        // once for every element is enough
+        ...(by.get(g.i).hidden &&
+          G.findIndex((o) => o.i === g.i) === k && {
+            hidden: by.get(g.i).hidden,
+            shown: by.get(g.i).shown,
+          }),
         id: `${n}.${k}`,
         name: nameOf(by.get(g.i)),
         ...selector(
@@ -586,6 +701,10 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
           by,
           rec.places || {},
         ),
+        tag: by.get(g.i).tag,
+        host: by.get(g.i).host,
+        within: by.get(g.i).within,
+        via: rec.els[g.i].via,
         kind: g.kind === "tween" ? "tween" : "raw",
         loop: g.loop && {
           period: r3(g.loop.period),

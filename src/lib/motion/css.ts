@@ -1,5 +1,8 @@
 /** An easing written for CSS: cubic-bezier() where one is close enough, otherwise linear() with as few stops as it takes. */
 
+import { easeFn } from "./ease";
+import type { Ease } from "./types";
+
 type Fn = (x: number) => number;
 type Four = [number, number, number, number];
 
@@ -178,3 +181,42 @@ export const parseBezier = (text: string): Four | null => {
     Math.min(3, Math.max(-2, p[3])),
   ];
 };
+
+const third = 1 / 3;
+/** The ones that are a cubic-bezier to the last digit. */
+export function bezierOf(e: Ease | undefined): number[] | null {
+  if (e?.t === "bezier") return e.p;
+  if (e?.t === "named" && e.n === "power1.in")
+    return [third, 0, 2 * third, third];
+  if (e?.t === "named" && e.n === "power1.out")
+    return [third, 2 * third, 2 * third, 1];
+  if (e?.t === "named" && e.n === "power2.in") return [third, 0, 2 * third, 0];
+  if (e?.t === "named" && e.n === "power2.out") return [third, 1, 2 * third, 1];
+  const s =
+    e?.t === "back"
+      ? e.s
+      : e?.t === "named" && e.n.startsWith("back.")
+        ? 1.70158
+        : null;
+  const way = e?.t === "back" ? e.m : e?.t === "named" ? e.n.split(".")[1] : "";
+  if (s === null || way === "inOut") return null;
+  return way === "in"
+    ? [third, 0, 2 * third, -s / 3]
+    : [third, 1 + s / 3, 2 * third, 1];
+}
+const WORDS: Record<string, string> = {
+  "0.25,0.1,0.25,1": "ease",
+  "0.42,0,1,1": "ease-in",
+  "0,0,0.58,1": "ease-out",
+  "0.42,0,0.58,1": "ease-in-out",
+};
+/** An easing the way CSS has it: a word, or the four numbers when it is a cubic-bezier already. */
+export function cssEase(e: Ease | undefined): string {
+  if (e?.t === "steps") return `steps(${e.n + 1}, jump-none)`;
+  const p = bezierOf(e);
+  if (p)
+    return (
+      WORDS[p.join()] ?? `cubic-bezier(${p.map((v) => num(v)).join(", ")})`
+    );
+  return toCss(easeFn(e)).value;
+}

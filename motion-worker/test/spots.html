@@ -1,0 +1,183 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Blind spots</title>
+<style>
+  body {
+    margin: 0;
+    font: 16px sans-serif;
+    background: #eee;
+  }
+  section {
+    position: relative;
+    height: 900px;
+    overflow: clip;
+    border-bottom: 1px solid #999;
+  }
+  .b {
+    position: absolute;
+    width: 60px;
+    height: 60px;
+    background: #264;
+    color: #fff;
+  }
+  .hov {
+    transition:
+      transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 0.4s;
+    left: 40px;
+    top: 560px;
+    width: 120px;
+    border: 0;
+  }
+  .hov:hover {
+    transform: translateY(-14px) scale(1.05);
+    background-color: #c22;
+  }
+  .card {
+    left: 220px;
+    top: 540px;
+    width: 160px;
+    height: 110px;
+    background: #fff;
+    color: #000;
+    overflow: clip;
+  }
+  .card span {
+    display: block;
+    transition: transform 0.6s ease-out;
+  }
+  .card:hover span {
+    transform: translateX(70px);
+  }
+  .panel {
+    left: 420px;
+    top: 620px;
+    width: 200px;
+    height: 0;
+    overflow: clip;
+    background: #fff;
+    color: #000;
+    transition: height 0.5s ease-in-out;
+  }
+  .panel.open {
+    height: 120px;
+  }
+  .modal {
+    position: fixed;
+    left: 700px;
+    top: 500px;
+    width: 260px;
+    height: 160px;
+    background: #fff;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(60px);
+    transition:
+      opacity 0.3s linear,
+      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 0s 0.5s;
+  }
+  .modal.open {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition-delay: 0s;
+  }
+  @keyframes grow {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+  .progress {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 6px;
+    background: #c22;
+    transform-origin: 0 0;
+    animation: grow linear both;
+    animation-timeline: scroll(root);
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(100px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .view {
+    left: 80px;
+    top: 300px;
+    animation: reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 40%;
+  }
+  iframe {
+    position: absolute;
+    border: 0;
+    width: 300px;
+    height: 120px;
+  }
+  .list {
+    position: absolute;
+    left: 700px;
+    top: 100px;
+    width: 200px;
+  }
+</style>
+<section>
+  <div class="progress"></div>
+  <div class="b" data-id="s-under" style="left: 20px; top: 20px"></div>
+  <div class="b" data-id="s-mass" style="left: 20px; top: 100px"></div>
+  <div class="b" data-id="s-over" style="left: 20px; top: 180px"></div>
+  <div class="b" data-id="s-vel" style="left: 20px; top: 260px"></div>
+  <div class="b" data-id="s-time" style="left: 20px; top: 340px"></div>
+  <div class="b" data-id="s-crit" style="left: 20px; top: 420px"></div>
+  <div class="b" data-id="css" style="left: 600px; top: 20px"></div>
+  <x-open style="position: absolute; left: 600px; top: 120px"></x-open>
+  <x-closed style="position: absolute; left: 600px; top: 220px"></x-closed>
+  <iframe class="same" style="left: 900px; top: 20px"></iframe>
+  <iframe class="other" style="left: 900px; top: 160px" src="/other"></iframe>
+  <canvas
+    id="c2d"
+    width="300"
+    height="150"
+    style="position: absolute; left: 900px; top: 300px"
+  ></canvas>
+  <canvas
+    id="gl"
+    width="300"
+    height="150"
+    style="position: absolute; left: 900px; top: 470px"
+  ></canvas>
+  <button class="b hov">Hover me</button>
+  <a class="b card" href="#x"><span>Card</span></a>
+  <button
+    class="b acc"
+    aria-expanded="false"
+    style="left: 420px; top: 540px; width: 200px; border: 0"
+  >
+    Open it
+  </button>
+  <div class="b panel">Inside</div>
+  <button
+    class="b dlg"
+    style="left: 1080px; top: 640px; width: 120px; border: 0"
+  >
+    Dialog
+  </button>
+  <div class="modal" role="dialog">Hello</div>
+</section>
+<section>
+  <div class="b view">view()</div>
+  <div class="list"></div>
+</section>
+<section></section>
+<script src="/js"></script>

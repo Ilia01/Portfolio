@@ -6,6 +6,70 @@
   const ids = new WeakMap();
   const els = [];
   let n = 0;
+  // ::before and ::after have no element, so they're kept under the one they belong to
+  const pseudos = new Map();
+  const pseudo = (e, name) => {
+    const mine = pseudos.get(e) || pseudos.set(e, {}).get(e);
+    if (mine[name] === undefined) {
+      mine[name] = els.length;
+      els.push({
+        e,
+        pseudo: name,
+        name: `${els[ids.get(e)]?.name ?? ""}${name}`,
+        text: "",
+        up: ids.get(e) ?? -1,
+        hot: 0,
+        shape: {},
+        looks: new Set(),
+      });
+    }
+    return mine[name];
+  };
+  window.__idOf = (e) => ids.get(e);
+  /** What can't be seen right now, and why. */
+  window.__hidden = () => {
+    window.__before = new Map();
+    els.forEach(({ e, pseudo }, i) => {
+      if (pseudo) return;
+      const s = getComputedStyle(e);
+      window.__before.set(
+        i,
+        !e.isConnected
+          ? "gone"
+          : s.display === "none"
+            ? "display"
+            : s.visibility === "hidden"
+              ? "visibility"
+              : "",
+      );
+    });
+  };
+
+  /** Read for every element. Everything else only once something is seen to change it. */
+  const USUAL =
+    /^(transform|translate|rotate|scale|opacity|filter|clip-path|(background-|border-.*|)color|width|height|fill|stroke|stroke-dash.*|letter-spacing|border-.*radius|visibility|display|content-visibility|z-index|pointer-events|cursor|transition.*|animation.*|will-change|overflow.*|position|content|user-select|touch-action|-webkit-.*(highlight|user).*|transform-(origin|box|style)|perspective-origin|-?x|-?y)$/;
+  const ATTRS = [
+    "d",
+    "points",
+    "cx",
+    "cy",
+    "r",
+    "rx",
+    "ry",
+    "x",
+    "y",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "width",
+    "height",
+    "offset",
+    "viewBox",
+    "stdDeviation",
+    "baseFrequency",
+    "scale",
+  ];
   const name = (e) => {
     const c = [...e.classList].slice(0, 2).join(".");
     return (
@@ -13,8 +77,12 @@
       (e.id ? "#" + e.id : e.tagName.toLowerCase() + (c ? "." + c : ""))
     );
   };
-  const scan = () => {
-    for (const e of document.body.querySelectorAll("*"))
+  /** The parent, out through a shadow root as well. */
+  const up = (e) => e.parentElement || e.getRootNode().host || null;
+  window.__up = up;
+  const watched = new WeakSet();
+  const scan = (root = document.body) => {
+    for (const e of root.querySelectorAll("*")) {
       if (
         !ids.has(e) &&
         !/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(e.tagName)
@@ -24,17 +92,35 @@
           e,
           name: name(e),
           text: e.childElementCount ? "" : e.textContent.trim().slice(0, 40),
-          up: ids.get(e.parentElement) ?? -1,
+          up: ids.get(up(e)) ?? -1,
           hot: 0,
           // how the parts of a clip-path or a colour are put together again
           shape: {},
+          // less usual things that something changes: "css.mask-size", "attr.cx"
+          looks: new Set(),
         });
       }
+      const inside = __clock.shadow(e);
+      if (!inside) continue;
+      if (!watched.has(inside)) {
+        watched.add(inside);
+        watch.observe(inside, WATCH);
+      }
+      scan(inside);
+    }
   };
 
   // touched by a script since the last frame
   const touched = new Set();
   let everything = true;
+  /** What a script has put on an element that isn't read anyway. */
+  const written = (e) => {
+    const o = els[ids.get(e)];
+    if (!o || !e.style) return;
+    for (const p of e.style)
+      if (!USUAL.test(p) && /\d/.test(e.style.getPropertyValue(p)))
+        o.looks.add("css." + p);
+  };
   const note = (list) => {
     for (const r of list) {
       if (r.type === "childList") {
@@ -42,33 +128,42 @@
         continue;
       }
       // a class or a variable can change anything below it
+      if (ATTRS.includes(r.attributeName)) {
+        const i = ids.get(r.target);
+        if (i !== undefined && r.target instanceof SVGElement)
+          els[i].looks.add("attr." + r.attributeName);
+        touched.add(r.target);
+        continue;
+      }
       if (
         r.attributeName === "class" ||
         r.target.style?.cssText?.includes("--")
       )
         everything = true;
-      else touched.add(r.target);
+      if (r.attributeName === "style") written(r.target);
+      touched.add(r.target);
     }
   };
   const watch = new MutationObserver(note);
-  watch.observe(document, {
+  const WATCH = {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["style", "class", "transform"],
-  });
+    attributeFilter: ["style", "class", "transform", ...ATTRS],
+  };
+  watch.observe(document, WATCH);
 
   /** A set of tracks and what each element looked like when it was last read. */
   const book = () => ({ tracks: {}, seen: new Map() });
   const main = book();
-  const put = (b, m, i, p, v, f) => {
+  const put = (b, m, i, p, v, f, least = 1e-6) => {
     const l = m.v[p];
     if (l === undefined) {
       m.v[p] = v;
       m.born[p] = f;
       return;
     }
-    if (Math.abs(l - v) <= 1e-6) return;
+    if (Math.abs(l - v) <= least) return;
     m.v[p] = v;
     m.moved = true;
     const T = (b.tracks[i + "|" + p] ||= [[m.born[p] ?? m.first, l]]);
@@ -99,9 +194,17 @@
         sx = len(m.m11, m.m12, m.m13),
         sy = len(m.m21, m.m22, m.m23),
         sz = len(m.m31, m.m32, m.m33),
-        ry = Math.asin(Math.max(-1, Math.min(1, -m.m13 / sx))) * DEG,
-        rx = Math.atan2(m.m23 / sy, m.m33 / sz) * DEG,
+        ry = Math.asin(Math.max(-1, Math.min(1, -m.m13 / sx))) * DEG;
+      let rx = Math.atan2(m.m23 / sy, m.m33 / sz) * DEG,
         rz = Math.atan2(m.m12, m.m11) * DEG;
+      // seen exactly from the side the other two turns look the same, so one stays as it was
+      if (90 - Math.abs(ry) < 0.02) {
+        rx = was.rotateX ?? 0;
+        rz =
+          ry > 0
+            ? rx - Math.atan2(m.m21, m.m22) * DEG
+            : Math.atan2(-m.m21, m.m22) * DEG - rx;
+      }
       if (Math.abs(rx) > 0.01 || Math.abs(ry) > 0.01) {
         // every turn in space can be written two ways, the one closer to the last frame is right
         const one = [rz, ry, rx],
@@ -165,6 +268,80 @@
     };
   };
 
+  const NUMBER =
+    /(?<![\w#.-])-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?|(?<=[MLHVCSQTAZmlhvcsqtaz])-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g;
+  const length = (v, size) =>
+    /%$/.test(v) ? (parseFloat(v) / 100) * size : parseFloat(v) || 0;
+  /** Everything that moves an element, in one matrix: translate, rotate and scale go on outside the transform. */
+  const whole = (e, s) => {
+    const t =
+      s.transform === "none" ? null : new DOMMatrixReadOnly(s.transform);
+    if (s.translate === "none" && s.scale === "none" && s.rotate === "none")
+      return t;
+    const m = new DOMMatrix();
+    if (s.translate !== "none") {
+      const [x, y = "0", z = "0"] = s.translate.split(" ");
+      m.translateSelf(
+        length(x, e.offsetWidth ?? 0),
+        length(y, e.offsetHeight ?? 0),
+        parseFloat(z),
+      );
+    }
+    if (s.rotate !== "none") {
+      const r = s.rotate.split(" "),
+        angle = parseFloat(r.pop()),
+        axis =
+          { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[r[0]] || r.map(Number);
+      if (r.length) m.rotateAxisAngleSelf(...axis, angle);
+      else m.rotateSelf(angle);
+    }
+    if (s.scale !== "none") {
+      const [x, y = x, z = 1] = s.scale.split(" ").map(Number);
+      m.scaleSelf(x, y, z);
+    }
+    return t ? m.multiplySelf(t) : m;
+  };
+  window.__whole = whole;
+
+  /**
+   * How much of its content a box shows that opens from 0fr to 1fr. The browser gives the row in px, and halfway those
+   * don't even agree with the size of the box.
+   */
+  const unfolded = (o, name) => {
+    const { e } = o;
+    const [, way] = name.match(/^grid-template-(rows|columns)$/) || [],
+      only = e.firstElementChild;
+    if (!way || e.childElementCount !== 1) return "";
+    const s = getComputedStyle(only),
+      full = way === "rows" ? only.scrollHeight : only.scrollWidth,
+      now = only.getBoundingClientRect()[way === "rows" ? "height" : "width"];
+    if (s.overflow === "visible" || !full || now > full + 1) return "";
+    // a box as high as what's in it opens that far, and shows that share of it in there. In one with a height of its
+    // own it's the row that says it
+    const box = getComputedStyle(e),
+      size = e.getBoundingClientRect(),
+      room =
+        way === "rows"
+          ? size.height -
+            [
+              "paddingTop",
+              "paddingBottom",
+              "borderTopWidth",
+              "borderBottomWidth",
+            ].reduce((n, k) => n + parseFloat(box[k]), 0)
+          : Infinity,
+      part = room < full + 1 ? room / full : now / Math.min(room, size.width);
+    // the first few steps are too small to be seen in the box, but a transition says how far it is
+    const { progress } = o.folds?.effect.getComputedTiming() ?? {};
+    if (progress === null) o.folds = undefined;
+    else if (progress !== undefined) {
+      o.way ??= part < 0.02 ? 1 : part > 0.98 ? -1 : 0;
+      if (o.way) return `${o.way > 0 ? progress : 1 - progress}fr`;
+    }
+    o.way = undefined;
+    return `${Math.round(part * 1e4) / 1e4}fr`;
+  };
+
   const FILTERS = {
     blur: 0,
     brightness: 1,
@@ -185,14 +362,13 @@
     put(p + ":3", v[3] === undefined ? 1 : +v[3]);
   };
   const read = (b, o, i, f) => {
-    const s = getComputedStyle(o.e);
+    const s = getComputedStyle(o.e, o.pseudo);
     let m = b.seen.get(i);
     if (!m) b.seen.set(i, (m = { f, first: f, v: {}, born: {} }));
     m.moved = false;
     const P = (p, v) => put(b, m, i, p, v, f);
     P("opacity", +s.opacity);
-    const t =
-      s.transform === "none" ? null : new DOMMatrixReadOnly(s.transform);
+    const t = whole(o.e, s);
     let v = t
       ? parts(t, m.v)
       : {
@@ -207,18 +383,8 @@
           skewX: 0,
           skewY: 0,
         };
-    if (s.translate !== "none") {
-      const [x = 0, y = 0] = s.translate.split(" ").map(parseFloat);
-      v.x += x;
-      v.y += y;
-    }
-    if (s.scale !== "none") {
-      const [x, y = x] = s.scale.split(" ").map(Number);
-      v.scaleX *= x;
-      v.scaleY *= y;
-    }
-    if (s.rotate !== "none")
-      v.rotate = near(v.rotate + (parseFloat(s.rotate) || 0), m.v.rotate);
+    // while a view transition runs, the element itself is hidden and its picture is what moves
+    if (o.crossing) Object.assign(v, o.crossing);
     if (t && !t.is2D) {
       // the last row is the third one divided by the distance, whichever way it's turned
       const w = Math.hypot(t.m14, t.m24, t.m34);
@@ -228,8 +394,17 @@
           o.deep ?? 0,
           Math.round(Math.hypot(t.m13, t.m23, t.m33) / w),
         );
+      else if (o.deep === undefined) {
+        // the depth may come from the parent
+        const p = up(o.e);
+        o.deep =
+          (p && parseFloat(getComputedStyle(p).perspective)) || undefined;
+      }
     }
-    for (const k in v) if (v[k] !== undefined) P(k, v[k]);
+    // the browser rounds a matrix, and in space that makes the angles tremble a little
+    for (const k in v)
+      if (v[k] !== undefined)
+        put(b, m, i, k, v[k], f, t && !t.is2D && /^rot/.test(k) ? 5e-4 : 1e-6);
 
     if (o.e instanceof SVGElement && s.strokeDasharray !== "none") {
       // how much of the line is drawn, whether by a growing dash or by sliding one dash along
@@ -290,12 +465,89 @@
       P("radius", parseFloat(s.borderTopLeftRadius) || 0);
       P("spacing", parseFloat(s.letterSpacing) || 0);
       // sizes change with everything around them, only what a script sets counts
-      if (o.sized || o.e.style.width) P("width", parseFloat(s.width) || 0);
-      if (o.sized || o.e.style.height) P("height", parseFloat(s.height) || 0);
+      const own = !o.pseudo && o.e.style;
+      if (o.wide || own.width) P("width", parseFloat(s.width) || 0);
+      if (o.tall || own.height) P("height", parseFloat(s.height) || 0);
+    }
+    for (const k of o.looks) {
+      const [where, name] = [
+          k.slice(0, k.indexOf(".")),
+          k.slice(k.indexOf(".") + 1),
+        ],
+        text = (
+          where === "css"
+            ? unfolded(o, name) || s.getPropertyValue(name)
+            : (o.e.getAttribute(name) || "").replace(/(\d)-/g, "$1 -")
+        )
+          .replace(/rgb\(([^)]*)\)/g, "rgba($1, 1)")
+          .trim(),
+        // the numbers inside a name or an address aren't values
+        numbers = /url\(/.test(text) ? [] : text.match(NUMBER) || [];
+      if (!numbers.length || numbers.length > 300) continue;
+      const shape = text.replace(NUMBER, "#").replace(/#px/g, "#px");
+      if (m.look?.[k] !== shape) {
+        for (const q in m.v)
+          if (q.startsWith(k + ":")) {
+            delete m.v[q];
+            delete m.born[q];
+          }
+        (m.look ||= {})[k] = shape;
+      }
+      o.shape[k] = shape;
+      numbers.forEach((x, n) => P(k + ":" + n, +x));
     }
     m.f = f;
     return m.moved;
   };
+
+  /** Where the pictures of a view transition are, told from where the element is going to be. */
+  const cross = (running) => {
+    const now = new Set();
+    for (const [, part] of running) {
+      const [, kind, name] =
+        part?.match(/^::view-transition-(group|new)\((.+)\)$/) || [];
+      if (!name || name === "root") continue;
+      let i = crossed.get(name);
+      if (i === undefined) {
+        i = els.findIndex(
+          (o) =>
+            !o.pseudo &&
+            o.e.isConnected &&
+            getComputedStyle(o.e).viewTransitionName === name,
+        );
+        crossed.set(name, i);
+      }
+      if (i < 0) continue;
+      now.add(i);
+      const o = els[i],
+        s = getComputedStyle(document.documentElement, part);
+      o.crossing ||= { x: 0, y: 0 };
+      if (kind === "group") {
+        const t = new DOMMatrixReadOnly(
+            s.transform === "none" ? "" : s.transform,
+          ),
+          r = o.e.getBoundingClientRect(),
+          w = parseFloat(s.width) / r.width,
+          h = parseFloat(s.height) / r.height;
+        Object.assign(o.crossing, {
+          x: t.m41 - r.left + ((w - 1) * r.width) / 2,
+          y: t.m42 - r.top + ((h - 1) * r.height) / 2,
+          scaleX: w,
+          scaleY: h,
+        });
+        o.via = "view transition";
+      }
+    }
+    if (!crossed.size) return;
+    for (const i of crossed.values())
+      if (i >= 0 && els[i].crossing) {
+        if (!now.has(i)) els[i].crossing = undefined;
+        // once more after it's over, to see it standing still
+        touched.add(els[i].e);
+      }
+    if (!now.size) crossed.clear();
+  };
+  const crossed = new Map();
 
   window.__sample = (f) => {
     note(watch.takeRecords());
@@ -304,12 +556,27 @@
       const i = ids.get(e);
       if (i !== undefined) els[i].hot = Math.max(els[i].hot, f + 2);
     };
+    const running = __clock.running();
+    for (const [e, part, changes, by] of running) {
+      if (part?.startsWith("::view-transition")) continue;
+      if (!ids.has(e)) continue;
+      const i = part ? pseudo(e, part) : ids.get(e),
+        o = els[i];
+      o.hot = Math.max(o.hot, f + 2);
+      if (o.known === changes) continue;
+      o.known = changes;
+      for (const [p, values] of changes) {
+        if (/^grid-template/.test(p)) o.folds = by;
+        if (p === "width") o.wide = true;
+        else if (p === "height") o.tall = true;
+        else if (!USUAL.test(p) && values.some((v) => /\d/.test(v))) {
+          o.looks.add("css." + p);
+        }
+      }
+    }
+    cross(running);
     touched.forEach(heat);
     touched.clear();
-    __clock.targets().forEach(heat);
-    if (n % 10 === 1)
-      for (const e of __clock.sized())
-        if (ids.has(e)) els[ids.get(e)].sized = true;
     const all = everything;
     everything = false;
     els.forEach((o, i) => {
@@ -319,6 +586,42 @@
     });
   };
   window.__els = els;
+  // boxes that a page slides up instead of scrolling
+  window.__smooth = new Set();
+  /** Looks for those, once the page stands still somewhere further down. */
+  window.__findSmooth = () => {
+    if (scrollY < 100) return;
+    main.seen.forEach((m, i) => {
+      const o = els[i];
+      if (
+        !o.pseudo &&
+        Math.abs((m.v.y ?? 0) + scrollY) < 3 &&
+        main.tracks[i + "|y"]?.length > 4 &&
+        o.e.offsetWidth > innerWidth * 0.6 &&
+        o.e.offsetHeight > innerHeight * 0.5
+      )
+        window.__smooth.add(i);
+    });
+  };
+  /** An unusual property as text at a frame, and somewhere between two of those. */
+  window.__lookAt = (i, p, f) => {
+    const out = [],
+      last = main.seen.get(i).v;
+    for (let k = 0; last[`${p}:${k}`] !== undefined; k++) {
+      const T = main.tracks[`${i}|${p}:${k}`];
+      let v = T ? T[0][1] : last[`${p}:${k}`];
+      for (const [g, x] of T || []) {
+        if (g > f) break;
+        v = x;
+      }
+      out.push(v);
+    }
+    return out;
+  };
+  window.__lookText = (i, p, v) => {
+    let k = 0;
+    return els[i].shape[p].replace(/#/g, () => +(v[k++] ?? 0).toFixed(4));
+  };
   window.__tracks = main.tracks;
   /** How much there is in the book, to tell whether anything happened. */
   window.__moved = () => {
@@ -350,10 +653,16 @@
       const now = new Map(),
         out = [];
       for (const i of sweep.who) {
-        const s = getComputedStyle(els[i].e);
+        const s = getComputedStyle(els[i].e, els[i].pseudo);
         now.set(
           i,
-          s.transform + s.opacity + s.translate + s.filter + s.clipPath,
+          s.transform +
+            s.opacity +
+            s.translate +
+            s.rotate +
+            s.scale +
+            s.filter +
+            s.clipPath,
         );
         if (!first && sweep.was.get(i) !== now.get(i) && !sweep.restless.has(i))
           out.push(i);
@@ -377,6 +686,7 @@
       for (const [k, T] of Object.entries(sweep.tracks)) {
         const [i, p] = k.split("|");
         if (sweep.restless.has(+i) || T.length < 4) continue;
+        if (p === "y" && window.__smooth.has(+i)) continue;
         const v = T.map((x) => x[1]),
           range = Math.max(...v) - Math.min(...v);
         let most = 0,
@@ -423,19 +733,40 @@
         else if (!value) out.push(`[${name}]`);
     return out.slice(0, 5);
   };
-  const found = new Map();
+  // one list for the page and one for every shadow root
+  let found = new Map(),
+    within = document;
+  const books = new Map();
   const matches = (sel) => {
     if (!found.has(sel)) {
       let list = [];
       try {
-        list = [...document.querySelectorAll(sel)].map((e) => ids.get(e));
+        list = [...within.querySelectorAll(sel)].map((e) => ids.get(e));
       } catch {}
       found.set(sel, list);
     }
     return found.get(sel);
   };
+  /** One step of a path. The only ul in a box is just ul. */
+  const step = (a) => {
+    const tag = a.tagName.toLowerCase(),
+      alike = [...a.parentNode.children].filter((c) => c.tagName === a.tagName);
+    return alike.length > 1
+      ? `${tag}:nth-of-type(${alike.indexOf(a) + 1})`
+      : tag;
+  };
   /** Selectors for an element, simple ones first, each with everything else it would pick up. */
-  window.__ways = (e) => {
+  window.__ways = (e, part) => {
+    if (part)
+      return window
+        .__ways(e)
+        .map(([sel, m]) => [
+          sel + part,
+          m.map((i) => pseudos.get(els[i].e)?.[part] ?? -1),
+        ]);
+    within = e.getRootNode();
+    if (!books.has(within)) books.set(within, new Map());
+    found = books.get(within);
     const tag = e.tagName.toLowerCase(),
       own = names(e),
       out = [],
@@ -447,6 +778,7 @@
     if (own.length > 1) add(own[0] + own[1]);
     if (/^(h[1-6]|nav|header|footer|main|figure|li|svg|path)$/.test(tag))
       add(tag);
+    if (within !== document && matches(tag).length === 1) add(tag);
     let hops = 0;
     for (
       let a = e.parentElement;
@@ -473,9 +805,7 @@
           path.unshift(own);
           break;
         }
-        path.unshift(
-          `${a.tagName.toLowerCase()}:nth-child(${[...a.parentElement.children].indexOf(a) + 1})`,
-        );
+        path.unshift(step(a));
       }
       add(path.join(" > "));
     }
@@ -484,10 +814,12 @@
 
   /** Where an element and everything around it lies on the page, before anything moves it. */
   window.__places = (i) => {
+    const slides = (a) =>
+      [a, ...a.children].some((c) => window.__smooth.has(ids.get(c)));
     const top = (e) => {
       let y = 0;
       for (let a = e; a; a = a.offsetParent) {
-        if (getComputedStyle(a).position === "fixed") {
+        if (getComputedStyle(a).position === "fixed" && !slides(a)) {
           const held = a.closest(".pin-spacer");
           return held ? y + top(held) : null;
         }
@@ -497,18 +829,21 @@
     };
     const out = [];
     let e = els[i].e;
+    const { pseudo: part } = els[i];
     // it has been taken off the page since
     if (!e.isConnected) return out;
     const inside = els[i].e;
-    while (e && !(e instanceof HTMLElement)) e = e.parentElement;
-    for (; e && e !== document.body && out.length < 7; e = e.parentElement) {
+    while (e && !(e instanceof HTMLElement)) e = up(e);
+    for (; e && e !== document.body && out.length < 7; e = up(e)) {
       if (e.classList.contains("pin-spacer")) continue;
       const y = top(e);
       if (y === null) break;
       out.push({
         i: ids.get(e),
         own: e === inside,
-        name: window.__ways(e).find(([, m]) => m.length === 1)?.[0],
+        name: window
+          .__ways(e, e === inside && part)
+          .find(([, m]) => m.length === 1)?.[0],
         top: y,
         height: e.offsetHeight,
       });
@@ -537,6 +872,9 @@
       up: o.up,
       shape: o.shape,
       deep: o.deep,
+      pseudo: o.pseudo,
+      via: o.via,
+      svg: o.e instanceof SVGElement,
     })),
     tracks: main.tracks,
     swept: sweep?.tracks,

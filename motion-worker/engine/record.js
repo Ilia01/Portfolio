@@ -2,7 +2,8 @@ const fs = require("fs"),
   path = require("path");
 const { chromium } = require("playwright-core");
 const sharp = require("sharp");
-const { pick } = require("./scene");
+const { pick } = require("./scene"),
+  { find, aim } = require("./touch");
 // inside the site's build this file is somewhere else, the scripts for the page are not
 const here = [__dirname, path.join(process.cwd(), "motion-worker/engine")].find(
   (d) => fs.existsSync(path.join(d, "clock.js")),
@@ -46,6 +47,8 @@ async function record(
     maxStops = 6,
     // look for what follows the scroll, in at most this many places
     follow = 3,
+    // how many things to hover and to click, at most
+    touch = [3, 2],
     layers = false,
     maxLayers = 36,
     // seconds to watch after each scroll, and how long nothing may move before moving on
@@ -141,17 +144,137 @@ async function record(
         __clock.draw(false);
       });
     };
+    // how many pictures there may still be of things only a picture can show
+    let film = 48;
+    /**
+     * A shadow, a gradient, a morph, a fold: nothing that can be done to one photo. It's put in every position between
+     * the first and the last instead, and photographed in each.
+     */
+    const poses = async (l, sc) => {
+      const looks = l.props.filter((q) => /^(css|attr)\./.test(q)),
+        n = Math.min(12, film);
+      if (!looks.length || l.part || n < 4 || sc.by === "scroll") return false;
+      const got = await p.evaluate(
+        async ([i, looks, f0, f1, n]) => {
+          const { e } = __els[i],
+            all = looks.map((q) => {
+              const a = __lookAt(i, q, f0);
+              let b = __lookAt(i, q, f1);
+              // there and back: as far as it went
+              const far = (v) =>
+                v.reduce((s, x, k) => s + Math.abs(x - a[k]), 0);
+              if (far(b) < 0.02)
+                for (let f = f0; f <= f1; f += 4) {
+                  const c = __lookAt(i, q, f);
+                  if (far(c) > far(b)) b = c;
+                }
+              return { q, a, b, was: e.getAttribute(q.slice(5)) };
+            });
+          window.__was = e.getAttribute("style");
+          const set = (k, v) => e.style.setProperty(k, v, "important");
+          set("transition", "none");
+          if (getComputedStyle(e).opacity !== "1") set("opacity", "1");
+          window.__pose = (k) => {
+            for (const { q, a, b } of all) {
+              const v = __lookText(
+                i,
+                q,
+                a.map((x, m) => x + ((b[m] ?? x) - x) * k),
+              );
+              if (q.startsWith("css.")) set(q.slice(4), v);
+              else e.setAttribute(q.slice(5), v);
+            }
+          };
+          window.__unpose = () => {
+            for (const { q, was } of all)
+              if (q.startsWith("attr.")) e.setAttribute(q.slice(5), was);
+            e.offsetWidth;
+            if (window.__was === null) e.removeAttribute("style");
+            else e.setAttribute("style", window.__was);
+            e.classList.remove("mx-on");
+          };
+          const rects = [];
+          for (let k = 0; k < n; k++) {
+            __pose(k / (n - 1));
+            const r = e.getBoundingClientRect();
+            rects.push([r.left, r.top, r.width, r.height]);
+          }
+          e.classList.add("mx-on");
+          return {
+            rects,
+            ends: all.map(({ q, a, b }) => [q, a, b]),
+          };
+        },
+        [l.i, looks, sc.f0, sc.f1, n],
+      );
+      const { rects, ends } = got,
+        last = rects[n - 1],
+        slides =
+          looks.every((q) =>
+            /\.(left|top|right|bottom|margin.*|inset.*|offset-distance|cx|cy|x|y)$/.test(
+              q,
+            ),
+          ) &&
+          rects.every(
+            (r) =>
+              Math.abs(r[2] - last[2]) < 0.6 && Math.abs(r[3] - last[3]) < 0.6,
+          );
+      l.look = { p: looks, ends };
+      if (slides) {
+        l.look.slide = rects.map((r) => [r[0] - last[0], r[1] - last[1]]);
+        await p.evaluate(() => __unpose());
+        // one photo will do
+        return false;
+      }
+      const room = looks.some((q) => /shadow|outline/.test(q)) ? 90 : 8,
+        x = Math.max(0, Math.floor(Math.min(...rects.map((r) => r[0])) - room)),
+        y = Math.max(0, Math.floor(Math.min(...rects.map((r) => r[1])) - room)),
+        w =
+          Math.min(
+            width,
+            Math.ceil(Math.max(...rects.map((r) => r[0] + r[2])) + room),
+          ) - x,
+        h =
+          Math.min(
+            height,
+            Math.ceil(Math.max(...rects.map((r) => r[1] + r[3])) + room),
+          ) - y;
+      if (w < 3 || h < 3 || w * h > width * height * 0.8) {
+        await p.evaluate(() => __unpose());
+        l.look = undefined;
+        return false;
+      }
+      film -= n;
+      l.look.photos = [];
+      for (let k = 0; k < n; k++) {
+        await p.evaluate((k) => __pose(k), k / (n - 1));
+        l.look.photos.push(
+          await p.screenshot({
+            type: "png",
+            omitBackground: true,
+            clip: { x, y, width: w, height: h },
+          }),
+        );
+      }
+      await p.evaluate(() => __unpose());
+      l.rect = { x, y, r: x + w, b: y + h };
+      return true;
+    };
     const shoot = async (y, f0, f1, more) => {
       const sc = { y, f0, f1, width, height, layers: [], images: {}, ...more };
       scenes.push(sc);
       if (!layers) return;
+      await p.evaluate(() => __findSmooth());
       sc.layers = await p.evaluate(pick, {
         f0,
         f1,
         max: maxLayers,
         swept: sc.by === "scroll" ? sc.only : undefined,
+        not: sc.not,
       });
       delete sc.only;
+      delete sc.not;
+      if (sc.who && !sc.layers.length) return scenes.pop();
       if (keep) {
         sc.drawings = await p.evaluate(
           (ids) => __takeDrawings(ids),
@@ -172,6 +295,7 @@ async function record(
       await cls("mx-plate", false);
       await cls("mx-solo", true);
       for (const l of sc.layers) {
+        if (await poses(l, sc)) continue;
         // slides the page so that a layer lying past the edge of the screen can be photographed
         const { x, y, r, b: end } = l.rect,
           past = (a, b, size) => (a < 0 ? -a : b > size ? size - b : 0),
@@ -183,8 +307,13 @@ async function record(
         const k = await p.evaluate(
           ([i, out, whole]) => {
             const root = document.documentElement,
-              e = document.querySelector(`[data-mx="${i}"]`),
+              { e, pseudo } = __els[i],
               set = (k, v) => e.style.setProperty(k, v, "important");
+            if (pseudo) {
+              e.classList.add(`mx-only${pseudo.replace("::", "-")}`);
+              window.__was = e.getAttribute("style");
+              return 1;
+            }
             e.classList.add("mx-on");
             root.classList.toggle("mx-out", out);
             window.__was = e.getAttribute("style");
@@ -213,9 +342,11 @@ async function record(
           if (out)
             await p.evaluate(
               ([i, x, y]) =>
-                document
-                  .querySelector(`[data-mx="${i}"]`)
-                  .style.setProperty("translate", `${x}px ${y}px`, "important"),
+                __els[i].e.style.setProperty(
+                  "translate",
+                  `${x}px ${y}px`,
+                  "important",
+                ),
               [l.i, (dx - left) / k, (dy - top) / k],
             );
           return p.screenshot({
@@ -255,18 +386,19 @@ async function record(
             .toBuffer();
         }
         await p.evaluate((i) => {
-          const e = document.querySelector(`[data-mx="${i}"]`);
+          const e = __els[i].e;
           if (window.__was === null) e.removeAttribute("style");
           else e.setAttribute("style", window.__was);
-          e.classList.remove("mx-on");
+          e.classList.remove("mx-on", "mx-only-before", "mx-only-after");
           document.documentElement.classList.remove("mx-out");
         }, l.i);
       }
       await p.evaluate(() => {
         document.documentElement.classList.remove("mx-solo", "mx-shoot");
-        document
-          .querySelectorAll("[data-mx]")
-          .forEach((e) => e.removeAttribute("data-mx"));
+        __els.forEach((o) => {
+          o.e.removeAttribute("data-mx");
+          o.e.classList.remove("mx-has-before", "mx-has-after");
+        });
       });
     };
     onStep({ at: "watch" }, 0.15);
@@ -298,10 +430,15 @@ async function record(
       const found = await p.evaluate(
         async ([step, n, late]) => {
           const go = async (y) => {
-            scrollTo({ top: y, behavior: "instant" });
-            dispatchEvent(new Event("scroll"));
-            await __clock.breathe(12);
-          };
+              scrollTo({ top: y, behavior: "instant" });
+              dispatchEvent(new Event("scroll"));
+              // scroll-timeline only notices once the browser has drawn, and shows it in the frame after
+              if (linked) await __clock.frames(2);
+              else await __clock.breathe(12);
+            },
+            linked = document
+              .getAnimations()
+              .some((a) => a.timeline && a.timeline !== document.timeline);
           const wait = async (ms) => {
             for (let t = 0; t < ms; t += 100) __clock.step(100);
             await __clock.breathe(0);
@@ -390,6 +527,111 @@ async function record(
         for (let t = 0; t < 1500; t += 100) __clock.step(100);
       });
     };
+    /** Hovers and clicks, one thing at a time, and records what comes of it. */
+    const hands = async () => {
+      const late = () => Date.now() - t0 > budget;
+      if (late()) return;
+      const list = await p.evaluate(find, { max: 6 });
+      if (!list.length) return;
+      // somebody else's page: nothing may be sent, and nobody goes anywhere
+      const home = p.url();
+      await p.route("**/*", (r) =>
+        /^(GET|HEAD)$/.test(r.request().method()) &&
+        !(
+          r.request().isNavigationRequest() &&
+          r.request().frame() === p.mainFrame()
+        )
+          ? r.continue()
+          : r.abort(),
+      );
+      ctx.on("page", (other) => other !== p && other.close().catch(() => {}));
+      const hold = () => p.evaluate(() => __clock.hold());
+      const settle = (ms) =>
+        p.evaluate(async (ms) => {
+          await __clock.frames(2);
+          for (let t = 0; t < ms; t += 50) __clock.step(50);
+          await __clock.frames(1);
+        }, ms);
+      const left = { hover: touch[0], click: touch[1] };
+      let n = 0;
+      for (const [k, how] of list.entries()) {
+        if (!left[how]) continue;
+        if (late()) break;
+        onStep({ at: how }, 0.84 + 0.01 * Math.min(5, n));
+        await p.mouse.move(0, 0);
+        const spot = await p.evaluate(aim, k);
+        if (!spot) continue;
+        // it's under the mouse before the click as well, and that has a scene of its own
+        if (how === "click") {
+          await hold();
+          await p.mouse.move(spot.x, spot.y);
+          await settle(1200);
+        }
+        // what's moving already has nothing to do with it
+        const from = await p.evaluate(() =>
+          Object.fromEntries(
+            Object.entries(__tracks).map(([k, T]) => [k, T.length]),
+          ),
+        );
+        await run(3);
+        const idle = await run(24),
+          not = await p.evaluate(
+            ([was, f]) => [
+              ...new Set(
+                Object.entries(__tracks)
+                  .filter(
+                    ([k, T]) =>
+                      T.length > (was[k] ?? 0) && T[T.length - 1][0] > f,
+                  )
+                  .map(([k]) => +k.split("|")[0]),
+              ),
+            ],
+            [from, idle - 20],
+          );
+        const before = await p.evaluate(() => (__hidden(), __moved())),
+          f0 = idle;
+        await hold();
+        if (how === "hover") await p.mouse.move(spot.x, spot.y);
+        else await p.mouse.click(spot.x, spot.y);
+        await p.evaluate(async () => {
+          await __clock.frames(2);
+          await __clock.crossed();
+          // held at the very start of whatever has begun
+          __sample(window.__f++);
+        });
+        // a first look, most things don't answer at all
+        f = await run(0.25 * hz);
+        const answers = (await p.evaluate(() => __moved())) - before > 3;
+        if (answers) {
+          f = await run(stay * hz, quiet * hz);
+          await shoot(spot.scroll, f0, f - 1, { by: how, who: spot.who, not });
+          if (scenes.at(-1)?.f0 === f0) {
+            left[how]--;
+            n++;
+            await look(spot.scroll);
+          }
+        }
+        // back to how it was
+        if (how === "click" && answers) {
+          const open = await p.evaluate(() => __moved());
+          await p.keyboard.press("Escape").catch(() => {});
+          await run(0.2 * hz);
+          const closed = (await p.evaluate(() => __moved())) - open > 3;
+          await settle(900);
+          const again = !closed && (await p.evaluate(aim, k));
+          if (again) {
+            await hold();
+            await p.mouse.click(again.x, again.y);
+          }
+          if (p.url() !== home)
+            await p.evaluate((u) => history.replaceState(null, "", u), home);
+        }
+        await p.mouse.move(0, 0);
+        await settle(1200);
+        f = await run(2);
+      }
+      await p.unroute("**/*");
+    };
     if (stops) {
       const H = await p.evaluate(
         () => document.documentElement.scrollHeight - innerHeight,
@@ -468,21 +710,23 @@ async function record(
         await sweep(far);
       }
     }
+    const placesOf = () =>
+      p.evaluate(() => {
+        const who = new Set(
+          [...Object.keys(__tracks), ...Object.keys(window.__swept || {})].map(
+            (k) => +k.split("|")[0],
+          ),
+        );
+        return Object.fromEntries([...who].map((i) => [i, __places(i)]));
+      });
+    // where everything that moved lies on the page, to tell what set it off
+    let places = stops && layers ? await placesOf() : {};
+    if (stops && layers && touch[0] + touch[1] > 0) {
+      await hands();
+      places = { ...(await placesOf()), ...places };
+    }
     onStep({ at: "timing" }, 0.9);
     const dump = await p.evaluate(() => __dump());
-    // where everything that moved lies on the page, to tell what set it off
-    const who = new Set(
-      [...Object.keys(dump.tracks), ...Object.keys(swept?.linked || {})].map(
-        (k) => +k.split("|")[0],
-      ),
-    );
-    const places =
-      stops && layers
-        ? await p.evaluate(
-            (list) => Object.fromEntries(list.map((i) => [i, __places(i)])),
-            [...who],
-          )
-        : {};
     return {
       url,
       title,

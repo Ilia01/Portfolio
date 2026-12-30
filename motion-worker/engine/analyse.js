@@ -21,6 +21,9 @@ const LIMITS = {
   contrast: [0, Infinity],
   saturate: [0, Infinity],
 };
+/** Anything that isn't read for every element: "css.mask-size", "attr.cx". */
+const isLook = (p) => /^(css|attr)\./.test(p);
+const COLOURS = /^(background|color|border|fill|stroke)$/;
 /** Position first, looks last: whatever moves an element usually explains how it fades too. */
 const ORDER =
   "x y z scaleX scaleY rotate rotateX rotateY skewX skewY width height dash clip blur".split(
@@ -46,7 +49,7 @@ const TINY = {
   blur: 0.1,
   spacing: 0.05,
 };
-const tiny = (p) => TINY[p] ?? 0.4;
+const tiny = (p) => TINY[p] ?? (isLook(p) ? 0.02 : 0.4);
 
 /** Places where one move may end and the next begin: turning points and sudden changes of speed. */
 function corners(v, most = 8) {
@@ -168,6 +171,80 @@ const at = (T, f) => {
 };
 
 /**
+ * An element that turns or grows around a point of its own choice, but was written down as a turn and a move. That
+ * happens to everything in an SVG. Finds the point, counted from the transform-origin, and then the move is gone.
+ */
+function turningPoints(rec, tracks, only) {
+  const out = (rec.pivots ||= new Map()),
+    all = new Set(Object.keys(tracks).map((k) => +k.split("|")[0]));
+  for (const i of all) {
+    if ((only && !only.has(i)) || out.has(i)) continue;
+    const T = (p) => tracks[`${i}|${p}`];
+    if (
+      !(T("x") || T("y")) ||
+      !(T("rotate") || T("scaleX") || T("scaleY")) ||
+      T("rotateX") ||
+      T("rotateY") ||
+      T("skewX") ||
+      T("skewY")
+    )
+      continue;
+    // a card that slides and grows does just that, only a real arc gives a point away
+    const turned = (T("rotate") || [[0, 0]]).map((q) => q[1]);
+    if (
+      !rec.els?.[i]?.svg &&
+      (T("scaleX") ||
+        T("scaleY") ||
+        Math.max(...turned) - Math.min(...turned) < 5)
+    )
+      continue;
+    const F = [...(T("x") || []), ...(T("y") || [])].map((q) => q[0]),
+      from = Math.min(...F),
+      to = Math.max(...F);
+    // (1 - M) * point = move, at every moment
+    let a = 0,
+      b = 0,
+      c = 0,
+      p = 0,
+      q = 0;
+    const rows = [];
+    for (let k = 0; k <= 24; k++) {
+      const f = Math.round(from + ((to - from) * k) / 24),
+        r = (at(T("rotate"), f) ?? 0) / 57.29578,
+        sx = at(T("scaleX"), f) ?? 1,
+        sy = at(T("scaleY"), f) ?? 1,
+        m = [
+          1 - Math.cos(r) * sx,
+          Math.sin(r) * sy,
+          -Math.sin(r) * sx,
+          1 - Math.cos(r) * sy,
+        ];
+      for (const [u, v, w] of [
+        [m[0], m[1], at(T("x"), f) ?? 0],
+        [m[2], m[3], at(T("y"), f) ?? 0],
+      ]) {
+        rows.push([u, v, w]);
+        a += u * u;
+        b += u * v;
+        c += v * v;
+        p += u * w;
+        q += v * w;
+      }
+    }
+    const det = a * c - b * b;
+    if (Math.abs(det) < 1e-6) continue;
+    const x = (c * p - b * q) / det,
+      y = (a * q - b * p) / det;
+    if (
+      Math.hypot(x, y) < 3000 &&
+      rows.every(([u, v, w]) => Math.abs(u * x + v * y - w) < 0.12)
+    )
+      out.set(i, [x, y]);
+  }
+  return out;
+}
+
+/**
  * `only` keeps it to the elements with these numbers. After `ms` it stops looking for easings, and the rest is
  * traced point by point.
  */
@@ -181,6 +258,7 @@ function analyse(rec, only, ms = Infinity) {
     shapes = new Map(),
     out = [];
 
+  const pivots = turningPoints(rec, tracks, only);
   for (const [i, props] of gather(tracks, only)) {
     const mine = [];
     const names = [...props.keys()].sort((a, b) => rank(a) - rank(b));
@@ -194,9 +272,10 @@ function analyse(rec, only, ms = Infinity) {
           return [Math.max(...v) - Math.min(...v), k];
         })
         .sort((a, b) => b[0] - a[0])[0];
+      if (pivots.has(i) && (prop === "x" || prop === "y")) continue;
       if (lead[0] < tiny(prop) && !(many && prop === "clip")) continue;
       const T = parts[lead[1]];
-      const colour = many && prop !== "clip";
+      const colour = COLOURS.test(prop);
       const limits = LIMITS[prop] || [-Infinity, Infinity];
       const { f0, v } = dense(T, Math.min(end, T[T.length - 1][0]));
       const frame = (t) => Math.round(t * hz) - f0;
@@ -240,7 +319,12 @@ function analyse(rec, only, ms = Infinity) {
               limits[1],
               Math.max(limits[0], r.from + (r.to - r.from) * e),
             );
-            off = Math.max(off, Math.abs(p - v[f]));
+            // a library plays a spring as a row of short straight lines, so it may be 8 ms early or late
+            const by =
+              r.spec.t === "spring"
+                ? [v[f - 1] ?? v[f], v[f], v[f + 1] ?? v[f]]
+                : [v[f]];
+            off = Math.max(off, Math.min(...by) - p, p - Math.max(...by));
           }
           o.off = off;
         }
@@ -558,4 +642,4 @@ function analyse(rec, only, ms = Infinity) {
   }
   return out.sort((a, b) => a.start - b.start);
 }
-module.exports = { analyse, at, tiny };
+module.exports = { analyse, at, tiny, isLook, COLOURS };

@@ -703,6 +703,14 @@ main:has(.op[data-phase="field"]) .ms-slate[data-open]::before {
   inset: 0;
   pointer-events: none;
 }
+/* several pictures one below the other, one of them showing */
+.ms-pose {
+  position: absolute;
+  overflow: hidden;
+}
+.ms-pose img {
+  transform: translateY(var(--pose, 0%));
+}
 
 .ms-controls {
   display: flex;

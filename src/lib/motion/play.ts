@@ -3,9 +3,11 @@ import type {
   Edits,
   Filter,
   Layer,
+  Look,
   Loop,
   Motion,
   Plain,
+  Prop,
   Scene,
   Value,
   Values,
@@ -89,13 +91,38 @@ export function lanesOf(motions: Motion[]): number[][] {
   return [...groups.values()].flat();
 }
 
-type Shown = Plain | "clip";
+export const isLook = (p: string): p is Look => /^(css|attr)\./.test(p);
+/** Every number in something written in CSS. */
+export const numbersIn = (s: string) =>
+  (s.match(/(?<![\w#.-])-?(\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
+/** How far between the two ends of a layer's look a value is, going by the number that changes most. */
+function between({ from, to }: NonNullable<Layer["look"]>, v: string) {
+  if (v === from) return 0;
+  if (v === to) return 1;
+  const a = numbersIn(from),
+    b = numbersIn(to),
+    now = numbersIn(v);
+  let k = 0;
+  a.forEach((x, i) => {
+    if (Math.abs(b[i] - x) > Math.abs(b[k] - a[k])) k = i;
+  });
+  return a[k] === b[k] ? 0 : (now[k] - a[k]) / (b[k] - a[k]) || 0;
+}
+
+/** The point it turns or grows around, for as far as that isn't its middle and it does either. */
+export const pivotOf = (layer: Layer | undefined, props: object) =>
+  Object.keys(props).some((p) => /^(scale|rotate|skew)/.test(p))
+    ? layer?.pivot
+    : undefined;
+
+type Shown = Plain | "clip" | "look";
 export type Tracks = Map<number, Partial<Record<Shown, Span[]>>>;
 /** Colours can't be put on a photo afterwards, so they're only in the code. */
 const isShown = (v: Value): v is number | number[] => typeof v !== "string";
 
 export function buildTracks(scene: Scene, edits: Edits): Tracks {
-  const map: Tracks = new Map();
+  const map: Tracks = new Map(),
+    looks = new Map(scene.layers.map((l) => [l.id, l.look]));
   for (const base of scene.motions) {
     if (base.kind !== "tween") continue;
     const m = withEdit(base, edits);
@@ -106,6 +133,18 @@ export function buildTracks(scene: Scene, edits: Edits): Tracks {
         Shown,
         [Value, Value],
       ][]) {
+        const look = looks.get(member.layer);
+        if (look?.p[0] === (p as string)) {
+          (entry.look ??= []).push({
+            start: m.start + offsetOf(m, i),
+            dur: m.dur,
+            from: [between(look, String(v[0]))],
+            to: [between(look, String(v[1]))],
+            loop: loopOf(m),
+            f,
+          });
+          continue;
+        }
         if (!isShown(v[0]) || !isShown(v[1])) continue;
         (entry[p] ??= []).push({
           start: m.start + offsetOf(m, i),
@@ -149,7 +188,8 @@ export function tracksFor(scene: Scene, edits: Edits): Tracks {
 export function valuesAt(layer: Layer, tracks: Tracks, t: number): Values {
   const v: Values = {};
   const mine = tracks.get(layer.id);
-  for (const p of Object.keys(layer.end) as Shown[]) {
+  if (layer.look) v.look = mine?.look ? along(mine.look, t)[0] : 1;
+  for (const p of Object.keys(layer.end) as Exclude<Shown, "look">[]) {
     const spans = mine?.[p];
     if (p === "clip") v.clip = spans?.length ? along(spans, t) : layer.end.clip;
     else if (layer.raw?.[p]?.length) {
@@ -193,6 +233,17 @@ export const shapeOf = (shape: string, v: number[], d = 2) => {
   return shape.replace(/#/g, () => String(+(v[i++] ?? 0).toFixed(d)));
 };
 
+/** Where something is that's moved by left, a margin or cx, seen from where it ends. */
+function slid({ look }: Layer, at = 1): number[] {
+  const s = look?.slide;
+  if (!s) return [0, 0];
+  const n = s.length - 1,
+    // an overshoot goes on the same way
+    k = Math.min(n - 1, Math.max(0, Math.floor(at * n))),
+    e = at * n - k;
+  return [0, 1].map((i) => s[k][i] + (s[k + 1][i] - s[k][i]) * e);
+}
+
 /** The layer was photographed at rest, so every value is applied relative to where it ended up. */
 export function styleAt(layer: Layer, v: Values) {
   const d = (p: Plain) => (v[p] ?? 0) - (layer.end[p] ?? 0);
@@ -210,8 +261,15 @@ export function styleAt(layer: Layer, v: Values) {
   // it was photographed at its last size, so a smaller one is that with less of it showing
   else if (box && (v.width !== undefined || v.height !== undefined))
     shape = `inset(0 ${Math.max(0, -d("width")).toFixed(1)}px ${Math.max(0, -d("height")).toFixed(1)}px 0)`;
+  const [sx, sy] = slid(layer, v.look);
   return {
-    transform: `${layer.deep ? `perspective(${layer.deep}px) ` : ""}translate3d(${d("x").toFixed(2)}px, ${d("y").toFixed(2)}px, ${layer.deep ? d("z").toFixed(2) : 0}px) rotate(${d("rotate").toFixed(3)}deg)${turn("rotateY", "rotateY")}${turn("rotateX", "rotateX")}${turn("skewX", "skewX")}${turn("skewY", "skewY")} scale(${k("scaleX").toFixed(4)}, ${k("scaleY").toFixed(4)})`,
+    /** which of its pictures is up */
+    pose: layer.look?.poses
+      ? Math.round(
+          Math.min(1, Math.max(0, v.look ?? 1)) * (layer.look.poses - 1),
+        )
+      : 0,
+    transform: `${layer.deep ? `perspective(${layer.deep}px) ` : ""}translate3d(${(d("x") + sx).toFixed(2)}px, ${(d("y") + sy).toFixed(2)}px, ${layer.deep ? d("z").toFixed(2) : 0}px) rotate(${d("rotate").toFixed(3)}deg)${turn("rotateY", "rotateY")}${turn("rotateX", "rotateX")}${turn("skewX", "skewX")}${turn("skewY", "skewY")} scale(${k("scaleX").toFixed(4)}, ${k("scaleY").toFixed(4)})`,
     opacity: String(
       layer.end.opacity === undefined
         ? 1
@@ -278,6 +336,14 @@ export function describe(m: Motion): string {
   if (p.opacity) out.push(delta("opacity") > 0 ? "fades in" : "fades out");
   if (p.dash) out.push(delta("dash") > 0 ? "gets drawn in" : "gets wiped away");
   if (p.clip) out.push("changes its clip-path");
+  const looks = (Object.keys(p) as Prop[]).filter(isLook);
+  if (looks.length)
+    out.push(
+      `changes its ${looks
+        .slice(0, 3)
+        .map((k) => k.slice(k.indexOf(".") + 1))
+        .join(" and its ")}`,
+    );
   const colour = p.background ?? p.color ?? p.fill ?? p.stroke ?? p.border;
   if (colour) out.push(`goes from ${colour[0]} to ${colour[1]}`);
   if (p.radius) out.push("changes its corners");
@@ -301,6 +367,8 @@ export function describe(m: Motion): string {
         : loop.yoyo
           ? "Goes there and back for as long as the page is open."
           : "Repeats for as long as the page is open."),
+    m.via &&
+      `It’s a ${m.via}: the browser slides a picture of it from the old place to the new one.`,
     colour && "The picture above doesn’t show the colour, the code does.",
   ]
     .filter(Boolean)
@@ -334,7 +402,7 @@ export function cue(m: Motion, scene: Scene): string {
     const who =
       on.trigger === m.selector
         ? "its"
-        : /nth-child/.test(on.trigger)
+        : /nth-(child|of-type)/.test(on.trigger)
           ? "something close to it"
           : on.trigger;
     return `Starts when ${placed(who, on.start!)}.`;

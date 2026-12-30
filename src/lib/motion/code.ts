@@ -1,5 +1,5 @@
 import { easeForGsap } from "./ease";
-import { filterOf, isFilter, loopOf, shapeOf } from "./play";
+import { filterOf, isFilter, isLook, loopOf, pivotOf, shapeOf } from "./play";
 import type {
   Filter,
   Member,
@@ -42,11 +42,11 @@ const NAMES: Partial<Record<Prop, string>> = {
   radius: "borderRadius",
   spacing: "letterSpacing",
 };
-const num = (v: number, d = 2) => String(+v.toFixed(d));
+export const num = (v: number, d = 2) => String(+v.toFixed(d));
 const letter = (n: number): string =>
   (n > 25 ? letter(Math.floor(n / 26) - 1) : "") +
   String.fromCharCode(97 + (n % 26));
-const str = (v: string) => JSON.stringify(v);
+export const str = (v: string) => JSON.stringify(v);
 
 type Entry = [key: string, value: string];
 /** On one line when it's short, one below the other when it isn't. */
@@ -137,9 +137,32 @@ export function toGsap(
               ) < 0.002,
           ),
         ),
-      filters = moves.filter(isFilter);
+      filters = moves.filter(isFilter),
+      attrs: Entry[] = [];
     for (const k of moves) {
       if (isFilter(k) || (k === "scaleY" && same)) continue;
+      if (isLook(k)) {
+        const name = k.slice(k.indexOf(".") + 1),
+          text = each(
+            all.map((a) => {
+              const x = String(a.props[k]![side]);
+              return /^-?[\d.]+$/.test(x)
+                ? x
+                : str(name === "d" ? x.replace(/^path\("|"\)$/g, "") : x);
+            }),
+            all.map((a) => a.props[k]![side]),
+          );
+        // an SVG has attributes where everything else has CSS
+        if (k.startsWith("attr.") || name === "d") attrs.push([name, text]);
+        else
+          out.push([
+            name.startsWith("--")
+              ? str(name)
+              : name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase()),
+            text,
+          ]);
+        continue;
+      }
       if (k === "dash") plugins.add("DrawSVGPlugin");
       out.push([
         k === "scaleX" && same
@@ -165,6 +188,17 @@ export function toGsap(
       const text = all.map(one);
       out.push(["filter", each(text, text)]);
     }
+    if (attrs.length) out.push(["attr", object(attrs)]);
+    const at = all.map((a) => pivotOf(layerOf.get(a.layer), p));
+    if (at[0]?.css) out.push(["transformOrigin", str(at[0].css)]);
+    else if (at[0]?.svg)
+      out.push([
+        "svgOrigin",
+        each(
+          at.map((q) => str((q?.svg ?? [0, 0]).map((v) => num(v)).join(" "))),
+          at.map((q) => String(q?.svg)),
+        ),
+      ]);
     const deep = layerOf.get(all[0].layer)?.deep;
     if (deep && moves.some((k) => /^(rotate[XY]|z)$/.test(k)))
       out.push(["transformPerspective", num(deep)]);
@@ -239,7 +273,11 @@ export function toGsap(
     inRound = false,
     target?: string,
   ) => {
-    const sel = target ?? str(m.selector);
+    const sel =
+      target ??
+      (m.host
+        ? `document.querySelector(${str(m.host)}).shadowRoot.querySelectorAll(${str(m.selector)})`
+        : str(m.selector));
     if (m.keys)
       return (Object.entries(m.keys) as [Plain, number[]][]).map(([p, k]) => {
         const at: Entry[] = [];
@@ -272,7 +310,8 @@ export function toGsap(
       });
     if (starts)
       return [`to(${sel}, ${object([...values(m, 1), ...rest], pad)}`];
-    if (ends && !keys.some((k) => before(m, k) !== undefined))
+    // before a click or a hover it already looks the way it starts
+    if (ends && !scene.who && !keys.some((k) => before(m, k) !== undefined))
       return [`from(${sel}, ${object([...values(m, 0), ...rest], pad)}`];
     return [
       `fromTo(${sel}, ${object(values(m, 0), pad, 60)}, ${object([...values(m, 1), ...rest], pad, 60)}`,
@@ -280,11 +319,23 @@ export function toGsap(
   };
 
   const wide = (m: Motion) =>
-    m.extra
+    m.hidden === "gone"
       ? [
-          `// this also finds ${m.extra} other${m.extra > 1 ? "s" : ""} that didn’t move like this, so narrow it down`,
+          `// the click puts ${m.selector} on the page, so this has to run after that`,
         ]
-      : [];
+      : /::(before|after)$/.test(m.selector)
+        ? [
+            `// GSAP can’t reach ${m.selector.match(/::\w+$/)![0]}, so this needs an element of its own. The CSS code works as it is`,
+          ]
+        : m.host
+          ? [
+              `// inside ${m.host}. If its shadow root is closed, this has to go in there as well`,
+            ]
+          : m.extra
+            ? [
+                `// this also finds ${m.extra} other${m.extra > 1 ? "s" : ""} that didn’t move like this, so narrow it down`,
+              ]
+            : [];
 
   /** Where a scroll starts and ends, moved along when someone changed it. */
   const triggerOf = (m: Motion, pin: boolean): Entry[] => {
@@ -403,7 +454,44 @@ export function toGsap(
     ];
   };
 
-  if (single || scene.by === "scroll")
+  if (scene.who) {
+    // one timeline that runs forwards and back again
+    const name = str(scene.who.selector);
+    body.push(
+      ...new Set(list.flatMap(wide)),
+      "const tl = gsap.timeline({ paused: true });",
+      ...list
+        .filter((m) => m.hidden && m.hidden !== "gone")
+        .map(
+          (m) =>
+            `tl.set(${str(m.selector)}, ${m.hidden === "display" ? `{ display: ${str(m.shown!)} }` : '{ visibility: "visible" }'}, 0);`,
+        ),
+      ...list.flatMap((m) => {
+        if (done.has(m)) return [];
+        const r = round(m);
+        return r
+          ? [
+              `tl.add(\n${r.map((l) => `  ${l}`).join("\n")},\n  ${num(m.start)},\n);`,
+            ]
+          : calls(m).map((c) => `tl.${c}, ${num(m.start)});`);
+      }),
+      "",
+      `const it = document.querySelector(${name});`,
+      ...(scene.by === "hover"
+        ? [
+            'it.addEventListener("mouseenter", () => tl.play());',
+            'it.addEventListener("mouseleave", () => tl.reverse());',
+          ]
+        : [
+            "let open = false;",
+            'it.addEventListener("click", () => {',
+            "  open = !open;",
+            "  if (open) tl.play();",
+            "  else tl.reverse();",
+            "});",
+          ]),
+    );
+  } else if (single || scene.by === "scroll")
     for (const m of list) body.push(...alone(m), ...(single ? [] : [""]));
   else {
     // one timeline for everything that's set off by the same thing

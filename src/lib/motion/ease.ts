@@ -81,17 +81,63 @@ const bezier =
     return 3 * w * w * u * b + 3 * w * u * u * d + u * u * u;
   };
 
-const spring =
-  (w: number, z: number): Fn =>
-  (x) => {
-    if (z >= 1) return 1 - Math.exp(-w * x) * (1 + w * x);
+/** A spring let go at 0 and pulled to 1. The recorder has the same one in motion-worker/engine/fit.js */
+const spring = (w: number, z: number, v = 0): Fn => {
+  const a = z * w;
+  if (Math.abs(z - 1) < 1e-4)
+    return (x) => 1 - Math.exp(-w * x) * (1 + (w - v) * x);
+  if (z < 1) {
     const wd = w * Math.sqrt(1 - z * z);
-    return (
+    return (x) =>
       1 -
-      Math.exp(-z * w * x) *
-        (Math.cos(wd * x) + ((z * w) / wd) * Math.sin(wd * x))
-    );
+      Math.exp(-a * x) * (Math.cos(wd * x) + ((a - v) / wd) * Math.sin(wd * x));
+  }
+  const q = w * Math.sqrt(z * z - 1),
+    A = (a + q - v) / (2 * q);
+  return (x) =>
+    1 - A * Math.exp((q - a) * x) - (1 - A) * Math.exp((-q - a) * x);
+};
+type Spring = { stiffness: number; damping: number; velocity: number };
+/** A spring in the numbers people type, for a mass of 1. The velocity is against the distance, so 1 is all of it in a second. */
+export function springOf(
+  e: Extract<Ease, { t: "spring" }>,
+  dur: number,
+): Spring {
+  const round = (v: number, d: number) => {
+    const whole = Math.round(v);
+    return Math.abs(v - whole) < v * 0.002 ? whole : +v.toFixed(d);
   };
+  return {
+    stiffness: round((e.w / dur) ** 2, 1),
+    damping: round((2 * e.z * e.w) / dur, 2),
+    velocity: +((e.v ?? 0) / dur).toFixed(2),
+  };
+}
+/** The other way round, with how long it takes until less than `close` of the distance is left. */
+export function springFrom(
+  { stiffness, damping, velocity }: Spring,
+  close = 0.0025,
+): { ease: Ease; dur: number } {
+  const W = Math.sqrt(Math.max(1, stiffness)),
+    z = Math.max(0.01, damping / (2 * W)),
+    f = spring(W, z, velocity);
+  let dur = 0.05;
+  for (let t = 10; t > 0.05; t -= 1 / 240)
+    if (Math.abs(1 - f(t)) > close) {
+      dur = t;
+      break;
+    }
+  dur = +dur.toFixed(3);
+  return {
+    dur,
+    ease: {
+      t: "spring",
+      w: +(W * dur).toFixed(4),
+      z: +z.toFixed(4),
+      ...(velocity && { v: +(velocity * dur).toFixed(3) }),
+    },
+  };
+}
 
 /** Slope at every point of a path, the way a smooth line through them would have it. */
 const slopes = (p: number[]) => {
@@ -146,7 +192,7 @@ export function easeFn(e: Ease | undefined): Fn {
             : e.t === "elastic"
               ? elastic(e.a, e.p)
               : e.t === "spring"
-                ? spring(e.w, e.z)
+                ? spring(e.w, e.z, e.v)
                 : e.t === "steps"
                   ? steps(e.n)
                   : through(e.p);
@@ -169,8 +215,10 @@ export function easeLabel(e: Ease | undefined, dur = 1): string {
       return `back.${e.m}(${n(e.s)})`;
     case "elastic":
       return `elastic.out(${n(e.a)}, ${n(e.p)})`;
-    case "spring":
-      return `spring(${Math.round((e.w / dur) ** 2)}, ${n((2 * e.z * e.w) / dur)})`;
+    case "spring": {
+      const { stiffness, damping } = springOf(e, dur);
+      return `spring(${stiffness}, ${damping})`;
+    }
     case "steps":
       return `steps(${e.n})`;
     case "path":
@@ -204,10 +252,36 @@ export function easeForGsap(e: Ease | undefined): {
     }
     return { ease: "", path: d };
   }
-  const f = easeFn(e);
-  const pts = Array.from(
-    { length: 41 },
-    (_, i) => `${n(i / 40)},${+f(i / 40).toFixed(3)}`,
-  );
-  return { ease: "", path: `M0,0 L${pts.slice(1).join(" ")}` };
+  return { ease: "", path: smooth(easeFn(e)) };
+}
+/** Any curve as an SVG path that stays within a thousandth of it, for CustomEase. */
+function smooth(f: Fn, close = 0.001): string {
+  const slope = (x: number) => {
+      const a = Math.max(0, x - 1e-4),
+        b = Math.min(1 - 1e-6, x + 1e-4);
+      return (f(b) - f(a)) / (b - a);
+    },
+    piece = (a: number, b: number): string => {
+      const h = b - a,
+        // it's set to exactly 1 at the end, a hair off where the curve was going
+        [ya, yb] = [f(a), f(b)],
+        [ma, mb] = [slope(a), slope(b)];
+      let far = 0;
+      for (let i = 1; i < 8; i++) {
+        const t = i / 8,
+          t2 = t * t,
+          t3 = t2 * t,
+          y =
+            (2 * t3 - 3 * t2 + 1) * ya +
+            (t3 - 2 * t2 + t) * h * ma +
+            (3 * t2 - 2 * t3) * yb +
+            (t3 - t2) * h * mb;
+        far = Math.max(far, Math.abs(y - f(a + h * t)));
+      }
+      if (far > close && h > 0.01)
+        return piece(a, a + h / 2) + piece(a + h / 2, b);
+      const at = (x: number, y: number) => `${n(x, 4)},${n(y, 4)}`;
+      return ` C${at(a + h / 3, ya + (ma * h) / 3)} ${at(b - h / 3, yb - (mb * h) / 3)} ${at(b, yb)}`;
+    };
+  return `M0,0${piece(0, 0.5)}${piece(0.5, 1)}`;
 }
