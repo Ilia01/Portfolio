@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { FPS } from "@/lib/sack/kit";
 import { score } from "@/lib/sack/score";
 import type { GoneKind } from "@/lib/sack/gone";
+import { Top } from "./top";
 
 const TEXT: Record<GoneKind, { title: string; line: string; back: string }> = {
   expired: {
@@ -14,7 +15,7 @@ const TEXT: Record<GoneKind, { title: string; line: string; back: string }> = {
   },
   missing: {
     title: "There’s no such page.",
-    line: "Maybe the link lost a letter on the way here. Everything there is starts on the front page.",
+    line: "The address could have a typo in it. The front page has everything.",
     back: "Go to the front page",
   },
 };
@@ -86,10 +87,7 @@ export function Gone({ kind }: { kind: GoneKind }) {
   return (
     <main className="gone">
       <canvas ref={canvas} aria-hidden="true" />
-      <header className="op-top">
-        <strong>Motion sheet</strong>
-        <a href="https://www.iliagoginashvili.com">Ilia Goginashvili</a>
-      </header>
+      <Top className="op-top" />
       <div className="gone-text">
         <h1>{text.title}</h1>
         <p>{text.line}</p>

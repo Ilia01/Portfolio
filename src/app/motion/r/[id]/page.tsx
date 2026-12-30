@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Gone } from "@/components/motion/gone";
 import { PageSound } from "@/components/motion/page-sound";
 import { Shared } from "@/components/motion/shared";
+import { Top } from "@/components/motion/top";
 import { has } from "@/lib/motion/shelf";
 import { archivo } from "../../type";
 import "../../motion.css";
@@ -29,13 +30,9 @@ export default async function Recording({ params }: Props) {
     );
   return (
     <div className={`ms ${archivo.variable}`}>
-      <header className="ms-top">
-        <a href="https://motion.iliagoginashvili.com">
-          <strong>Motion sheet</strong>
-        </a>
+      <Top className="ms-top">
         <PageSound />
-        <a href="https://www.iliagoginashvili.com">Ilia Goginashvili</a>
-      </header>
+      </Top>
       <Shared id={id} host={siteOf(id)} />
     </div>
   );

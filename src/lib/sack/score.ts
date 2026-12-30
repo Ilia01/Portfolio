@@ -76,20 +76,7 @@ export const PROPS = [
   "cough",
   "rub",
 ] as const;
-/** Asked for already, recorded soon. Until one is in PROPS, asking for it plays nothing. */
-export type Soon =
-  | "snatch"
-  | "board"
-  | "whump"
-  | "far"
-  | "scrabble"
-  | "watch"
-  | "blow"
-  | "tick"
-  | "hood"
-  | "cough"
-  | "rub";
-export type SoundName = (typeof NAMES)[number] | (typeof PROPS)[number] | Soon;
+export type SoundName = (typeof NAMES)[number] | (typeof PROPS)[number];
 
 class Score extends Speaker {
   private out?: GainNode;

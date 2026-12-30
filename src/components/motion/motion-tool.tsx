@@ -52,7 +52,6 @@ const furthest = (s: Scene) =>
     [s.motions[0], -1],
   )[0]?.id ?? "";
 
-const home = "https://motion.iliagoginashvili.com";
 /** What a place on the sheet is called: seconds, or how far down the page. */
 const say = (s: Scene, t: number) =>
   s.by === "scroll"
@@ -840,7 +839,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       <footer className="ms-foot">
         <Goodbye />
         {kept ? (
-          <a href={home}>Record a page yourself</a>
+          <Link href="/motion">Record a page yourself</Link>
         ) : (
           <button type="button" onClick={() => opening.current?.replay()}>
             Watch the film again

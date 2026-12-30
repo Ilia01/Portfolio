@@ -56,10 +56,9 @@ Not used here: `ding`, `belt`, `wheels`, `fuse`, `rocket`, `cannon`, `bounce`.
 | `flop`              | `late`: the one corner that came out of the film dropping back.                                                                                                      |
 | `burst`             | When he is too far behind and everything jumps to where it should be.                                                                                                |
 
-## Asked for, not recorded yet
+## Recorded later
 
-These are called by name already. `score.hit` plays nothing for a name it doesn't have, so they can go into `PROPS`
-whenever they're ready.
+Made after the shoot was drawn, also in `PROPS`.
 
 | Name       | Where                                                                                          | How long                          |
 | ---------- | ---------------------------------------------------------------------------------------------- | --------------------------------- |

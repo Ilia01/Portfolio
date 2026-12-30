@@ -11,6 +11,7 @@ import { EASE_NAMES, easeFn } from "@/lib/motion/ease";
 import { FAMILIES, MODES, nameOf } from "@/lib/sack/ease";
 import type { Mode } from "@/lib/sack/ease/stage";
 import { curveIn } from "@/lib/sack/ease/svg";
+import { Top } from "@/components/motion/top";
 import "../motion.css";
 import { archivo } from "../type";
 import "./easings.css";
@@ -230,10 +231,7 @@ export default function EasingsPage() {
     );
   return (
     <div className={`ms ez ${archivo.variable}`}>
-      <header className="ez-top">
-        <Link href="/motion">Motion sheet</Link>
-        <a href="https://www.iliagoginashvili.com">Ilia Goginashvili</a>
-      </header>
+      <Top className="ez-top" here="easings" />
       <main>
         <section className="ez-intro" aria-labelledby="ez-title">
           <Title />

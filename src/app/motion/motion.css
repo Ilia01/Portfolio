@@ -66,6 +66,12 @@ body:has(.ms)::after {
   gap: 16px;
   padding: 14px var(--edge);
 }
+.op-top nav,
+.ms-top nav,
+.ez-top nav {
+  display: flex;
+  gap: 16px;
+}
 .ms-top strong {
   font-weight: 700;
 }

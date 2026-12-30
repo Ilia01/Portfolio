@@ -15,6 +15,7 @@ import type { Told } from "@/lib/motion/steps";
 import { LinkForm, type FormHandle } from "./link-form";
 import type { Phase, Show } from "./show";
 import { SoundButton } from "./sound-button";
+import { Top } from "./top";
 
 export type OpeningHandle = { replay: () => void };
 const SEEN = "motion-sheet-seen";
@@ -185,10 +186,7 @@ export function Opening({
     >
       <script dangerouslySetInnerHTML={{ __html: HOLD }} />
       <canvas ref={canvas} aria-hidden="true" />
-      <header className="op-top">
-        <strong>Motion sheet</strong>
-        <a href="https://www.iliagoginashvili.com">Ilia Goginashvili</a>
-      </header>
+      <Top className="op-top" here="sheet" />
       <h1 className="op-title">
         <span className="ms-sr">How did they animate that? </span>Paste a{" "}
         <span>link.</span>

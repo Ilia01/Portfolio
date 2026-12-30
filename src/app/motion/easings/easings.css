@@ -5,7 +5,7 @@
   padding: 14px var(--edge);
   font-size: 15px;
 }
-.ez-top a:first-child {
+.ez-top strong {
   font-weight: 700;
 }
 .ez-top a:last-child,
