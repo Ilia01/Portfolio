@@ -43,7 +43,7 @@ for (const tall of [false, true])
         for (const level of f.levels ? [1, 2, 3, 4] : [2]) {
           const name = nameOf(f.id, mode, level),
             ease = easeFn({ t: "named", n: name }),
-            stage = stageFor(f.height, tall, 2);
+            stage = stageFor(f.height, tall, 2, f);
           check(
             `${name} ${n}f ${tall ? "tall" : "wide"}`,
             f.build(stage, ease, n, mode, level),

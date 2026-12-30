@@ -1,4 +1,4 @@
-import { type P } from "../draw";
+import { type P, type Pose } from "../draw";
 import type { Act, Fn, Mode, Stage } from "./stage";
 
 export type Build = (
@@ -46,3 +46,36 @@ export function track(
 
 /** how far he gets in the first and in the last frame of the timed part */
 export const ends = (ease: Fn, n: number) => [ease(1 / n), 1 - ease(1 - 1 / n)];
+
+/** frames between leaving the picture and looking back into it */
+export const GONE = 12;
+/** and how long that lasts */
+export const PEEK = 18;
+/**
+ * He has gone off the right-hand side at full speed. A moment later he leans back in round the edge to
+ * see how it went, and stays there. i counts frames since he looked in.
+ */
+export function peek(
+  stage: Stage,
+  i: number,
+): { x: number; pose: Partial<Pose> } {
+  const u = stage.sc,
+    t = Math.min(1, i / 5),
+    // in a little too far, then back
+    slide = 1 - (1 - t) ** 3 + 0.14 * Math.sin(Math.PI * Math.min(1, i / 9));
+  return {
+    x: stage.w + (96 - 80 * slide) * u,
+    pose: {
+      h: 104,
+      lean: -33,
+      bend: 9,
+      bottom: 0.96,
+      la: i > 8 ? 0.95 + 0.35 * Math.sin((i - 8) * 0.9) : 0.2,
+      ll: 34,
+      ra: -0.6,
+      lf: [0, 0],
+      rf: [6, 0],
+      turn: -0.4,
+    },
+  };
+}

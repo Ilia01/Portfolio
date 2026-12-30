@@ -1,10 +1,10 @@
-import { inbetween, mixPose, pace } from "../act";
+import { inbetween, mixPose } from "../act";
 import { REST, type P, type Pose } from "../draw";
 import { clamp, io, mix, type Ctx } from "../kit";
 import { block, ink, lump, ring, wheel } from "./props";
-import { strides } from "./runner";
+import { strides, walk } from "./runner";
 import { film, reach, shotAt, type Cue, type Plan, type Stage } from "./stage";
-import { ends, track, type Build } from "./tools";
+import { ends, GONE, peek, PEEK, track, type Build } from "./tools";
 
 const { abs, cos, min, PI, round, sin } = Math;
 
@@ -98,10 +98,13 @@ export const cart: Build = (stage, ease, n, mode, level = 2) => {
     hop = mode === "inOut" ? round(n * 0.5) - 1 : n + 1,
     HOP = 7,
     out1 = v1 * T.span,
-    tail =
-      mode === "in"
-        ? clamp(Math.ceil((stage.w + 220 - T.x2) / out1), 8, 26)
-        : 16;
+    // frames until he has ridden out of the picture
+    gone = clamp(
+      Math.ceil((stage.w + 90 - T.x2 - ON + BEHIND) / out1),
+      HOP,
+      26,
+    ),
+    tail = mode === "in" ? gone + GONE + PEEK + 10 : 16;
   /** how far on to the cart he is, 0 behind it and 1 standing on it */
   const aboard = (k: number) => (mode === "out" ? 1 : clamp((k - hop) / HOP)),
     off = (k: number) => mix(BEHIND, ON, io(aboard(k))),
@@ -122,8 +125,11 @@ export const cart: Build = (stage, ease, n, mode, level = 2) => {
       if (s.k < 0) return [T.x1, g - lift(0)];
       if (mode !== "in") return [T.x2, g - DECK];
       // the cart keeps going, and he gets on it
-      const at = T.x2 - BEHIND + out1 * (s.k - n) + off(s.k);
-      return at > stage.w + 90 ? null : [at, g - lift(s.k)];
+      const i = s.k - n;
+      if (i <= gone)
+        return [T.x2 - BEHIND + out1 * i + off(s.k), g - lift(s.k)];
+      // and a moment later he looks back in to see where it went
+      return i < gone + GONE ? null : [peek(stage, i - gone - GONE).x, g];
     },
     pose: () => REST,
   };
@@ -142,22 +148,32 @@ export const cart: Build = (stage, ease, n, mode, level = 2) => {
 
   const lean = inbetween([
     [0, { ...REST, turn: 0.4, lean: 4 }],
-    [6, { h: 104, lean: 0, la: 0.6 }],
-    [12, { h: 92, lean: 14, bottom: 1.06, lf: [-6, 0], la: -0.2 }, "in"],
+    [4, { h: 105, lean: -2, la: 0.6 }],
     [
-      18,
+      9,
       {
-        h: 100,
+        h: 96,
+        lean: 15,
+        rot: 0.2,
+        bend: -4,
+        lf: [-8, 0],
+        la: -0.3,
+        turn: 0.45,
+      },
+      "in",
+    ],
+    [
+      12,
+      {
+        h: 104,
         lean: 17,
-        rot: 0.34,
-        bend: -6,
-        bottom: 1.05,
-        lf: [-9, 0],
-        rf: [2, 0],
-        la: -0.6,
+        rot: 0.42,
+        bend: -7,
+        lf: [-12, 0],
+        rf: [-3, -12],
+        la: -0.5,
       },
     ],
-    [22, { h: 104, lean: 19, rot: 0.4 }],
   ]);
   const kick = inbetween([
     [0, { ...REST, h: 97, turn: 0.4, la: 0.45, ra: 0.45 }],
@@ -221,22 +237,37 @@ export const cart: Build = (stage, ease, n, mode, level = 2) => {
     };
   };
   /** behind it: all his weight on the post until it moves, then running to keep up */
+  // twice before it gives, a foot goes out from under him
+  const SLIPS = [lead - 11, lead - 4, lead + Math.round(n * 0.12)],
+    slipped = (F: number) => {
+      let w = 0;
+      for (const f of SLIPS)
+        if (F >= f && F < f + 4) w = [1, 0.8, 0.45, 0.15][F - f];
+      return w;
+    };
+  /** behind it: one long line from the back foot to the hands, legs driving, until it rolls and he has to run */
   const push = (s: { v: number; a: number; F: number }): Pose => {
     const v = abs(s.v * span),
-      w = clamp(v / 7),
-      run = pace(stride[s.F] * 22, 22, clamp(8 + v * 1.1, 8, 26), 1),
-      // feet scrabble and slip while it won't go
-      slip = sin(s.F * 1.7) * (1 - w);
-    return mixPose(
-      {
-        ...lean(22),
-        lean: 19 + (s.F % 4 < 2 ? 1.2 : -1.2),
-        lf: [-9 + 6 * slip, min(0, -4 * slip)],
-        rf: [2 - 6 * slip, min(0, 4 * slip)],
-      },
-      { ...run, lean: 14 + min(6, v * 0.3), rot: 0.3, h: run.h, bend: -4 },
-      w,
-    );
+      rolling = clamp(v / 6),
+      // while it won't move his feet go on working, and get nowhere
+      step = walk(
+        stride[s.F] + s.F * 0.085 * (1 - rolling),
+        0.45 + 0.5 * rolling,
+      ),
+      slip = slipped(s.F) * (1 - rolling);
+    return {
+      ...step,
+      h: step.h + 6 - 13 * slip,
+      lean: 17 + 5 * rolling + (s.F % 4 < 2 ? 1 : -1) * (1 - rolling),
+      rot: 0.42 - 0.1 * rolling + 0.09 * slip,
+      bend: -7 + 3 * rolling,
+      bottom: step.bottom + 0.04,
+      lf: [step.lf[0] - 9 - 17 * slip, step.lf[1] * (1 - slip)],
+      // leaning this far, the front foot would be through the floor
+      rf: [step.rf[0] - 3 - 6 * slip, step.rf[1] - 12],
+      la: -0.5,
+      turn: 0.45,
+    };
   };
   plan.pose = (s) => {
     if (mode === "out") {
@@ -244,7 +275,10 @@ export const cart: Build = (stage, ease, n, mode, level = 2) => {
       if (s.k > n) return settle(s.k - n);
       return mixPose(kick(s.F), ride(s), io((s.k - 3) / 6));
     }
-    if (s.k < 0) return lean(s.F);
+    if (s.k < 0) return mixPose(lean(s.F), push(s), io((s.F - 9) / 4));
+    const i = s.k - n;
+    if (mode === "in" && i >= gone + GONE)
+      return peek(stage, i - gone - GONE).pose;
     const a = aboard(s.k);
     if (a <= 0) return push(s);
     const on =
@@ -280,14 +314,34 @@ export const cart: Build = (stage, ease, n, mode, level = 2) => {
     if (mode === "out" || aboard(s.k) > 0.15) return {};
     return reach(p, "r", [cartAt(s) - 5 * u, g - 87 * u], u);
   };
+  /** a wheel comes back without the cart */
+  const stray = (i: number) => {
+    const t = clamp((i - gone - GONE - 5) / 22);
+    return t <= 0
+      ? null
+      : { x: stage.w + 30 - 250 * u * (1 - (1 - t) ** 2.2), t };
+  };
   plan.props = (x, s, _him, _n, over) => {
-    if (!over) drawCart(x, stage, cartAt(s), level);
+    if (over) return;
+    const i = s.k - n;
+    if (mode !== "in" || i <= gone + 3)
+      return drawCart(x, stage, cartAt(s), level);
+    const w = stray(i);
+    if (!w) return;
+    // it rolls in, slows, and falls over
+    const down = io((w.t - 0.8) / 0.2),
+      r = 7.5 * u;
+    x.save();
+    x.translate(w.x, g - r * (1 - 0.72 * down));
+    x.scale(1, 1 - 0.72 * down);
+    wheel(x, 0, 0, r, w.x / r, 33);
+    x.restore();
   };
   const first = shots.find((s) => s.k > 0 && abs(s.v * span) > 1.5),
     cues: Cue[] = [];
   if (mode === "out")
     cues.push(
-      { f: lead, name: "kick" },
+      { f: lead, name: "step" },
       { f: lead + 1, name: "wheels", v: 0.8 },
       { f: lead + n + 2, name: "tap", v: 0.5 },
     );
@@ -299,11 +353,23 @@ export const cart: Build = (stage, ease, n, mode, level = 2) => {
     );
     const up = lead + (mode === "in" ? n + 1 : hop) + HOP;
     cues.push({ f: up, name: "land", v: 0.6 });
+    for (const f of SLIPS.slice(0, 2)) cues.push({ f, name: "skid", v: 0.35 });
+    if (mode === "in")
+      cues.push(
+        { f: lead + n + gone + 6, name: "clank", v: 0.5 },
+        { f: lead + n + gone + GONE + 2, name: "shrug", v: 0.5 },
+      );
   }
   plan.cues = cues;
   plan.puffs =
     mode === "out"
       ? [{ f: lead, x: T.x1 - 60 * u, y: g + 2, s: 44, len: 10 }]
-      : [];
+      : SLIPS.slice(0, 2).map((f) => ({
+          f,
+          x: T.x1 - 26 * u,
+          y: g + 2,
+          s: 34,
+          len: 9,
+        }));
   return film(plan);
 };

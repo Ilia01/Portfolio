@@ -11,7 +11,7 @@ const { abs, cos, exp, hypot, max, min, sign, sin } = Math;
 export const band: Build = (stage, ease, n, mode) => {
   const u = stage.sc,
     g = stage.ground,
-    T = track(stage, ease, n, { left: 30, right: 30 }),
+    T = track(stage, ease, n, { left: 0, right: 70 }),
     span = T.span / u,
     MID = g - 50 * u,
     // the post is wherever the band would leave him: at the end, or at the start for elastic.in
@@ -19,9 +19,30 @@ export const band: Build = (stage, ease, n, mode) => {
     POST = T.path(home)[0],
     RING: P = [POST, g - 118 * u],
     SLACK = 74 * u,
-    lead = mode === "in" ? 12 : 18,
+    lead = mode === "in" ? 12 : 30,
     tail = mode === "in" ? 30 : 20,
     all = lead + n + tail;
+  // before he is let go he hauls it tight: three heaves, and after the first two his feet go and he loses some
+  const HEAVE = [
+      [0, 0.17],
+      [5, 0.095],
+      [7, 0.12],
+      [12, 0.04],
+      [14, 0.062],
+      [19, 0],
+      [30, 0],
+    ],
+    before = (k: number) => {
+      if (mode === "in") return 0;
+      const F = k + lead;
+      let i = 0;
+      while (i < HEAVE.length - 2 && HEAVE[i + 1][0] <= F) i++;
+      const [f0, p0] = HEAVE[i],
+        [f1, p1] = HEAVE[i + 1];
+      return mix(p0, p1, io((F - f0) / (f1 - f0)));
+    },
+    slipping = (F: number) =>
+      mode !== "in" && ((F >= 5 && F < 8) || (F >= 12 && F < 15));
   /** after elastic.in the band runs out and fetches him back */
   const fetched = (i: number) => {
     const t = clamp(i / 7);
@@ -40,7 +61,7 @@ export const band: Build = (stage, ease, n, mode) => {
     hold: "mid",
     path: (p) => [T.x1 + T.span * p, MID],
     back: T.back,
-    along: (k) => (k < 0 ? 0 : mode === "in" ? fetched(k - n) : 1),
+    along: (k) => (k < 0 ? before(k) : mode === "in" ? fetched(k - n) : 1),
     pose: () => REST,
   };
   const shots = Array.from({ length: all + 1 }, (_, F) => shotAt(plan, F));
@@ -48,13 +69,14 @@ export const band: Build = (stage, ease, n, mode) => {
   const air: number[] = [];
   let was = 0;
   for (const s of shots) {
-    const fast = abs(s.v * span) > 6 ? 1 : 0;
+    // hauling it tight he keeps his feet, however fast they go
+    const fast = abs(s.v * span) > 6 && !(s.k < 0 && mode !== "in") ? 1 : 0;
     was = mix(was, fast, fast ? 0.7 : 0.34);
     air.push(was);
   }
   const lift = (F: number) => air[F] * 16 * u;
   plan.rise = (s) => lift(s.F);
-  plan.along = (k) => (k < 0 ? 0 : mode === "in" ? fetched(k - n) : 1);
+  plan.along = (k) => (k < 0 ? before(k) : mode === "in" ? fetched(k - n) : 1);
   plan.path = (p) => [T.x1 + T.span * p, MID];
 
   plan.pose = (s) => {
@@ -65,18 +87,30 @@ export const band: Build = (stage, ease, n, mode) => {
       v = s.v * span,
       a = air[s.F];
     // on his feet: leaning away from it with everything he has, the ear dragged the other way
-    const dig = sin(s.F * 1.25) * (s.k < 0 ? 1.8 : 1),
+    const waits = s.k < 0 && mode !== "in",
+      dig = sin(s.F * 1.25) * (waits ? 1.6 : 1),
+      slip = waits && slipping(s.F) ? 1 : 0,
+      // the tremble grows the longer he holds it, and once he looks round at us
+      held = waits ? clamp((s.F - 18) / 11) : 0,
+      shake = (s.F % 4 < 2 ? 1 : -1) * (1 + 3.2 * held) * pull,
+      looks = waits ? io((s.F - 20) / 3) * io((27 - s.F) / 3) : 0,
       strain: Pose = {
         ...REST,
-        h: 94 - 8 * pull,
-        lean: -to * (6 + 26 * pull) + (s.F % 4 < 2 ? 1 : -1) * pull,
-        bend: to * 9 * pull,
+        h: 94 - 8 * pull - 6 * slip + 1.5 * shake * held,
+        lean: -to * (6 + 26 * pull - 12 * slip) + shake,
+        bend: to * (9 * pull + 4 * held),
         bottom: 1 + 0.16 * pull,
-        lf: [-to * 4 * pull + 6 * dig * pull, min(0, -4 * dig) * pull],
-        rf: [-to * 9 * pull - 6 * dig * pull, min(0, 4 * dig) * pull],
-        la: 0.2,
+        lf: [
+          -to * 4 * pull + 6 * dig * pull * (1 - held) + to * 12 * slip,
+          min(0, -4 * dig) * pull * (1 - held),
+        ],
+        rf: [
+          -to * 9 * pull - 6 * dig * pull * (1 - held) + to * 16 * slip,
+          min(0, 4 * dig) * pull * (1 - held),
+        ],
+        la: 0.2 + 0.5 * slip,
         ra: 0.2,
-        turn: to * 0.3,
+        turn: to * 0.3 * (1 - looks),
       },
       // off them: pulled along ear first, the rest of him streaming out behind
       flown: Pose = {
@@ -202,18 +236,36 @@ export const band: Build = (stage, ease, n, mode) => {
     );
   };
   // every time he comes to a stop out at the end of it
-  const cues: Cue[] = [{ f: 4, name: "strain", v: 0.6 }],
+  const cues: Cue[] = [
+      { f: 2, name: "strain", v: 0.6 },
+      ...(mode === "in"
+        ? []
+        : [
+            { f: 5, name: "skid" as const, v: 0.3 },
+            { f: 12, name: "skid" as const, v: 0.3 },
+          ]),
+    ],
     puffs: Puff[] = [];
-  let twangs = 0;
+  // one loud twang, where the band lets go hardest. Every other turn is the same sound, much quieter
+  const turns: { f: number; far: number }[] = [];
   for (let k = 1; k < n; k++) {
     const a = shots[lead + k - 1].v,
       b = shots[lead + k].v,
-      far = abs(shots[lead + k].p - home);
-    if (sign(a) !== sign(b) && far > 0.04 && twangs < 6) {
-      cues.push({ f: lead + k, name: "twang", v: clamp(far * 2.5, 0.25, 1) });
-      twangs++;
-    }
+      far = abs(shots[lead + k].p - home),
+      last = turns.at(-1);
+    if (sign(a) === sign(b) || far < 0.04) continue;
+    if (last && lead + k - last.f < 3) {
+      if (far > last.far) turns[turns.length - 1] = { f: lead + k, far };
+    } else turns.push({ f: lead + k, far });
   }
+  if (mode === "out") turns.unshift({ f: lead, far: 9 });
+  const loud = turns.reduce((m, t) => (t.far > m.far ? t : m), turns[0]);
+  for (const t of turns.slice(0, 6))
+    cues.push({
+      f: t.f,
+      name: "twang",
+      v: t === loud ? 1 : clamp(t.far * 0.8, 0.12, 0.3),
+    });
   const off = shots.find((s) => s.k >= 0 && air[s.F] > 0.5);
   if (off) {
     cues.push({ f: off.F, name: "rush", v: 0.7 });
@@ -227,8 +279,8 @@ export const band: Build = (stage, ease, n, mode) => {
   }
   if (mode === "in")
     cues.push(
-      { f: lead + n + 2, name: "twang" },
-      { f: lead + n + 8, name: "knock" },
+      { f: lead + n + 2, name: "twang", v: 0.5 },
+      { f: lead + n + 8, name: "bang", v: 0.7 },
     );
   else cues.push({ f: lead + n + 6, name: "wobble", v: 0.5 });
   plan.cues = cues;

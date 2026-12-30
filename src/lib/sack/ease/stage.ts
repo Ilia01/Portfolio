@@ -31,6 +31,8 @@ export type Stage = {
   wall?: number;
   /** a race: everyone on the same marks, from a standing start */
   fixed?: [number, number];
+  /** and how he did in it */
+  place?: "first" | "last";
 };
 /**
  * Two heights of strip, for the page as it is on a desk and on a phone. On a desk the name of the easing
@@ -54,13 +56,18 @@ export function stageFor(
   tall: boolean,
   /** width of the word at a size of 1 */
   word = 0,
+  /** a smaller word and a longer run, for an easing that needs the room */
+  { type, gap = 150, xr }: { type?: number; gap?: number; xr?: number } = {},
 ): Stage & { type: number } {
-  const s = STAGES[height][tall ? "tall" : "wide"];
+  const s = STAGES[height][tall ? "tall" : "wide"],
+    size = tall ? s.type : (type ?? s.type);
   return {
     ...s,
+    type: size,
     tall,
-    xl: tall ? 140 : Math.max(280, WORD_X + word * s.type + 150),
-    wall: tall || !word ? undefined : WORD_X + word * s.type,
+    xr: tall ? s.xr : (xr ?? s.xr),
+    xl: tall ? 140 : Math.max(280, WORD_X + word * size + gap),
+    wall: tall || !word ? undefined : WORD_X + word * size,
   };
 }
 
@@ -238,7 +245,7 @@ export function film(plan: Plan): Act {
         : plan.along
           ? plan.along(s.k) === null
             ? null
-            : path(s.p)
+            : [path(s.p)[0], path(s.p)[1] - (plan.rise?.(s) ?? 0)]
           : plan.free!(s),
     );
   }
@@ -322,7 +329,13 @@ export class Player {
     private canvas: HTMLCanvasElement,
     readonly act: Act,
     private word?: Soft,
-    private opt: { letters?: boolean; shelf?: number; bare?: boolean } = {},
+    private opt: {
+      letters?: boolean;
+      shelf?: number;
+      bare?: boolean;
+      /** written at the start line */
+      label?: string;
+    } = {},
   ) {}
   /** how far down the canvas the stage begins */
   get shelf() {
@@ -365,6 +378,18 @@ export class Player {
     const size = stage.tall ? 40 : 46;
     x.font = `800 ${size}px Sheet`;
     x.textAlign = "center";
+    if (this.opt.label) {
+      const [at] = this.rail(0);
+      x.font = `800 ${stage.tall ? 30 : 34}px Sheet`;
+      x.textAlign = stage.tall ? "left" : "right";
+      x.fillText(
+        this.opt.label,
+        stage.tall ? 12 : at[0] - 78 * stage.sc,
+        stage.tall ? stage.ground + 70 : stage.ground - 8,
+      );
+      x.font = `800 ${size}px Sheet`;
+      x.textAlign = "center";
+    }
     (["A", "B"] as const).forEach((name, i) => {
       const [at, d] = this.rail(i),
         o = act.off?.[i] ?? d,
@@ -455,7 +480,10 @@ export class Player {
       if (him) {
         x.save();
         act.clip?.(x, s);
-        figure(x, him, act.speed[f], n, stage.sc, { most: 1.18 });
+        figure(x, him, act.speed[f], n, stage.sc, {
+          most: 1.1,
+          lines: hypot(...act.speed[f]) > 19,
+        });
         x.restore();
       }
       act.props?.(x, s, him, n, true);
@@ -499,7 +527,10 @@ export class Player {
     if (him) {
       x.save();
       act.clip?.(x, s);
-      figure(x, him, act.speed[f], n, stage.sc, { most: 1.18 });
+      figure(x, him, act.speed[f], n, stage.sc, {
+        most: 1.1,
+        lines: hypot(...act.speed[f]) > 19,
+      });
       x.restore();
     }
     act.props?.(x, s, him, n, true);

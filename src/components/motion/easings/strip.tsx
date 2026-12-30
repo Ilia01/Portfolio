@@ -60,8 +60,8 @@ export function Strip({
   const fn = useMemo(() => easeFn({ t: "named", n: name }), [name]);
   const n = Math.round(dur * FPS);
   const stage = useMemo(
-    () => stageFor(F.height, tall, TYPE[family].w / 1000),
-    [F.height, tall, family],
+    () => stageFor(F.height, tall, TYPE[family].w / 1000, F),
+    [F, tall, family],
   );
   const act = useMemo(
     () => F.build(stage, fn, n, mode, level),
@@ -169,7 +169,8 @@ export function Strip({
     const r = run.current;
     if (!r) return;
     if (playing) r.finish();
-    else if (!still()) {
+    else if (still()) r.redraw();
+    else {
       seen.current.played = true;
       r.play();
       setPlaying(true);

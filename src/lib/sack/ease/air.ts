@@ -793,12 +793,12 @@ export const bounce: Build = (stage, ease, n, mode) => {
   const cues: Cue[] = [],
     puffs: Puff[] = [],
     bumps: Bump[] = [];
-  hits.forEach((h, i) => {
+  hits.forEach((h) => {
     const vol = clamp(h.hard / 12, 0.2, 1);
     if (mode === "out" || (mode === "inOut" && h.at === 1)) {
       cues.push({
         f: lead + h.k,
-        name: i === 0 || h.hard > 10 ? "land" : "bounce",
+        name: "land",
         v: vol,
       });
       if (mode === "out") {
@@ -811,7 +811,11 @@ export const bounce: Build = (stage, ease, n, mode) => {
         });
         bumps.push({ f: lead + h.k, x: X - 300, force: 0.2 * vol });
       }
-    } else cues.push({ f: lead + h.k, name: "spring", v: vol });
+    } else {
+      // the mat every time, and the springs as well when he really goes
+      cues.push({ f: lead + h.k, name: "bounce", v: vol });
+      if (vol > 0.7) cues.push({ f: lead + h.k, name: "spring", v: 0.5 });
+    }
   });
   if (mode === "out") cues.unshift({ f: 12, name: "creak", v: 0.4 });
   if (mode === "inOut") cues.push({ f: lead + n + 13, name: "shrug", v: 0.7 });

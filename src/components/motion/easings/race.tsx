@@ -34,6 +34,14 @@ export function Race() {
       lo = Math.min(lo, a);
       hi = Math.max(hi, b);
     }
+    // who is as good as there first, and who last
+    const home = fns.map((f) => {
+        let k = n;
+        while (k > 0 && Math.abs(f((k - 1) / n) - 1) < 0.02) k--;
+        return k;
+      }),
+      first = Math.min(...home),
+      last = Math.max(...home);
     return fns.map((f, i) => {
       const stage: Stage = {
         w: tall ? 900 : 1600,
@@ -44,6 +52,14 @@ export function Race() {
         xr: tall ? 800 : 1400,
         tall,
         fixed: [lo, hi],
+        place:
+          first === last || home.filter((h) => h === home[i]).length > 1
+            ? undefined
+            : home[i] === first
+              ? "first"
+              : home[i] === last
+                ? "last"
+                : undefined,
       };
       return onFoot(stage, f, n, "out");
     });
@@ -53,8 +69,8 @@ export function Race() {
     const r = (run.current ??= new Run(canvas.current!));
     r.loud = 0.6;
     r.onEnd = () => setPlaying(false);
-    r.set(acts, undefined, still() || went.current);
-  }, [acts]);
+    r.set(acts, undefined, still() || went.current, lanes);
+  }, [acts, lanes]);
   useEffect(() => {
     const c = canvas.current!,
       ro = new ResizeObserver(() => run.current?.fit()),
@@ -75,7 +91,7 @@ export function Race() {
     if (!r) return;
     if (playing) return r.finish();
     went.current = true;
-    if (still()) return r.still(r.total);
+    if (still()) return r.redraw();
     r.play();
     setPlaying(true);
   };

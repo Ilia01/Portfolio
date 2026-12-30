@@ -99,7 +99,7 @@ export function Own() {
     if (!r) return;
     if (playing) return r.finish();
     went.current = true;
-    if (still()) return r.still(r.total);
+    if (still()) return r.redraw();
     r.play();
     setPlaying(true);
   };

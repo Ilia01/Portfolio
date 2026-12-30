@@ -2,9 +2,9 @@ import { inbetween, mixPose } from "../act";
 import { REST } from "../draw";
 import { clamp, io } from "../kit";
 import { block, ink, wheel } from "./props";
-import { runPose, strides } from "./runner";
+import { runPose, scramble, scrambling, strides, sways } from "./runner";
 import { film, shotAt, type Plan, type Puff } from "./stage";
-import { ends, track, type Build } from "./tools";
+import { ends, GONE, peek, PEEK, track, type Build } from "./tools";
 
 const { abs, ceil, max, min, sign, sin } = Math;
 
@@ -17,9 +17,10 @@ export const onFoot: Build = (stage, ease, n) => {
     runsIn = !stage.fixed && v0 * reach > 6,
     runsOut = !stage.fixed && v1 * reach > 6,
     lead = runsIn ? clamp(ceil((T.x1 + 110) / (v0 * T.span)), 2, 14) : 16,
-    tail = runsOut
-      ? clamp(ceil((stage.w + 110 - T.x2) / (v1 * T.span)), 2, 14) + 6
-      : 20;
+    out = runsOut
+      ? clamp(ceil((stage.w + 110 - T.x2) / (v1 * T.span)), 1, 14)
+      : 0,
+    tail = runsOut ? out + GONE + PEEK : 24;
   const plan: Plan = {
     stage,
     ease,
@@ -30,15 +31,19 @@ export const onFoot: Build = (stage, ease, n) => {
     back: T.back,
     along: (k) => {
       if (k < 0) return runsIn ? k * v0 : 0;
-      const p = runsOut ? 1 + (k - n) * v1 : 1;
-      return T.path(p)[0] > stage.w + 100 ? null : p;
+      if (!runsOut) return 1;
+      const i = k - n;
+      if (i <= out) return 1 + i * v1;
+      if (i < out + GONE) return null;
+      return T.back([peek(stage, i - out - GONE).x, 0]);
     },
     pose: () => REST,
   };
   const shots = Array.from({ length: lead + n + tail + 1 }, (_, F) =>
       shotAt(plan, F),
     ),
-    stride = strides(shots, reach);
+    stride = strides(shots, reach),
+    sway = sways(shots, reach);
   // up on his toes twice, then down into the start
   const ready = inbetween([
     [0, { ...REST, turn: 0.3 }],
@@ -48,42 +53,116 @@ export const onFoot: Build = (stage, ease, n) => {
     [13, { h: 106, bottom: 0.95, la: 0.5, ra: 0.5 }],
     [16, { h: 94, lean: 6, la: 0, ra: 0 }],
   ]);
-  const rest = inbetween([
-    [0, { ...REST, turn: 0.3 }],
-    [4, { h: 90, bottom: 1.08, lean: -4, la: 0.1, ra: 0.1 }, "out"],
-    [9, { h: 104, lean: 1, bottom: 0.97, la: 0.6, ra: 0.6 }],
-    [14, { h: 99, lean: 0, turn: 0.15 }],
-    [20, { ...REST, turn: 0 }],
-  ]);
+  const rest = inbetween(
+    stage.place === "first"
+      ? [
+          // first home: one small hop about it
+          [0, { ...REST, turn: 0.3 }],
+          [4, { h: 76, bottom: 1.2, la: -0.4, ra: -0.4 }, "in"],
+          [
+            7,
+            {
+              h: 122,
+              bottom: 0.84,
+              la: 1.25,
+              ra: 1.25,
+              lf: [0, 4],
+              rf: [0, 4],
+            },
+            "out",
+          ],
+          [11, { h: 104, lf: [0, -3], rf: [0, -5] }, "in"],
+          [
+            14,
+            { h: 70, bottom: 1.24, la: 0.3, ra: 0.3, lf: [0, 0], rf: [0, 0] },
+            "out",
+          ],
+          [18, { h: 106, bottom: 0.96, la: 0.9, ra: 0.9 }],
+          [24, { ...REST, turn: 0 }],
+        ]
+      : stage.place === "last"
+        ? [
+            // last: looks along at the others, and lets the air out
+            [0, { ...REST, turn: 0.3 }],
+            [5, { h: 98, turn: -0.45, lean: -4 }],
+            [11, {}],
+            [
+              16,
+              {
+                h: 76,
+                bottom: 1.2,
+                top: 0.94,
+                lean: 7,
+                bend: -6,
+                la: -0.9,
+                ra: -0.9,
+                turn: 0.1,
+              },
+              "out",
+            ],
+            [24, { h: 79 }],
+          ]
+        : [
+            [0, { ...REST, turn: 0.3 }],
+            [9, { h: 99, lean: 0, turn: 0.15 }],
+            [16, { ...REST, turn: 0 }],
+            [24, {}],
+          ],
+  );
+  const hop = (i: number) =>
+    stage.place === "first" && i > 4 && i < 14
+      ? 30 * stage.sc * Math.sin((Math.PI * (i - 4)) / 10)
+      : 0;
+  plan.rise = (s) => hop(s.k - n);
   plan.pose = (s) => {
-    const run = runPose(s, reach, stride[s.F]);
+    const i = s.k - n;
+    if (runsOut && i >= out + GONE) return peek(stage, i - out - GONE).pose;
+    const run = runPose(s, reach, stride[s.F], sway[s.F]);
     if (s.k < 0 && !runsIn) return mixPose(ready(s.F), run, io((s.k + 3) / 3));
-    if (s.k > n && !runsOut)
-      return mixPose(run, rest(s.k - n), io((s.k - n) / 5));
+    // the settling is the cloth's own, until he is still
+    if (i > 5 && !runsOut) return mixPose(run, rest(i - 5), io((i - 5) / 4));
     return run;
+  };
+  // the cloth that flies when he stops is thrown, not stretched
+  plan.grip = (p) => ({ ll: min(p.ll, 31), rl: min(p.rl, 31) });
+  plan.props = (x, s, him, _n, over) => {
+    if (him && over)
+      scramble(x, him, stage.sc, s.F, scrambling(s, reach), sign(s.v));
   };
   // dust where the heels go in
   const puffs: Puff[] = [];
+  let skids = 0;
   for (let k = 1; k <= n; k++) {
     const s = shots[lead + k],
       a = s.a * reach,
       v = s.v * reach;
-    if (-a * sign(v) > 1.2 && abs(v) > 5 && k % 3 === 0)
+    if (-a * sign(v) > 1 && abs(v) > 4 && k - skids > 2) {
+      skids = k;
       puffs.push({
         f: lead + k,
-        x: T.path(s.p)[0] + 44 * sign(v),
+        x: T.path(s.p)[0] + 50 * sign(v) * stage.sc * 0.6,
         y: stage.ground + 2,
-        s: 26 + min(34, abs(v) * 1.3),
+        s: (22 + min(30, abs(v) * 1.2)) * stage.sc * 0.62,
         len: 10,
         up: 0.5,
         spread: 1,
       });
+    }
   }
   plan.puffs = puffs;
   plan.cues = [
     ...(runsIn ? [] : [{ f: lead - 9, name: "step" as const, v: 0.5 }]),
     ...puffs.slice(0, 1).map((q) => ({ f: q.f, name: "skid" as const })),
-    ...(runsOut ? [] : [{ f: lead + n + 4, name: "tap" as const, v: 0.5 }]),
+    ...(runsOut
+      ? [{ f: lead + n + out + GONE + 2, name: "shrug" as const, v: 0.5 }]
+      : stage.place === "first"
+        ? [
+            { f: lead + n + 9, name: "boing1" as const, v: 0.5 },
+            { f: lead + n + 19, name: "land" as const, v: 0.5 },
+          ]
+        : stage.place === "last"
+          ? [{ f: lead + n + 20, name: "sigh" as const, v: 0.7 }]
+          : [{ f: lead + n + 4, name: "step" as const, v: 0.4 }]),
   ];
   return film(plan);
 };

@@ -11,9 +11,9 @@ import {
   type Puff,
   type Stage,
 } from "./stage";
-import { ends, track, type Build } from "./tools";
+import { ends, GONE, peek, PEEK, track, type Build } from "./tools";
 
-const { abs, atan2, ceil, cos, max, min, PI, round, sin } = Math;
+const { abs, atan2, cos, max, min, PI, round, sin } = Math;
 
 /** A short line of sparks where something is burning. */
 function spark(x: Ctx, at: P, size: number, n: number) {
@@ -146,11 +146,13 @@ const rocket: Build = (stage, ease, n, mode) => {
     span = T.span / u,
     [, v1] = ends(ease, n),
     lead = 22,
-    out1 = v1 * T.span,
-    tail =
-      mode === "in"
-        ? clamp(ceil((stage.w + 320 - T.x2) / out1), 3, 12) + 12
-        : 16,
+    after = (i: number) => 1 + i * v1 * 1.1 ** i,
+    // frames until the rocket has taken him out of the picture
+    out =
+      Array.from({ length: 14 }, (_, i) => i).find(
+        (i) => T.x1 + T.span * after(i) > stage.w + 260,
+      ) ?? 14,
+    tail = mode === "in" ? out + GONE + PEEK : 16,
     /** when the fuse reaches the powder */
     lit = 0.5;
   const plan: Plan = {
@@ -164,9 +166,12 @@ const rocket: Build = (stage, ease, n, mode) => {
     along: (k) => {
       if (k < 0) return 0;
       if (mode !== "in") return 1;
-      const p = 1 + (k - n) * v1 * 1.1 ** (k - n);
-      return T.x1 + T.span * p > stage.w + 260 ? null : p;
+      const i = k - n;
+      if (i < out) return after(i);
+      // he comes back without it
+      return i < out + GONE ? null : T.back([peek(stage, i - out - GONE).x, 0]);
     },
+    rise: (s) => (s.k - n >= out + GONE ? SEAT : 0),
     pose: () => REST,
   };
   const sit: Partial<Pose> = {
@@ -216,6 +221,8 @@ const rocket: Build = (stage, ease, n, mode) => {
         ra: -0.2,
         turn: 0.45,
       };
+    if (mode === "in" && s.k - n >= out + GONE)
+      return peek(stage, s.k - n - out - GONE).pose;
     if (tAt(s) < 1) return wait(tAt(s));
     const held = mixPose(
       {
@@ -273,7 +280,7 @@ const rocket: Build = (stage, ease, n, mode) => {
       [T.x1 - 52 * u, Y],
     ];
     fuse(x, lies, clamp(tAt(s)), nn);
-    if (s.k <= n || plan.along!(s.k) !== null)
+    if (s.k <= n || (mode === "in" && s.k - n < out))
       drawRocket(
         x,
         stage,
@@ -302,6 +309,13 @@ const rocket: Build = (stage, ease, n, mode) => {
   plan.cues = [
     { f: 2, name: "fuse", v: 0.7 },
     { f: go, name: "rocket" },
+    // out of sight it gives up
+    ...(mode === "in"
+      ? [
+          { f: lead + n + out + 5, name: "smoke" as const, v: 0.4 },
+          { f: lead + n + out + GONE + 2, name: "shrug" as const, v: 0.5 },
+        ]
+      : []),
     ...(mode === "inOut"
       ? [{ f: lead + n, name: "sigh" as const, v: 0.5 }]
       : []),
@@ -572,7 +586,8 @@ const cannon: Build = (stage, ease, n) => {
     cues: Cue[] = [
       { f: 1, name: "fuse", v: 0.6 },
       { f: lead, name: "cannon" },
-      { f: lead + n + 1, name: "pile", v: 0.8 },
+      { f: lead + n + 1, name: "bounce", v: 0.7 },
+      { f: lead + n + 12, name: "shrug", v: 0.6 },
     ],
     bumps: Bump[] = [{ f: lead, x: GUN - 120 * u, force: 0.3, side: -1.6 }];
   plan.puffs = [

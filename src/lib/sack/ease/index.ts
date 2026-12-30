@@ -14,6 +14,10 @@ export type Family = {
   /** none has one way of going, power has four strengths */
   modes: boolean;
   levels?: boolean;
+  /** on a desk: the size of the word, the gap after it and where the run may end */
+  type?: number;
+  gap?: number;
+  xr?: number;
 };
 export const FAMILIES: Family[] = [
   { id: "none", build: belt, height: "low", modes: false },
@@ -23,7 +27,16 @@ export const FAMILIES: Family[] = [
   { id: "circ", build: pipe, height: "high", modes: true },
   { id: "back", build: onFoot, height: "low", modes: true },
   { id: "bounce", build: bounce, height: "high", modes: true },
-  { id: "elastic", build: band, height: "low", modes: true },
+  // elastic goes a third past the end, so its word is set smaller to leave the room
+  {
+    id: "elastic",
+    build: band,
+    height: "low",
+    modes: true,
+    type: 150,
+    gap: 100,
+    xr: 1500,
+  },
 ];
 export const MODES: Mode[] = ["in", "out", "inOut"];
 

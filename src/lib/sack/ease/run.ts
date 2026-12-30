@@ -15,6 +15,7 @@ export class Run {
   private players: Player[] = [];
   private acts: Act[] = [];
   private word?: Soft;
+  private labels?: string[];
   private raf = 0;
   private began = 0;
   private shown = -1;
@@ -36,7 +37,8 @@ export class Run {
   }
 
   /** New performances for the same canvas. They are shown finished, or at their first frame. */
-  set(acts: Act[], word?: Soft, finished = false) {
+  set(acts: Act[], word?: Soft, finished = false, labels?: string[]) {
+    this.labels = labels;
     this.halt();
     this.acts = acts;
     this.word = word;
@@ -60,6 +62,7 @@ export class Run {
       (a, i) =>
         new Player(c, a, i ? undefined : this.word, {
           letters: i === this.acts.length - 1,
+          label: this.labels?.[i],
           shelf: this.shelf,
         }),
     );
@@ -77,6 +80,12 @@ export class Run {
   still(f: number) {
     this.halt();
     this.paint(f);
+  }
+
+  /** For anyone who has asked for no movement: the paper cleared, then the finished drawing again. */
+  redraw() {
+    this.still(0);
+    setTimeout(() => !this.playing && this.still(this.total), 280);
   }
 
   private halt() {
