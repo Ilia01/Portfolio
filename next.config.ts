@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
     beforeFiles: [
       { source: "/", has: MOTION, destination: "/motion" },
       { source: "/shoti", has: MOTION, destination: "/motion/shoti" },
+      { source: "/easings", has: MOTION, destination: "/motion/easings" },
     ],
     afterFiles: [],
     fallback: [],

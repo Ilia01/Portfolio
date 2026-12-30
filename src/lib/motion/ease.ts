@@ -30,6 +30,9 @@ const elastic = (a: number, p: number): Fn => {
   return (x) =>
     x >= 1 ? 1 : p1 * 2 ** (-10 * x) * Math.sin(((x - p3) * 2 * PI) / p2) + 1;
 };
+/** GSAP builds its elastic eases from the out curve, and gives inOut a longer period. */
+const elasticOut = elastic(1, 0.3);
+const elasticWide = elastic(1, 0.45);
 
 const FAMILIES: Record<string, Fn> = {
   power1: (x) => x ** 2,
@@ -45,7 +48,12 @@ const FAMILIES: Record<string, Fn> = {
 
 const NAMED: Record<string, Fn> = {
   none: (x) => x,
-  "elastic.out": elastic(1, 0.3),
+  "elastic.out": elasticOut,
+  "elastic.in": (x) => 1 - elasticOut(1 - x),
+  "elastic.inOut": (x) =>
+    x < 0.5
+      ? (1 - elasticWide(1 - 2 * x)) / 2
+      : 0.5 + elasticWide(2 * x - 1) / 2,
 };
 for (const [name, f] of Object.entries(FAMILIES)) {
   NAMED[`${name}.out`] = out(f);

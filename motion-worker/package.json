@@ -6,7 +6,7 @@
   "main": "live.js",
   "scripts": {
     "build:fixture": "esbuild test/entry.js --bundle --outfile=test/bundle.js --log-level=error",
-    "test": "npm run build:fixture && node test/score.js && node test/guard.js"
+    "test": "npm run build:fixture && node test/score.js && node test/guard.js && node test/ease.js && node test/acting.js"
   },
   "devDependencies": {
     "animejs": "^5.1.0",

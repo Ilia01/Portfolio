@@ -96,6 +96,15 @@ export function MotionTool({ first }: { first: Sheet }) {
     [selected, scene],
   );
 
+  const recorded = useMemo(
+    () =>
+      toMove(
+        scene.motions[at],
+        scene.layers.find((l) => l.id === selected.members[0].layer),
+      ),
+    [scene, at, selected],
+  );
+
   const stage = useRef<StageHandle>(null);
   const body = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
@@ -496,6 +505,8 @@ export function MotionTool({ first }: { first: Sheet }) {
             <Acting
               ref={acting}
               move={move}
+              original={recorded}
+              id={selected.id}
               label={`The flour sack acting out “${selected.name}” with its timing and easing`}
             />
             <div className="ms-screen">
@@ -738,6 +749,11 @@ export function MotionTool({ first }: { first: Sheet }) {
               canvas only does on my own pages, and I never see anything that
               waits for a hover or a click.
             </p>
+            <p>
+              <b>The easings</b> If a name like power3.out doesn’t tell you
+              much, <a href="/motion/easings">he acts them all out</a> on a page
+              of their own, with the code for GSAP and for CSS.
+            </p>
           </div>
         </section>
       </main>
@@ -746,6 +762,7 @@ export function MotionTool({ first }: { first: Sheet }) {
         <button type="button" onClick={() => opening.current?.replay()}>
           Watch the film again
         </button>
+        <a href="/motion/easings">Every easing, acted out</a>
         <a href="https://www.iliagoginashvili.com">Back to my portfolio</a>
       </footer>
       <FlourWipe ref={flourAll} className="ms-flour-all" />

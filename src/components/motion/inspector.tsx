@@ -104,6 +104,16 @@ export function Inspector({
                 </option>
               ))}
             </select>
+            {(m.ease?.t === "named" || bez) && (
+              <a
+                className="ms-acted"
+                href={`/motion/easings#${
+                  bez ? `cubic-bezier(${bez.join(",")})` : value
+                }`}
+              >
+                See him do {bez ? "this curve" : value}
+              </a>
+            )}
           </label>
           {bez &&
             (["x1", "y1", "x2", "y2"] as const).map((k, i) => (

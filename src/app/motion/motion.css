@@ -537,6 +537,13 @@ body:has(.ms)::after {
   font-weight: 600;
   text-overflow: ellipsis;
 }
+.ms-acted {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .ms-undo {
   height: 38px;
   font-size: 14px;
@@ -868,6 +875,10 @@ body:has(.ms)::after {
 }
 .ms-notes p {
   max-width: 46ch;
+}
+.ms-notes a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .ms-notes b {
   display: block;
