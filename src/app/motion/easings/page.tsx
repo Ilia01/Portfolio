@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Own } from "@/components/motion/easings/own";
 import { PageSound } from "@/components/motion/page-sound";
 import { Race } from "@/components/motion/easings/race";
@@ -199,25 +199,42 @@ const SAY: Record<string, ReactNode> = {
 function Film({ names, label }: { names: string[]; label: string }) {
   return (
     <li>
-      <span>{label}</span>
-      <ol>
-        {names.map((n) => {
-          const c = curveIn(easeFn({ t: "named", n }), 60, {
-            width: 3,
-            over: 0.4,
-          });
-          return (
-            <li key={n}>
-              <a href={`#${n}`}>
-                <svg viewBox={`-8 0 ${c.w + 16} ${c.h}`} aria-hidden="true">
-                  <path d={c.d} />
-                </svg>
-                {n}
-              </a>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="ez-film">
+        <span>{label}</span>
+        <ol>
+          {names.map((n) => {
+            const c = curveIn(easeFn({ t: "named", n }), 60, {
+                width: 3,
+                over: 0.4,
+              }),
+              [x, y] = c.at(0, 0);
+            return (
+              <li key={n}>
+                <a
+                  href={`#${n}`}
+                  style={{ "--ease": CSS[n].value } as CSSProperties}
+                >
+                  <svg viewBox={`-8 0 ${c.w + 16} ${c.h}`} aria-hidden="true">
+                    <path d={c.d} />
+                    {/* goes along the curve while the mouse is on it */}
+                    <g>
+                      <circle cx={x} cy={y} r={5.5} />
+                    </g>
+                  </svg>
+                  {/* on a phone the long ones break after the dot */}
+                  {n.split(".")[0]}
+                  {n.includes(".") && (
+                    <>
+                      .<wbr />
+                      {n.split(".")[1]}
+                    </>
+                  )}
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </li>
   );
 }

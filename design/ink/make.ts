@@ -698,9 +698,9 @@ const film =
         pts: quad(
           [
             [x, y],
-            [x + 9 + r(), y + 0.4 * r()],
-            [x + 9, y + 6.4],
-            [x + 0.6 * r(), y + 6],
+            [x + 12 + r(), y + 0.5 * r()],
+            [x + 12, y + 8.6],
+            [x + 0.8 * r(), y + 8],
           ],
           s + x,
           0.5,
@@ -721,8 +721,8 @@ const film =
         ).map(turn),
       },
       ...[0, 1, 2, 3].flatMap((i) => [
-        hole(25.5 + i * 24, 5),
-        hole(25.5 + i * 24, 84.6),
+        hole(24 + i * 24, 5),
+        hole(24 + i * 24, 82.4),
       ]),
     ];
   };
@@ -782,6 +782,32 @@ kit(
       ink: INK,
       opt: { from: 1, to: 0.4 },
     },
+  ],
+  1,
+);
+// a clothes peg, for whatever hangs on a line
+kit(
+  "peg",
+  16,
+  34,
+  () => [
+    {
+      fill: LEAD,
+      pts: [
+        [3.5, 2],
+        [12.5, 2.4],
+        [11.6, 31],
+        [8.6, 31.6],
+        [8, 15],
+        [7.4, 31.6],
+        [4.4, 31],
+      ],
+    },
+    { line: down(3.8, 1, 31, 6), width: 2, seed: 3, ink: INK },
+    { line: down(12.2, 1.4, 31, 6), width: 2.4, seed: 6, ink: INK },
+    { line: across(3, 13, 2.2, 5), width: 2.2, seed: 8, ink: INK },
+    { line: down(8, 14, 32, 6), width: 1.6, seed: 9, ink: INK },
+    { line: across(2.6, 13.4, 11, 5), width: 2.6, seed: 12, ink: INK },
   ],
   1,
 );
