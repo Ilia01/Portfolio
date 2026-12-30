@@ -19,6 +19,8 @@ type Props = {
   /** how a place on the sheet is said out loud */
   say: (t: number) => string;
   onSelect: () => void;
+  /** what is being dragged, from the first real move until it is let go */
+  onHold: (which: "move" | "start" | "end" | null) => void;
   onEdit: (e: Edit) => void;
 };
 
@@ -59,6 +61,7 @@ export const Column = memo(function Column({
   say,
   onSelect,
   onEdit,
+  onHold,
 }: Props) {
   const scale = FPS * row;
   const h = rows * row;
@@ -69,6 +72,7 @@ export const Column = memo(function Column({
     start: number;
     dur: number;
     mode: "move" | "start" | "end";
+    going?: boolean;
   } | null>(null);
 
   const dots = (mm: Motion, offset: number, cls: string) => {
@@ -136,7 +140,11 @@ export const Column = memo(function Column({
     const d = drag.current;
     if (!d) return;
     const dt = (e.clientY - d.y) / scale;
-    if (Math.abs(e.clientY - d.y) < 3) return;
+    if (!d.going) {
+      if (Math.abs(e.clientY - d.y) < 3) return;
+      d.going = true;
+      onHold(d.mode);
+    }
     const max = rows / FPS;
     if (d.mode === "move")
       onEdit({ start: Math.min(max - 0.05, Math.max(0, snap(d.start + dt))) });
@@ -150,7 +158,10 @@ export const Column = memo(function Column({
       onEdit({ start, dur: d.start + d.dur - start });
     }
   };
-  const end = () => (drag.current = null);
+  const end = () => {
+    if (drag.current?.going) onHold(null);
+    drag.current = null;
+  };
   const grip = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
 
   const nudge = (which: "start" | "end") => (e: React.KeyboardEvent) => {

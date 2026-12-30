@@ -58,6 +58,7 @@ export function Acting({
   original,
   id,
   label,
+  away,
 }: {
   ref: Ref<ActingHandle>;
   move: Move;
@@ -65,6 +66,8 @@ export function Acting({
   original: Move;
   id: string;
   label: string;
+  /** he is busy down on the sheet */
+  away?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const under = useRef<HTMLCanvasElement>(null);
@@ -255,7 +258,12 @@ export function Acting({
   }, [move, path, row, size]);
 
   return (
-    <div className="ms-acting" role="img" aria-label={label}>
+    <div
+      className="ms-acting"
+      role="img"
+      aria-label={label}
+      data-away={away || undefined}
+    >
       <canvas ref={under} />
       <canvas ref={canvas} />
     </div>

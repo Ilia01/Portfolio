@@ -12,6 +12,7 @@
   --paper: #dceadb;
   --lift: #eaf3e9;
   --slip: #fdfefc;
+  --sheet: #eff6ed;
   --rule: #a9c9b0;
   --rule-heavy: #5d8c70;
   --ink: #12281c;
@@ -355,15 +356,48 @@ body:has(.ms)::after {
 
 /* whose motion this is */
 .ms-slate {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: start;
   gap: 12px 34px;
-  padding: 26px var(--edge) 16px;
+  padding: 74px var(--edge) 26px;
+  overflow-x: clip;
   background:
-    url("./ink/across.svg") 0 0 / 1600px 8px repeat-x,
+    url("./ink/clap-down.svg") 0 30px / 840px 30px repeat-x,
     url("./ink/across.svg") 0 100% / 1600px 8px repeat-x;
   scroll-margin-top: 0;
+}
+/* the stick of the clapper. It hangs open until the sheet comes into view */
+.ms-slate::before {
+  content: "";
+  position: absolute;
+  inset: 1px -40px auto 0;
+  height: 30px;
+  background: url("./ink/clap-up.svg") 0 0 / 840px 30px repeat-x;
+  transform-origin: 0 100%;
+}
+.ms-slate[data-open]::before {
+  rotate: -3deg;
+}
+.ms-slate[data-shut]::before {
+  animation: clap 0.42s;
+}
+@keyframes clap {
+  0% {
+    rotate: -3deg;
+    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6);
+  }
+  45% {
+    rotate: 0deg;
+  }
+  62% {
+    rotate: -0.5deg;
+  }
+  80%,
+  to {
+    rotate: 0deg;
+  }
 }
 .ms-slate h2 {
   flex: 1 0 100%;
@@ -414,12 +448,16 @@ body:has(.ms)::after {
   padding-right: var(--edge);
 }
 .ms-sheet {
+  --from: calc(var(--edge) * 0.5);
   grid-area: sheet;
+  position: relative;
   min-width: 0;
   background:
     url("./ink/down.svg") calc(var(--gutter) + var(--edge) - 4px) 0 / 8px 1200px
       repeat-y,
-    url("./ink/down.svg") 100% -500px / 8px 1200px repeat-y;
+    url("./ink/down.svg") calc(var(--from) - 4px) -200px / 8px 1200px repeat-y,
+    url("./ink/down.svg") 100% -500px / 8px 1200px repeat-y,
+    linear-gradient(90deg, transparent var(--from), var(--sheet) 0);
   padding-right: 6px;
 }
 .ms-view {
@@ -435,13 +473,33 @@ body:has(.ms)::after {
   min-width: 0;
 }
 
-.ms-acting {
+/* the picture hangs from two cords, and he stands on the roller */
+.ms-hang {
   position: relative;
   flex: none;
-  height: clamp(84px, 13vh, 118px);
+  transform-origin: 50% 0;
+}
+.ms-acting {
+  position: relative;
+  height: clamp(78px, 12vh, 108px);
   margin: 0 4px -5px;
   z-index: 2;
   pointer-events: none;
+}
+.ms-hang::before,
+.ms-hang::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14%;
+  width: 8px;
+  height: clamp(78px, 12vh, 108px);
+  background: url("./ink/cord.svg") 0 0 / 8px 400px repeat-y;
+}
+.ms-hang::after {
+  left: auto;
+  right: 14%;
+  background-position-y: -150px;
 }
 .ms-acting canvas {
   position: absolute;
@@ -449,19 +507,91 @@ body:has(.ms)::after {
   width: 100%;
   height: 100%;
 }
-.ms-screen {
-  position: relative;
-  flex: none;
+.ms-acting[data-away] canvas {
+  opacity: 0;
 }
-.ms-screen::after {
+.ms-rod {
+  position: relative;
+  z-index: 1;
+  height: 18px;
+  margin: 0 -4px;
+  border: solid transparent;
+  border-width: 0 16px;
+  background: url("./ink/screen-roller.svg") 0 0 / 100% 400% no-repeat
+    padding-box;
+}
+.ms-rod::before,
+.ms-rod::after,
+.ms-roll::before,
+.ms-roll::after {
   content: "";
   position: absolute;
-  z-index: 6;
-  inset: -7px;
-  border: 16px solid transparent;
-  border-image: url("./ink/frame.svg") 16 stretch;
+  top: 50%;
+  left: -16px;
+  width: 17px;
+  height: 28px;
+  translate: 0 -50%;
+  background: url("./ink/knob.svg") 0 0 / 100% 100% no-repeat;
+}
+.ms-rod::after,
+.ms-roll::after {
+  left: auto;
+  right: -16px;
+  scale: -1 1;
+}
+.ms-rod[data-turning] {
+  animation: turning 0.17s step-end infinite;
+}
+@keyframes turning {
+  0% {
+    background-position-y: 0;
+  }
+  25% {
+    background-position-y: 33.33%;
+  }
+  50% {
+    background-position-y: 66.67%;
+  }
+  75% {
+    background-position-y: 100%;
+  }
+}
+.ms-cloth {
+  overflow: hidden;
+  margin: -4px 8px 0;
+  padding-top: 4px;
   pointer-events: none;
 }
+.ms-cloth > div {
+  position: relative;
+  padding-bottom: 27px;
+  pointer-events: auto;
+}
+.ms-screen {
+  position: relative;
+  padding: 7px 9px 9px;
+  background:
+    url("./ink/down.svg") 0 -90px / 7px 1200px repeat-y,
+    url("./ink/down.svg") 100% -640px / 7px 1200px repeat-y,
+    linear-gradient(var(--slip), var(--slip)) 3px 0 / calc(100% - 6px) 100%
+      no-repeat;
+}
+.ms-bar {
+  position: absolute;
+  inset: auto -3px 18px;
+  height: 13px;
+  background: url("./ink/bar.svg") 0 0 / 100% 100% no-repeat;
+}
+.ms-bar::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 19px;
+  height: 22px;
+  background: url("./ink/pull-ring.svg") 0 0 / 100% 100% no-repeat;
+}
+
 .ms-stage {
   position: relative;
   width: 100%;
@@ -490,7 +620,7 @@ body:has(.ms)::after {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 0 10px;
+  padding: 0 0 8px;
   flex: none;
 }
 .ms-controls output {
@@ -507,6 +637,56 @@ body:has(.ms)::after {
   font-weight: 550;
   cursor: pointer;
 }
+/* he turns a crank to play it, faster or slower */
+.ms-play.ms-cranked {
+  position: relative;
+  min-width: 0;
+  padding: 0 0 0 40px;
+  border-image: none;
+  animation: none;
+}
+.ms-cranked span {
+  display: flex;
+  align-items: center;
+  min-width: 92px;
+  height: 44px;
+  padding: 0 24px 1px 26px;
+  border: 1px solid transparent;
+  border-image: var(--slab-1) 14 30 14 16 fill / 9px 20px 9px 11px / 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ms-cranked:is(:hover, :focus-visible) span {
+    animation: boil-slab 0.36s step-end infinite;
+  }
+}
+.ms-cranked i,
+.ms-cranked i::before {
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  background: url("./ink/crank-plate.svg") 0 0 / 100% 100% no-repeat;
+}
+.ms-cranked i {
+  z-index: 1;
+  left: -6px;
+  top: -8px;
+}
+.ms-cranked i::before {
+  content: "";
+  left: 0;
+  top: 0;
+  background-image: url("./ink/crank-arm.svg");
+  animation: crank var(--turn, 1s) steps(12) infinite paused;
+}
+.ms-cranked[data-turning] i::before {
+  animation-play-state: running;
+}
+@keyframes crank {
+  to {
+    rotate: 360deg;
+  }
+}
+
 .ms-panel {
   flex: 1;
   min-height: 0;
@@ -551,19 +731,52 @@ body:has(.ms)::after {
   top: 0;
   z-index: 4;
   display: flex;
-  padding-bottom: 5px;
-  background:
-    url("./ink/across.svg") 0 100% / 1600px 8px repeat-x,
-    linear-gradient(var(--paper), var(--paper));
+  height: 100px;
+  padding-top: 26px;
+  margin-right: -6px;
+}
+/* the paper comes off a roller at the top of the window */
+.ms-roll {
+  position: absolute;
+  z-index: 1;
+  inset: 3px 0 auto calc(var(--from) - 14px);
+  height: 26px;
+  border: solid transparent;
+  border-width: 0 16px;
+  background: url("./ink/roller.svg") 0 0 / 100% 400% no-repeat padding-box;
+}
+/* the wall above it, and the bit of paper between the tabs */
+.ms-heads::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 14px;
+  background: var(--paper);
+}
+.ms-heads::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 20px 6px 0 var(--from);
+  background: linear-gradient(var(--sheet) 80%, transparent);
 }
 /* the sheet goes on past the last frame, so the picture stays pinned while it is being read */
 .ms-sheet::after {
   content: "";
   display: block;
   height: 50vh;
-  margin: -2px 0 0 calc(var(--gutter) + var(--edge));
-  background: url("./ink/rows.svg") 0 -20px / 1200px 240px;
-  opacity: 0.55;
+  margin: -2px -6px 0 0;
+  background:
+    url("./ink/torn-end.svg") 0 100% / 1200px 34px repeat-x,
+    linear-gradient(var(--paper), var(--paper)) 0 100% / 100% 30px no-repeat,
+    linear-gradient(transparent, var(--sheet) 92%)
+      calc(var(--gutter) + var(--edge) + 5px) 0 / 100% 100% no-repeat,
+    linear-gradient(var(--sheet), var(--sheet)) calc(var(--from) + 6px) 0 /
+      calc(var(--gutter) + var(--edge) - var(--from) - 11px) 100% no-repeat,
+    url("./ink/rows.svg") calc(var(--gutter) + var(--edge)) 2px / 1200px 240px
+      no-repeat,
+    url("./ink/rows.svg") calc(var(--gutter) + var(--edge)) 242px / 1200px 240px
+      no-repeat;
 }
 .ms-gutter {
   flex: none;
@@ -575,7 +788,7 @@ body:has(.ms)::after {
 .ms-heads .ms-gutter {
   display: flex;
   align-items: flex-end;
-  padding-bottom: 7px;
+  padding-bottom: 18px;
 }
 .ms-heads-clip {
   overflow: hidden;
@@ -592,13 +805,21 @@ body:has(.ms)::after {
   flex: none;
   position: relative;
   height: 66px;
-  padding: 8px 6px 6px 8px;
+  padding: 6px 8px 7px 10px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   cursor: pointer;
-  border-right: 1px solid var(--rule);
-  font: 800 18px/1.02 var(--display);
+  border: 1px solid transparent;
+  border-image: url("./ink/tab-1.svg") 8 14 16 14 fill / 6px 10px 11px 9px;
+  font: 800 17px/1.02 var(--display);
+}
+.ms-heads [role="option"]:nth-child(3n + 2) {
+  border-image-source: url("./ink/tab-2.svg");
+  height: 64px;
+}
+.ms-heads [role="option"]:nth-child(3n) {
+  border-image-source: url("./ink/tab-3.svg");
 }
 .ms-heads [role="option"] span {
   display: -webkit-box;
@@ -614,19 +835,20 @@ body:has(.ms)::after {
   font-size: 12px;
   font-weight: 500;
 }
-.ms-heads [role="option"]:hover {
-  background: var(--lift);
+.ms-heads [role="option"]:hover:not([aria-selected="true"]) {
+  height: 69px;
 }
 .ms-heads [role="option"][aria-selected="true"] {
-  background: var(--ink);
+  height: 73px;
+  border-image-source: url("./ink/tab-on.svg");
   color: var(--slip);
 }
 .ms-heads [data-edited]::after {
   content: "";
   position: absolute;
-  inset: auto 0 0 0;
-  height: 4px;
-  background: var(--red);
+  inset: auto 7px 1px;
+  height: 7px;
+  background: var(--under-red-2) 0 0 / 100% 100% no-repeat;
 }
 
 .ms-body-wrap {
@@ -769,7 +991,7 @@ body:has(.ms)::after {
   position: absolute;
   top: 0;
   right: 0;
-  left: var(--edge);
+  left: calc(var(--edge) + 30px);
   height: 0;
   border-top: 3px solid var(--red);
   z-index: 3;
@@ -777,9 +999,42 @@ body:has(.ms)::after {
   margin-top: -1px;
   will-change: transform;
 }
+/* the red pencil, its point where the line begins. It can be picked up and put somewhere else */
+.ms-pencil {
+  position: absolute;
+  right: 100%;
+  top: -12px;
+  width: 210px;
+  height: 22px;
+  margin-right: -5px;
+  background: url("./ink/pencil.svg") 0 0 / 210px 88px no-repeat;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.ms-pencil:active {
+  cursor: grabbing;
+}
+.ms-pencil::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
+}
+.ms-hands {
+  position: absolute;
+  z-index: 3;
+  inset: -40px 0 -200px calc(var(--gutter) + var(--edge));
+  overflow: clip;
+  pointer-events: none;
+}
+.ms-hand {
+  position: absolute;
+  left: 0;
+  top: 40px;
+}
 .ms-line-clip {
   position: absolute;
-  left: var(--gutter);
+  left: calc(var(--gutter) - 30px);
   right: 0;
   top: -12px;
   height: 24px;
@@ -806,11 +1061,32 @@ body:has(.ms)::after {
   font: 800 clamp(46px, 9.4vw, 176px) / 0.95 var(--display);
   margin-left: -0.03em;
 }
+/* pinned to the wall under it */
 .ms-notes > div:last-child {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px 48px;
-  padding: 26px var(--edge) 0;
+  gap: 30px 48px;
+  margin: 52px var(--edge) 0;
+  padding: 44px clamp(18px, 3vw, 46px) 52px;
+  border: 1px solid transparent;
+  border-image: url("./ink/poster.svg") 14 50 50 14 fill / 14px 50px 50px 14px /
+    4px;
+  rotate: -0.35deg;
+}
+.ms-notes > div:last-child::before,
+.ms-notes > div:last-child::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 3%;
+  width: 24px;
+  height: 30px;
+  background: url("./ink/nail.svg") 0 0 / 100% 100% no-repeat;
+}
+.ms-notes > div:last-child::after {
+  left: auto;
+  right: 4%;
 }
 .ms-notes p {
   max-width: 46ch;
@@ -892,22 +1168,68 @@ body:has(.ms)::after {
     background: var(--paper);
   }
   .ms-acting {
-    height: 68px;
+    height: 62px;
     margin: 0 4px -4px;
   }
-  .ms-screen::after {
-    inset: -7px -12px;
+  .ms-hang::before,
+  .ms-hang::after {
+    height: 62px;
+  }
+  .ms-rod {
+    height: 13px;
+    margin: 0;
+  }
+  .ms-rod::before,
+  .ms-rod::after {
+    height: 21px;
+  }
+  .ms-cloth {
+    margin-inline: 12px;
+  }
+  .ms-screen {
+    padding: 5px 7px 6px;
+  }
+  .ms-cloth > div {
+    padding-bottom: 21px;
+  }
+  .ms-bar {
+    bottom: 12px;
+  }
+  .ms-play.ms-cranked {
+    padding-left: 32px;
+  }
+  .ms-cranked span {
+    height: 38px;
+    min-width: 72px;
+    padding: 0 14px 1px 22px;
+    border-image-source: var(--dab-1);
+  }
+  .ms-cranked i,
+  .ms-cranked i::before {
+    width: 52px;
+    height: 52px;
+  }
+  .ms-cranked i {
+    top: -7px;
   }
   .ms-sheet {
     padding-right: 0;
   }
   .ms-controls {
     gap: 8px;
-    padding: 9px var(--edge) 6px;
+    padding: 0 var(--edge) 6px;
+    justify-content: space-between;
   }
   .ms-controls output {
-    min-width: 60px;
-    font-size: 24px;
+    min-width: 56px;
+    font-size: 22px;
+  }
+  .ms-controls [role="group"] button[type] {
+    padding-inline: 7px 8px;
+  }
+  .ms-controls label {
+    margin-left: 0;
+    gap: 5px;
   }
   .ms-play {
     height: 40px;
@@ -922,13 +1244,30 @@ body:has(.ms)::after {
   .ms-heads {
     top: var(--view-h, 0);
   }
-  .ms-heads [role="option"] {
-    height: 58px;
+  .ms-heads {
+    height: 80px;
+    padding-top: 18px;
+  }
+  .ms-roll {
+    height: 18px;
+  }
+  .ms-roll::before,
+  .ms-roll::after {
+    height: 24px;
+  }
+  .ms-heads [role="option"][role] {
+    height: 55px;
     font-size: 15px;
-    padding: 5px 4px 5px 6px;
+    padding: 5px 5px 7px 7px;
+  }
+  .ms-heads [role="option"][aria-selected="true"] {
+    height: 60px;
   }
   .ms-heads [role="option"] small {
     display: none;
+  }
+  .ms-heads [role="option"] span {
+    -webkit-line-clamp: 2;
   }
   .ms-panel {
     position: fixed;

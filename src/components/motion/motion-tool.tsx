@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { Hold } from "@/lib/sack/helper";
 import { score, type SoundName } from "@/lib/sack/score";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fills, FPS, lanesOf, offsetOf, withEdit } from "@/lib/motion/play";
@@ -11,6 +12,8 @@ import { Acting, Drawings, toMove, type ActingHandle } from "./acting";
 import { Column, progressAt, xFor } from "./column";
 import { FlourWipe, type WipeHandle } from "./flour-wipe";
 import { Goodbye } from "./goodbye";
+import { Hand } from "./helper";
+import { Hung, type HungHandle } from "./hung";
 import { Inspector } from "./inspector";
 import { Legend } from "./legend";
 import { Opening, type OpeningHandle } from "./opening";
@@ -94,6 +97,11 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
   const [narrow, setNarrow] = useState(false);
   const [open, setOpen] = useState(false);
   const [room, setRoom] = useState(0);
+  const [held, setHeld] = useState<{
+    which: Hold;
+    key: number;
+    done?: boolean;
+  } | null>(null);
 
   const lanes = useMemo(() => lanesOf(scene.motions), [scene]);
   const colW = narrow
@@ -146,19 +154,25 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
   const clock = useRef<HTMLOutputElement>(null);
   const marks = useRef<HTMLDivElement>(null);
   const heads = useRef<HTMLDivElement>(null);
+  const roll = useRef<HTMLDivElement>(null);
+  const pencil = useRef<HTMLElement>(null);
+  /** where on the pencil it was picked up */
+  const grabbed = useRef<number | null>(null);
   const view = useRef<HTMLDivElement>(null);
   const desk = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const acting = useRef<ActingHandle>(null);
   const opening = useRef<OpeningHandle>(null);
-  const flour = useRef<WipeHandle>(null);
+  const hung = useRef<HungHandle>(null);
   const flourAll = useRef<WipeHandle>(null);
   const started = useRef(false);
   const latest = useRef(0);
   /** shown: time on screen. target: where the scrollbar says it should be. */
   const T = useRef({
     shown: 0,
+    /** how far down the window the pencil lies, as a share of its height. 0 is where it starts out */
+    reading: 0,
     target: 0,
     playing: false,
     follow: true,
@@ -190,6 +204,9 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     s.heard = t;
     if (line.current)
       line.current.style.transform = `translateY(${t * FPS * row}px)`;
+    // it rolls, a side to every row
+    if (pencil.current)
+      pencil.current.style.backgroundPositionY = `${-(Math.floor(t * FPS) % 4) * 22}px`;
     if (clock.current) clock.current.textContent = say(scene, t);
     const kids = marks.current?.children;
     if (kids)
@@ -219,7 +236,8 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     const el = body.current;
     if (!el) return 0;
     const reading =
-      window.innerHeight * (window.innerWidth < 900 ? 0.66 : 0.52);
+      window.innerHeight *
+      (T.current.reading || (window.innerWidth < 900 ? 0.66 : 0.52));
     const max = live.current.rows / FPS;
     return Math.min(
       max,
@@ -293,6 +311,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       s.playing = true;
       s.follow = follow;
       setPlaying(true);
+      if (follow) hung.current?.knock(0.5);
       wake();
     },
     [wake],
@@ -332,6 +351,9 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
   useEffect(() => {
     const s = T.current;
     const onScroll = () => {
+      // the paper comes off the roller, or goes back on
+      if (roll.current)
+        roll.current.style.backgroundPositionY = `${(Math.floor(window.scrollY / 9) % 4) * 33.334}%`;
       if (performance.now() - s.scrollBy < 120) return;
       if (s.playing && !s.follow) return;
       if (s.playing) stop();
@@ -412,6 +434,19 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
 
   useEffect(paint, [paint, motions, colW]);
 
+  /** He goes down to help with whatever is dragged. Fingers on a phone cover him, so there he stays where he is. */
+  const hold = useCallback((which: Hold | null) => {
+    if (
+      which &&
+      window.matchMedia("(prefers-reduced-motion: reduce), (max-width: 899px)")
+        .matches
+    )
+      return;
+    setHeld((h) =>
+      which ? { which, key: (h?.key ?? 0) + 1 } : h && { ...h, done: true },
+    );
+  }, []);
+
   const edit = useCallback(
     (id: string, e: Edit) =>
       setEdits((all) => ({ ...all, [id]: { ...all[id], ...e } })),
@@ -447,15 +482,15 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     setEdits({});
     setSelected(furthest(s.scenes[0]));
   }, []);
-  /** A new recording arrives in a cloud of flour, already scrolled into place. */
-  const arrive = useCallback(
-    ({ sheet: s, id }: Recorded) =>
+  /** A sheet arrives in a cloud of flour, already scrolled into place. */
+  const bring = useCallback(
+    (s: Sheet, slug: string, id?: Promise<string | undefined>) =>
       new Promise<void>((covered) => {
         flourAll.current?.run(async () => {
           covered();
-          load(s, "");
+          load(s, slug);
           const mine = ++latest.current;
-          id.then((id) => mine === latest.current && setId(id));
+          id?.then((id) => mine === latest.current && setId(id));
           document
             .getElementById("sheet")
             ?.scrollIntoView({ behavior: "instant", block: "start" });
@@ -464,21 +499,62 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       }),
     [load],
   );
+  const arrive = useCallback(
+    ({ sheet, id }: Recorded) => bring(sheet, "", id),
+    [bring],
+  );
   const openSample = async (slug: string) => {
     if (slug === sample) return;
     const r = await fetch(`/motion/${slug}/sheet.json`);
     if (!r.ok) return;
     const s = (await r.json()) as Sheet;
     latest.current++;
-    flour.current?.run(() => {
+    hung.current?.change(() => {
       load(s, slug);
       return pictures(s.scenes[0]);
     });
   };
+  /** The clapper is open until the sheet is in view, then it claps once. */
+  const slate = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = slate.current!;
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      el.getBoundingClientRect().top < window.innerHeight * 0.5
+    )
+      return;
+    el.dataset.open = "";
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        io.disconnect();
+        delete el.dataset.open;
+        el.dataset.shut = "";
+        setTimeout(() => score.hit("knock", 0.6), 170);
+      },
+      { rootMargin: "0px 0px -45% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  // one quiet sound to a control
+  useEffect(() => {
+    const press = (e: MouseEvent) => {
+      const t = e.target as HTMLElement,
+        on = (q: string) => !!t.closest?.(q);
+      if (!on("#sheet, .ms-desk")) return;
+      if (on(".ms-play")) score.hit("crank", 0.45, 0.3);
+      else if (on(".ms-tick")) score.hit("scribble", 0.35, 0.6);
+      else if (on('[role="option"]')) score.hit("paper", 0.4, -0.3);
+      else if (on('[role="group"] button')) score.hit("tap", 0.4);
+    };
+    document.addEventListener("click", press);
+    return () => document.removeEventListener("click", press);
+  }, []);
   const pickScene = (i: number) => {
     if (i === index) return;
     stop();
-    flour.current?.run(() => {
+    hung.current?.change(() => {
       setIndex(i);
       setSelected(furthest(sheet.scenes[i]));
       return pictures(sheet.scenes[i]);
@@ -508,7 +584,12 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       <main>
         {!kept && <Opening ref={opening} onSheet={arrive} />}
 
-        <section className="ms-slate" id="sheet" aria-labelledby="ms-host">
+        <section
+          className="ms-slate"
+          id="sheet"
+          ref={slate}
+          aria-labelledby="ms-host"
+        >
           <h2
             id="ms-host"
             style={{ "--n": host.length } as React.CSSProperties}
@@ -574,14 +655,19 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
 
         <div className="ms-desk" ref={desk}>
           <div className="ms-view" ref={view}>
-            <Acting
-              ref={acting}
-              move={move}
-              original={recorded}
-              id={selected.id}
-              label={`The flour sack acting out “${selected.name}” with its timing and easing`}
-            />
-            <div className="ms-screen">
+            <Hung
+              ref={hung}
+              top={
+                <Acting
+                  ref={acting}
+                  move={move}
+                  original={recorded}
+                  id={selected.id}
+                  label={`The flour sack acting out “${selected.name}” with its timing and easing`}
+                  away={!!held}
+                />
+              }
+            >
               <Stage
                 ref={stage}
                 scene={scene}
@@ -590,15 +676,17 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                 trails={trails}
                 label={`${host}, rebuilt from the recording`}
               />
-              <FlourWipe ref={flour} />
-            </div>
+            </Hung>
             <div className="ms-controls">
               <button
                 type="button"
-                className="ms-play"
+                className="ms-play ms-cranked"
+                data-turning={playing || undefined}
+                style={{ "--turn": `${1 / speed}s` } as React.CSSProperties}
                 onClick={() => (playing ? stop() : play())}
               >
-                {playing ? "Stop" : "Play"}
+                <i aria-hidden="true" />
+                <span>{playing ? "Stop" : "Play"}</span>
               </button>
               <output
                 ref={clock}
@@ -657,6 +745,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
 
           <section className="ms-sheet" aria-label="Exposure sheet">
             <div className="ms-heads">
+              <div className="ms-roll" ref={roll} aria-hidden="true" />
               <div className="ms-gutter">
                 {scene.by === "scroll" ? "Px down" : "Frame"}
               </div>
@@ -781,13 +870,65 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                           say={sayHere}
                           onSelect={() => setSelected(motions[n].id)}
                           onEdit={(e) => edit(motions[n].id, e)}
+                          onHold={hold}
                         />
                       ))}
                     </div>
                   ))}
                 </div>
               </div>
+              {held && (
+                <div className="ms-hands" aria-hidden="true">
+                  <Hand
+                    key={held.key}
+                    hold={held.which}
+                    side={laneAt > lanes.length / 2 ? -1 : 1}
+                    done={!!held.done}
+                    onGone={() => setHeld(null)}
+                    x={
+                      (laneAt + 0.5) * colW -
+                      (scroller.current?.scrollLeft ?? 0)
+                    }
+                    y={
+                      (selected.start +
+                        (held.which === "end" ? selected.dur : 0)) *
+                      FPS *
+                      row
+                    }
+                  />
+                </div>
+              )}
               <div className="ms-line" ref={line} aria-hidden="true">
+                <i
+                  className="ms-pencil"
+                  ref={pencil}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    grabbed.current =
+                      e.clientY - line.current!.getBoundingClientRect().top;
+                    score.hit("scribble", 0.3, -0.5);
+                  }}
+                  onPointerMove={(e) => {
+                    if (grabbed.current === null) return;
+                    const s = T.current,
+                      top =
+                        view.current && narrow
+                          ? view.current.offsetHeight + 70
+                          : 120;
+                    if (s.playing) stop();
+                    s.reading =
+                      Math.min(
+                        window.innerHeight - 40,
+                        Math.max(top, e.clientY - grabbed.current),
+                      ) / window.innerHeight;
+                    s.target = readScroll();
+                    wake();
+                  }}
+                  onPointerUp={() => (grabbed.current = null)}
+                  onPointerCancel={() => (grabbed.current = null)}
+                />
                 <div className="ms-line-clip">
                   <div ref={rail}>
                     <div ref={marks}>
