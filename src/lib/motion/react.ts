@@ -13,7 +13,7 @@ import type {
   Scene,
   Value,
 } from "./types";
-import { sight } from "./waapi";
+import { sight, strays } from "./waapi";
 
 /** The same motions as components for Motion, the library that used to be Framer Motion. */
 
@@ -270,7 +270,7 @@ export function toReact(motions: Motion[], scene: Scene): string {
       const t: Entry[] = [],
         loop = loopOf(m);
       const wait = m.step
-        ? `${m.start > 0.004 ? `${num(m.start)} + ` : ""}${
+        ? `${m.start > 0.004 ? `${num(m.start, 3)} + ` : ""}${
             m.from
               ? `[${inPage(m)
                   .map((a) => a.k ?? 0)
@@ -278,7 +278,7 @@ export function toReact(motions: Motion[], scene: Scene): string {
               : "i"
           } * ${num(m.step, 3)}`
         : m.start > 0.004
-          ? num(m.start)
+          ? num(m.start, 3)
           : "";
       if (m.step) many = true;
       if (m.keys) {
@@ -288,7 +288,7 @@ export function toReact(motions: Motion[], scene: Scene): string {
         start.push([part.key, num(vs[0])]);
         end.push([part.key, `[${vs.map((v) => num(v)).join(", ")}]`]);
         t.push(
-          ["duration", num(m.dur)],
+          ["duration", num(m.dur, 3)],
           ["times", `[${ts.map((v) => num(v, 3)).join(", ")}]`],
           ["ease", '"linear"'],
         );
@@ -306,7 +306,7 @@ export function toReact(motions: Motion[], scene: Scene): string {
           // here it's in units a second, not against the distance
           if (s.velocity && typeof a === "number")
             t.push(["velocity", num(s.velocity * ((b as number) - a), 1)]);
-        } else t.push(["duration", num(m.dur)], ["ease", easeText(m.ease)]);
+        } else t.push(["duration", num(m.dur, 3)], ["ease", easeText(m.ease)]);
       } else {
         // one after another: a list of places, and when it gets to each
         const from = moves[0].m.start,
@@ -335,7 +335,7 @@ export function toReact(motions: Motion[], scene: Scene): string {
         start.push([part.key, vs[0]]);
         end.push([part.key, `[${vs.join(", ")}]`]);
         t.push(
-          ["duration", num(whole)],
+          ["duration", num(whole, 3)],
           ["times", `[${ts.map((v) => num(v, 3)).join(", ")}]`],
           ["ease", `[${es.join(", ")}]`],
         );
@@ -349,7 +349,7 @@ export function toReact(motions: Motion[], scene: Scene): string {
             : "Infinity",
         ]);
         if (loop.yoyo) t.push(["repeatType", '"reverse"']);
-        if (loop.wait) t.push(["repeatDelay", num(loop.wait)]);
+        if (loop.wait) t.push(["repeatDelay", num(loop.wait, 3)]);
       }
       timing.push([part.key, t]);
     }
@@ -532,8 +532,23 @@ ${own ? `      initial="rest"\n      animate={${state} ? "${state}" : "rest"}\n`
         name = nameFor(m),
         lines: string[] = [],
         params = [...(b.many ? ["i = 0"] : [])];
-      let when = `animate={${b.end}}`;
-      if (on?.each || (on?.trigger && on.trigger === m.selector)) {
+      let when = `animate={${b.end}}`,
+        place = false;
+      if (
+        (on?.each || (on?.trigger && on.trigger === m.selector)) &&
+        strays(group)
+      ) {
+        imports.add("useInView");
+        hooks.add("useRef");
+        place = true;
+        const { margin, part } = sight(on.start!);
+        lines.push(
+          "  // it starts too far away to be seen itself, so this looks out for its place",
+          "  const place = useRef(null);",
+          `  const seen = useInView(place, { once: true, margin: ${str(margin)}${part ? `, amount: ${part === 1 ? '"all"' : part}` : ""} });`,
+        );
+        when = `animate={seen ? ${b.end} : undefined}`;
+      } else if (on?.each || (on?.trigger && on.trigger === m.selector)) {
         const { margin, part } = sight(on.start!);
         when = `whileInView={${b.end}}\n      viewport={{ once: true, margin: ${str(margin)}${part ? `, amount: ${part === 1 ? '"all"' : part}` : ""} }}`;
       } else if (on?.trigger) {
@@ -560,12 +575,12 @@ ${own ? `      initial="rest"\n      animate={${state} ? "${state}" : "rest"}\n`
         `// ${m.host ? `${m.host}, in its shadow root: ` : m.frame ? `on the page inside ${m.frame}: ` : ""}${m.selector}
 export function ${name}(${params.length ? `{ ${params.join(", ")}, ${b.still.length ? "style, " : ""}...props }` : b.still.length ? "{ style, ...props }" : "props"}) {
 ${lines.length ? `${lines.join("\n")}\n` : ""}  return (
-    <motion.${tagOf(m)}
+${place ? "    <div ref={place}>\n" : ""}${`    <motion.${tagOf(m)}
       initial={${b.start}}
       ${when}
       transition={${b.transition}}
 ${styled(b.still)}      {...props}
-    />
+    />`.replace(/^/gm, place ? "  " : "")}${place ? "\n    </div>" : ""}
   );
 }`,
       );
@@ -598,10 +613,10 @@ ${styled(b.still)}      {...props}
           if (s.velocity && by) t.push(["velocity", num(s.velocity * by, 3)]);
         } else
           t.push(
-            ["duration", scroll ? "1" : num(m.dur)],
+            ["duration", scroll ? "1" : num(m.dur, 3)],
             ["ease", easeText(m.ease)],
           );
-        if (delay > 0.004) t.push(["delay", num(delay)]);
+        if (delay > 0.004) t.push(["delay", num(delay, 3)]);
         if (loop) {
           t.push([
             "repeat",
@@ -610,7 +625,7 @@ ${styled(b.still)}      {...props}
               : "Infinity",
           ]);
           if (loop.yoyo) t.push(["repeatType", '"reverse"']);
-          if (loop.wait) t.push(["repeatDelay", num(loop.wait)]);
+          if (loop.wait) t.push(["repeatDelay", num(loop.wait, 3)]);
         }
         return `animate(${targets[i]}, ${object(
           from.map(([k, a], n) => [k, `[${a}, ${to[n][1]}]`]),

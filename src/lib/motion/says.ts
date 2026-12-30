@@ -1,4 +1,5 @@
 import type { Step, Why } from "./steps";
+import type { Seen } from "./types";
 
 export function stepSays(s: Step): string {
   switch (s.at) {
@@ -40,3 +41,27 @@ export const whySays: Record<Why, string> = {
   many: "You’ve done twelve in the last hour. Come back in a bit.",
   busy: "There’s a line of people recording right now. Try again in a minute.",
 };
+
+const LEFT = {
+  scroll: "the rest of the page",
+  follow: "what follows the scroll",
+  mouse: "all the hovers and clicks",
+};
+/** What a recording covers, and what it doesn't. */
+export function seenSays({ width, height, page, to, short }: Seen): string {
+  const n = (v: number) => Math.round(v).toLocaleString("en"),
+    all = page - to < 40,
+    left = short?.filter((s) => s !== "scroll" || !all).map((s) => LEFT[s]);
+  return [
+    `A window ${n(width)} px wide and ${n(height)} px high.`,
+    page - height < 40
+      ? "The page doesn’t scroll."
+      : all
+        ? `The whole page, ${n(page)} px.`
+        : `The first ${n(to)} of ${n(page)} px.`,
+    left?.length &&
+      `I ran out of time for ${left.join(" and ").replace(/^(.*) and (.*) and /, "$1, $2 and ")}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}

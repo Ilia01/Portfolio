@@ -2,7 +2,7 @@ import { num, str } from "./code";
 import { cssEase, toCss } from "./css";
 import { easeFn } from "./ease";
 import { driver, meant, steps, targetsOf } from "./inside";
-import { loopOf } from "./play";
+import { loopOf, roundsOf } from "./play";
 import { slotsOf } from "./slots";
 import { registered, state } from "./styles";
 import type { Member, Motion, Scene } from "./types";
@@ -31,15 +31,36 @@ export function sight(start: string) {
   };
 }
 
+/**
+ * Whether something starts so far from its place that it would be seen too late, or never, by whoever watches it.
+ * Then the element around it is watched instead.
+ */
+export const strays = (list: Motion[], trigger = list[0].selector) =>
+  list.some(
+    (m) =>
+      m.selector === trigger &&
+      m.members.some(({ props: { x, y } }) =>
+        [x, y].some((v) => Math.abs((v?.[0] as number) ?? 0) > 100),
+      ),
+  );
+
 export function toScript(
   motions: Motion[],
   scene: Scene,
   { single }: { single?: boolean } = {},
 ): string {
-  const list = motions.filter((m) => m.kind === "tween" || m.keys);
+  const some = motions.filter((m) => m.kind === "tween" || m.keys),
+    // the rest of a round comes with its first move
+    rest = new Set(
+      [...roundsOf(some.filter((m) => !m.drawn)).values()].flatMap((r) =>
+        r.slice(1),
+      ),
+    ),
+    list = some.filter((m) => !rest.has(m));
   if (!list.length)
     return "// Nothing here follows an easing, so there is no code to copy.";
   const scroll = scene.by === "scroll",
+    rounds = roundsOf(some.filter((m) => !m.drawn)),
     slots = slotsOf(list.filter((m) => !m.drawn)),
     easing = (m: Motion) => cssEase(m.ease);
 
@@ -140,6 +161,29 @@ export function toScript(
           `{ ${[...css.map(([a, b]) => `${a}: ${str(b)}`), `offset: ${num(k[i], 3)}`].join(", ")} }`,
         );
       }
+    } else if ((rounds.get(m)?.length ?? 1) > 1) {
+      const all = rounds.get(m)!;
+      frames = all.flatMap((o, i) => {
+        const x = [...o.members].sort((a, b) => a.layer - b.layer)[0],
+          since = o.start - m.start,
+          end = Math.min(whole, since + o.dur),
+          next = (all[i + 1]?.start ?? m.start + whole) - m.start,
+          put = (side: 0 | 1, t: number, more: string[] = []) =>
+            `{ ${[
+              ...state(o, x, side, scene, slot, true)
+                .map(pair)
+                .map(([a, b]) => `${a}: ${str(b)}`),
+              `offset: ${num(Math.min(1, t / whole), 4)}`,
+              ...more,
+            ].join(", ")} }`;
+        return [
+          put(0, since, [`easing: ${str(easing(o))}`]),
+          ...(next - end > 0.012 || i === all.length - 1 ? [put(1, end)] : []),
+          ...(i === all.length - 1 && whole - end > 0.004
+            ? [put(1, whole)]
+            : []),
+        ];
+      });
     } else if (waits) {
       const at = (t: number) => `offset: ${num(Math.min(1, t / whole), 4)}`,
         timed = (e: string) => `easing: ${str(e)}`,
@@ -232,20 +276,22 @@ export function toScript(
         `CSS.registerProperty({ name: ${str(name)}, syntax: ${str(syntax)}, inherits: true, initialValue: ${str(first)} });`,
     ),
   ];
+  /** As one or more entries of a list. forEach gives nothing back, and these have to be kept. */
+  const kept = (m: Motion, call: (pad: string, target?: string) => string) =>
+    (m.members.length === 1 && !m.extra) || m.drawn
+      ? `${call("  ")},`
+      : `  ...Array.from(${m.host ? `document.querySelector(${str(m.host)}).shadowRoot` : "document"}.querySelectorAll(${str(m.selector)}), (el, i) =>\n${call("    ", "el")},\n  ),`;
   if (scene.who) {
     const all = list.map((m) => ({ m, ...one(m) })),
       name = str(scene.who.selector),
       hover = scene.by === "hover";
-    return [
-      ...known,
+    const each = !!scene.who.each;
+    const lines = [
       ...new Set(all.flatMap((a) => a.notes)),
-      `const it = document.querySelector(${name});`,
+      ...(each ? [] : [`const it = document.querySelector(${name});`]),
       "const moves = [",
       ...all.map(({ m, call }) =>
-        (m.members.length === 1 && !m.extra) || m.drawn
-          ? `${call("  ")},`
-          : // forEach gives nothing back, and these have to be kept
-            `  ...Array.from(${m.host ? `document.querySelector(${str(m.host)}).shadowRoot` : "document"}.querySelectorAll(${str(m.selector)}), (el, i) =>\n${call("    ", "el")},\n  ),`,
+        each ? `${call("  ", "it")},` : kept(m, call),
       ),
       "];",
       "for (const m of moves) m.pause();",
@@ -260,6 +306,16 @@ export function toScript(
             "let open = false;",
             'it.addEventListener("click", () => go((open = !open) ? 1 : -1));',
           ]),
+    ];
+    return [
+      ...known,
+      ...(each
+        ? [
+            `document.querySelectorAll(${name}).forEach((it) => {`,
+            ...lines.map((l) => l.replace(/^(?=.)/gm, "  ")),
+            "});",
+          ]
+        : lines),
     ].join("\n");
   }
 
@@ -275,7 +331,8 @@ export function toScript(
     groups.set(key, [...(groups.get(key) ?? []), m]);
   }
   const out: string[] = known.length ? [known.join("\n")] : [];
-  let watching = false;
+  let watching = false,
+    waiting = false;
   for (const [key, all] of groups) {
     if (!key) {
       for (const m of all) {
@@ -294,9 +351,9 @@ export function toScript(
         [
           ...notes,
           `document.querySelectorAll(${str(m.selector)}).forEach((el, i) =>`,
-          `  seen(el, ${str(margin)}, ${part}, () =>`,
+          `  seen(el${strays(all) ? ".parentElement" : ""}, ${str(margin)}, ${part}, [`,
           `${call("    ", "el")},`,
-          "  ),",
+          "  ]),",
           ");",
         ].join("\n"),
       );
@@ -304,40 +361,46 @@ export function toScript(
     }
     const parts = all.map(one),
       notes = [...new Set(parts.flatMap((p) => p.notes))],
-      body = parts.map((p) => `${p.call("  ")};`);
+      body = parts.map((p, i) => kept(all[i], p.call));
     if (on.trigger) {
       const { margin, part } = sight(on.start!);
       watching = true;
       out.push(
         [
           ...notes,
-          `seen(document.querySelector(${str(on.trigger)}), ${str(margin)}, ${part}, () => {`,
+          `seen(document.querySelector(${str(on.trigger)})${strays(all, on.trigger) ? ".parentElement" : ""}, ${str(margin)}, ${part}, [`,
           ...body,
-          "});",
+          "]);",
         ].join("\n"),
       );
-    } else
-      out.push(
-        [
-          ...notes,
-          'addEventListener("scroll", function go() {',
-          `  if (scrollY < ${on.y}) return;`,
-          '  removeEventListener("scroll", go);',
-          ...body,
-          "});",
-        ].join("\n"),
-      );
+    } else {
+      waiting = true;
+      out.push([...notes, `past(${on.y}, [`, ...body, "]);"].join("\n"));
+    }
   }
+  if (waiting)
+    out.unshift(
+      `// holds them where they start until the page is this far down
+function past(y, moves) {
+  for (const m of moves) m.pause();
+  addEventListener("scroll", function go() {
+    if (scrollY < y) return;
+    removeEventListener("scroll", go);
+    for (const m of moves) m.play();
+  });
+}`,
+    );
   if (watching)
     out.unshift(
-      `// once, when this much of it is inside the window
-function seen(el, rootMargin, threshold, then) {
+      `// holds them where they start until this much of it is inside the window
+function seen(el, rootMargin, threshold, moves) {
+  for (const m of moves) m.pause();
   new IntersectionObserver(
     ([e], watch) => {
       // the first look comes at once, and it may be further up already
       if (!e.isIntersecting && e.boundingClientRect.top > 0) return;
       watch.disconnect();
-      then();
+      for (const m of moves) m.play();
     },
     { rootMargin, threshold },
   ).observe(el);

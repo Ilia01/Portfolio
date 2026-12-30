@@ -100,6 +100,7 @@
 /* a slip to write on */
 .ms-num,
 .ms-pick,
+.ms-paste textarea,
 .ez-paste input {
   border: 1px solid transparent;
   border-image: var(--slip-1) 12 fill / 8px / 4px;
@@ -114,6 +115,15 @@
   font-size: 13px;
   color: var(--quiet);
   margin-bottom: 4px;
+}
+.ms-paste textarea {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  background: none;
+  font: 500 14px/1.45 var(--mono, ui-monospace, monospace);
+  resize: vertical;
+  outline: none;
 }
 .ms-num {
   display: flex;
@@ -400,6 +410,7 @@
 .ms-play:focus-visible,
 .ms-num:focus-within,
 .ms-pick:focus-visible,
+.ms-paste textarea:focus-visible,
 .ez-paste input:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 5px;

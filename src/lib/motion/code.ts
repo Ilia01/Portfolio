@@ -1,5 +1,13 @@
 import { easeForGsap } from "./ease";
-import { filterOf, isFilter, isLook, loopOf, pivotOf, shapeOf } from "./play";
+import {
+  filterOf,
+  isFilter,
+  isLook,
+  loopOf,
+  pivotOf,
+  roundsOf,
+  shapeOf,
+} from "./play";
 import { inner, meant, targetsOf } from "./inside";
 import type {
   Filter,
@@ -221,7 +229,7 @@ export function toGsap(
 
   const timing = (m: Motion, inRound = false): Entry[] => {
     const out: Entry[] = [
-        ["duration", num(m.dur)],
+        ["duration", num(m.dur, 3)],
         ["ease", easeOf(m)],
       ],
       loop = loopOf(m);
@@ -258,7 +266,7 @@ export function toGsap(
         loop.times ? String(loop.times * (loop.yoyo ? 2 : 1) - 1) : "-1",
       ]);
       if (loop.yoyo) out.push(["yoyo", "true"]);
-      if (loop.wait) out.push(["repeatDelay", num(loop.wait)]);
+      if (loop.wait) out.push(["repeatDelay", num(loop.wait, 3)]);
     }
     return out;
   };
@@ -308,7 +316,7 @@ export function toGsap(
         return `to(${sel}, ${object(
           [
             ["keyframes", object([...at, ["easeEach", str("none")]], pad, 99)],
-            ["duration", num(m.dur)],
+            ["duration", num(m.dur, 3)],
             ...more,
           ],
           pad,
@@ -396,15 +404,9 @@ export function toGsap(
   };
 
   // several moves that make up one round belong together
-  const rounds = new Map<string, Motion[]>(),
+  const rounds = roundsOf(list),
     done = new Set<Motion>();
-  for (const m of list) {
-    const loop = loopOf(m);
-    if ((loop?.moves ?? 1) < 2) continue;
-    const key = `${m.members[0].layer}|${num(loop!.period)}|${Object.keys(m.members[0].props)}|${m.drawn?.each ?? ""}`;
-    rounds.set(key, [...(rounds.get(key) ?? []), m]);
-  }
-  const round = (m: Motion): string[] | null => {
+  const round = (m: Motion, target?: string): string[] | null => {
     const all = [...rounds.values()].find((l) => l.includes(m));
     if (!all) return null;
     all.forEach((o) => done.add(o));
@@ -413,11 +415,11 @@ export function toGsap(
     return [
       `gsap.timeline(${object([
         ["repeat", loop.times ? String(loop.times - 1) : "-1"],
-        ...(loop.wait ? ([["repeatDelay", num(loop.wait)]] as Entry[]) : []),
+        ...(loop.wait ? ([["repeatDelay", num(loop.wait, 3)]] as Entry[]) : []),
       ])})`,
       ...all.flatMap((o) =>
-        calls(o, [], "  ", true).map(
-          (c) => `  .${c}, ${num(o.start - first)})`,
+        calls(o, [], "  ", true, target).map(
+          (c) => `  .${c}, ${num(o.start - first, 3)})`,
         ),
       ),
     ];
@@ -464,7 +466,7 @@ export function toGsap(
       : [];
     // on its own it doesn't need its place in the timeline, only how long it waits
     if (on && scene.by !== "scroll" && m.start > 0.02)
-      more.unshift(["delay", num(m.start)]);
+      more.unshift(["delay", num(m.start, 3)]);
     // the scroll says how long it takes
     const call = calls(m, more);
     return [
@@ -480,8 +482,9 @@ export function toGsap(
 
   if (scene.who) {
     // one timeline that runs forwards and back again
-    const name = str(scene.who.selector);
-    body.push(
+    const name = str(scene.who.selector),
+      it = scene.who.each ? "it" : undefined;
+    const lines = [
       ...new Set(list.flatMap(wide)),
       "const tl = gsap.timeline({ paused: true });",
       ...list
@@ -492,15 +495,16 @@ export function toGsap(
         ),
       ...list.flatMap((m) => {
         if (done.has(m)) return [];
-        const r = round(m);
+        const r = round(m, it);
         return r
           ? [
-              `tl.add(\n${r.map((l) => `  ${l}`).join("\n")},\n  ${num(m.start)},\n);`,
+              `tl.add(\n${r.map((l) => `  ${l}`).join("\n")},\n  ${num(m.start, 3)},\n);`,
             ]
-          : calls(m).map((c) => `tl.${c}, ${num(m.start)});`);
+          : calls(m, [], "", false, it).map(
+              (c) => `tl.${c}, ${num(m.start, 3)});`,
+            );
       }),
-      "",
-      `const it = document.querySelector(${name});`,
+      ...(it ? [] : ["", `const it = document.querySelector(${name});`]),
       ...(scene.by === "hover"
         ? [
             'it.addEventListener("mouseenter", () => tl.play());',
@@ -514,6 +518,15 @@ export function toGsap(
             "  else tl.reverse();",
             "});",
           ]),
+    ];
+    body.push(
+      ...(it
+        ? [
+            `document.querySelectorAll(${name}).forEach((it) => {`,
+            ...lines.map((l) => l.replace(/^(?=.)/gm, "  ")),
+            "});",
+          ]
+        : lines),
     );
   } else if (single || scene.by === "scroll")
     for (const m of list) body.push(...alone(m), ...(single ? [] : [""]));
@@ -545,9 +558,9 @@ export function toGsap(
           ...wide(m),
           ...(r
             ? [
-                `${tl}.add(\n${r.map((l) => `  ${l}`).join("\n")},\n  ${num(m.start)},\n);`,
+                `${tl}.add(\n${r.map((l) => `  ${l}`).join("\n")},\n  ${num(m.start, 3)},\n);`,
               ]
-            : calls(m).map((c) => `${tl}.${c}, ${num(m.start)});`)),
+            : calls(m).map((c) => `${tl}.${c}, ${num(m.start, 3)});`)),
         );
       }
       body.push("");

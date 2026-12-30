@@ -783,6 +783,48 @@ main:has(.op[data-phase="field"]) .ms-slate[data-open]::before {
   }
 }
 
+.ms-where {
+  flex: none;
+  margin: 0 0 8px -9px;
+}
+.ms-controls label:has(:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+.ms-yours {
+  background: #fff;
+}
+.ms-yours[data-narrow] {
+  background: var(--stock);
+}
+.ms-yours iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: #fff;
+  transform-origin: 0 0;
+}
+.ms-try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 0 0 12px;
+}
+.ms-try > p {
+  flex: 1 0 100%;
+  font-size: 15px;
+}
+.ms-paste {
+  flex: 1 0 100%;
+}
+.ms-which .ms-num {
+  width: 260px;
+}
+.ms-paste-in {
+  padding: 8px 0 4px;
+  font-size: 15px;
+}
 .ms-panel {
   flex: 1;
   min-height: 0;
@@ -1366,6 +1408,9 @@ main:has(.op[data-phase="field"]) .ms-slate[data-open]::before {
   .ms-controls label {
     margin-left: 0;
     gap: 5px;
+  }
+  .ms-where {
+    margin: 0 calc(var(--edge) - 9px) 6px;
   }
   .ms-play {
     height: 40px;

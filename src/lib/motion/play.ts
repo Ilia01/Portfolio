@@ -17,6 +17,23 @@ import type {
 export const FPS = 24;
 export const RAW_HZ = 30;
 
+/** Moves that make up one round belong together. The first of them stands for all. */
+export function roundsOf(list: Motion[]): Map<Motion, Motion[]> {
+  const by = new Map<string, Motion[]>();
+  for (const m of list) {
+    const loop = loopOf(m);
+    if ((loop?.moves ?? 1) < 2) continue;
+    const key = `${m.members[0].layer}|${loop!.period.toFixed(2)}|${Object.keys(m.members[0].props)}|${m.drawn?.each ?? ""}`;
+    by.set(key, [...(by.get(key) ?? []), m]);
+  }
+  return new Map(
+    [...by.values()].map((all) => {
+      const sorted = all.sort((a, b) => a.start - b.start);
+      return [sorted[0], sorted];
+    }),
+  );
+}
+
 export const loopOf = (m: Motion): Loop | undefined =>
   typeof m.loop === "object" ? m.loop : undefined;
 
@@ -327,7 +344,7 @@ export function styleAt(layer: Layer, v: Values) {
   };
 }
 
-const px = (v: number) => `${Math.round(Math.abs(v))} px`;
+const px = (v: number) => `${Math.round(Math.abs(v)).toLocaleString("en")} px`;
 
 /** The movement in words, read from what the first member does. */
 export function describe(m: Motion): string {

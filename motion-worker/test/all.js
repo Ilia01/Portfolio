@@ -4,6 +4,7 @@ const { spawn } = require("child_process"),
 const jobs = [
   ["score"],
   ["hard-score"],
+  ["rounds"],
   ["replay"],
   ["round-trip", "gsap"],
   ["round-trip", "css"],
@@ -12,6 +13,7 @@ const jobs = [
   ...["gsap", "css", "waapi", "react"].flatMap((kind) =>
     ["turns", "looks", "hands", "spots"].map((page) => ["copy", kind, page]),
   ),
+  ...["gsap", "css", "waapi", "react"].map((kind) => ["borrow", kind]),
   ["canvas-score"],
   ["doors"],
   ["guard"],

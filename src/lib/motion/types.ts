@@ -184,6 +184,8 @@ export type Scene = {
     selector: string;
     tag?: string;
     rect: [number, number, number, number];
+    /** there are several of these, and each one answers for itself */
+    each?: boolean;
   };
   from?: number;
   pace?: number;
@@ -195,7 +197,23 @@ export type Scene = {
   motions: Motion[];
 };
 
-export type Sheet = { url: string; title: string; scenes: Scene[] };
+/** What the recorder looked at, in px. Older recordings don't say. */
+export type Seen = {
+  width: number;
+  height: number;
+  /** how tall the page is, and how far down it got */
+  page: number;
+  to: number;
+  /** what there was no time left for */
+  short?: ("scroll" | "follow" | "mouse")[];
+};
+
+export type Sheet = {
+  url: string;
+  title: string;
+  seen?: Seen;
+  scenes: Scene[];
+};
 
 export type Edit = Partial<Pick<Motion, "start" | "dur" | "step" | "ease">>;
 export type Edits = Record<string, Edit>;

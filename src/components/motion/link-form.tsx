@@ -41,6 +41,7 @@ export function LinkForm({
   /** the example is running: the field stays open, and a link in it comes first */
   const [shown, setShown] = useState(false);
   const run = useRef<AbortController>(null);
+  const since = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => () => run.current?.abort(), []);
 
@@ -134,6 +135,7 @@ export function LinkForm({
       input.current?.focus({ preventScroll: true });
       return;
     }
+    since.current = e.timeStamp;
     setShown(false);
     onBusy?.("recording");
     void follow(
@@ -180,11 +182,21 @@ export function LinkForm({
           }}
         />
         <button
-          type="submit"
-          aria-disabled={recording}
+          type={recording ? "button" : "submit"}
           onPointerDown={() => !busy && onTold({ t: "press" })}
+          onClick={(e) => {
+            if (!recording) return;
+            // or it sends the form again as the one it's about to be
+            e.preventDefault();
+            // the second half of a double click on Record it
+            if (e.timeStamp - since.current < 600) return;
+            stop();
+            onBusy?.("");
+            onTold({ t: "drop" });
+            input.current?.focus({ preventScroll: true });
+          }}
         >
-          {recording ? "Recording" : "Record it"}
+          {recording ? "Cancel" : "Record it"}
         </button>
       </div>
       <p id="ms-note" role="status" data-quiet={(!busy && !note) || undefined}>

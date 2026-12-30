@@ -4,9 +4,18 @@ import Link from "next/link";
 import type { Hold } from "@/lib/sack/helper";
 import { score, type SoundName } from "@/lib/sack/score";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  borrow,
+  fits,
+  together,
+  type Size,
+  type Wish,
+} from "@/lib/motion/borrow";
+import { harmless, LAYOUTS, type Mine } from "@/lib/motion/mine";
 import { fills, FPS, lanesOf, offsetOf, withEdit } from "@/lib/motion/play";
 import { fromHash, toHash } from "@/lib/motion/hash";
 import type { Recorded } from "@/lib/motion/record";
+import { seenSays } from "@/lib/motion/says";
 import type { Edit, Edits, Motion, Scene, Sheet } from "@/lib/motion/types";
 import { Acting, Drawings, toMove, type ActingHandle } from "./acting";
 import { Column, progressAt, xFor } from "./column";
@@ -18,6 +27,7 @@ import { Inspector } from "./inspector";
 import { Legend } from "./legend";
 import { Opening, type OpeningHandle } from "./opening";
 import { CopyLink } from "./copy-link";
+import { Yours } from "./yours";
 import { Stage, type StageHandle } from "./stage";
 
 const SAMPLES = [
@@ -105,6 +115,17 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
   const [narrow, setNarrow] = useState(false);
   const [open, setOpen] = useState(false);
   const [room, setRoom] = useState(0);
+  /** the recording's page in the picture, or another one with the same move on it */
+  const [yours, setYours] = useState(false);
+  const [mine, setMine] = useState<Mine>({
+    layout: "cards",
+    html: "",
+    selector: LAYOUTS.cards.selector,
+    narrow: false,
+  });
+  const [wish, setWish] = useState<Omit<Wish, "selector">>({});
+  const [just, setJust] = useState(false);
+  const [sizes, setSizes] = useState<Size[]>([]);
   const [held, setHeld] = useState<{
     which: Hold;
     key: number;
@@ -158,6 +179,49 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     [scene, at, selected],
   );
 
+  const chain = useMemo(() => {
+    const m = scene.motions[at];
+    return yours && fits(m) ? together(m, scene) : [];
+  }, [yours, scene, at]);
+  const borrowed = useMemo(() => {
+    const was = just ? [scene.motions[at]] : chain;
+    return chain.length
+      ? borrow(
+          was.map((m) => withEdit(m, edits)),
+          was,
+          scene,
+          sizes,
+          { ...wish, selector: mine.selector },
+        )
+      : undefined;
+  }, [chain, just, scene, at, edits, sizes, wish, mine.selector]);
+  const other = useMemo(
+    () =>
+      mine.layout === "own"
+        ? yours
+          ? harmless(mine.html)
+          : ""
+        : LAYOUTS[mine.layout].html,
+    [mine.layout, mine.html, yours],
+  );
+  const resize = useCallback(
+    (s: Size[]) =>
+      setSizes((was) => (JSON.stringify(was) === JSON.stringify(s) ? was : s)),
+    [],
+  );
+  // another move goes its own way, and as far as fits
+  useEffect(() => {
+    setWish(({ when }) => ({ when }));
+    setJust(false);
+  }, [selectedId, scene]);
+  useEffect(
+    () =>
+      setWish(({ travel, ...rest }) =>
+        travel === undefined ? { ...rest } : rest,
+      ),
+    [mine.layout, mine.selector, mine.narrow],
+  );
+
   const stage = useRef<StageHandle>(null);
   const body = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
@@ -194,8 +258,13 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     /** a scene that hasn't played by itself yet. Scrolling leaves it alone until then */
     fresh: true,
   });
-  const live = useRef({ motions, lanes, rows, speed, scene, colW });
-  live.current = { motions, lanes, rows, speed, scene, colW };
+  /** only the part of the sheet the borrowed move is on gets played */
+  const span: [number, number] | undefined = borrowed && [
+    borrowed.from,
+    borrowed.to + 0.25,
+  ];
+  const live = useRef({ motions, lanes, rows, speed, scene, colW, span });
+  live.current = { motions, lanes, rows, speed, scene, colW, span };
 
   const paint = useCallback(() => {
     const t = T.current.shown;
@@ -263,7 +332,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       const dt = Math.max(0, Math.min(0.05, (now - s.last) / 1000));
       s.last = now;
       if (s.playing && now >= s.wait) {
-        const max = live.current.rows / FPS;
+        const max = live.current.span?.[1] ?? live.current.rows / FPS;
         s.shown = Math.min(max, s.shown + dt * live.current.speed);
         if (s.follow && body.current) {
           const gap = s.shown - readScroll();
@@ -308,8 +377,11 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
   const play = useCallback(
     (follow = true) => {
       const s = T.current;
-      const max = live.current.rows / FPS;
-      if (s.shown >= max - 0.02 || !follow) s.shown = 0;
+      const { span } = live.current,
+        max = span?.[1] ?? live.current.rows / FPS;
+      // the move that was borrowed is short, and nobody wants to scroll along with it
+      if (span) follow = false;
+      if (s.shown >= max - 0.02 || !follow) s.shown = span?.[0] ?? 0;
       s.wait = 0;
       s.fresh = false;
       if (follow && desk.current && s.shown === 0) {
@@ -620,6 +692,22 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     }
   };
 
+  const swap = (on: boolean) => {
+    if (on === yours) return;
+    stop();
+    hung.current?.change(() => {
+      setYours(on);
+      // so the elements are in their places when the paper comes down, and then it plays
+      T.current.fresh = false;
+      T.current.target = T.current.shown = on
+        ? live.current.rows / FPS
+        : T.current.shown;
+      return new Promise((ok) => setTimeout(ok, 120));
+    });
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      setTimeout(() => play(false), 1050);
+  };
+
   const laneAt = lanes.findIndex((l) => l.includes(at));
   const host = sheet.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
@@ -697,6 +785,12 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
               )
             );
           })}
+          {sheet.seen && (
+            <div className="ms-cell ms-seen">
+              <span>What I looked at</span>
+              <p>{seenSays(sheet.seen)}</p>
+            </div>
+          )}
         </section>
 
         <div className="ms-desk" ref={desk}>
@@ -714,14 +808,35 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                 />
               }
             >
-              <Stage
-                ref={stage}
-                scene={scene}
-                edits={edits}
-                selected={selected}
-                trails={trails}
-                label={`${host}, rebuilt from the recording`}
-              />
+              {yours ? (
+                <Yours
+                  ref={stage}
+                  html={other}
+                  selector={mine.selector}
+                  narrow={mine.narrow}
+                  borrowed={borrowed}
+                  ratio={scene.width / scene.height}
+                  label={`“${selected.name}” on another page`}
+                  onSizes={resize}
+                  onPick={
+                    mine.layout === "own"
+                      ? (selector) => {
+                          setMine((v) => ({ ...v, selector }));
+                          setTimeout(() => play(false), 60);
+                        }
+                      : undefined
+                  }
+                />
+              ) : (
+                <Stage
+                  ref={stage}
+                  scene={scene}
+                  edits={edits}
+                  selected={selected}
+                  trails={trails}
+                  label={`${host}, rebuilt from the recording`}
+                />
+              )}
             </Hung>
             <div className="ms-controls">
               <button
@@ -756,11 +871,28 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                 <input
                   type="checkbox"
                   className="ms-tick"
-                  checked={trails}
+                  checked={trails && !yours}
+                  disabled={yours}
                   onChange={(e) => setTrails(e.target.checked)}
                 />{" "}
                 Trail
               </label>
+            </div>
+            <div className="ms-where" role="group" aria-label="On which page">
+              <button
+                type="button"
+                aria-pressed={!yours}
+                onClick={() => swap(false)}
+              >
+                As recorded
+              </button>
+              <button
+                type="button"
+                aria-pressed={yours}
+                onClick={() => swap(true)}
+              >
+                On something of yours
+              </button>
             </div>
             <div className="ms-panel" data-open={open || undefined}>
               <button
@@ -785,6 +917,22 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                 }
                 onEdit={(e) => edit(selected.id, e)}
                 onReset={() => reset(selected.id)}
+                yours={
+                  yours
+                    ? {
+                        borrowed,
+                        mine,
+                        chain: chain.length,
+                        just,
+                        inline: sizes.some((s) => s.inline),
+                        found: sizes.length,
+                        onMine: (v) => setMine((m) => ({ ...m, ...v })),
+                        onWish: (v) => setWish((w) => ({ ...w, ...v })),
+                        onJust: setJust,
+                        onPlay: () => play(false),
+                      }
+                    : undefined
+                }
               />
             </div>
           </div>
@@ -1004,9 +1152,10 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
               time, and measure where everything is. Then I creep down the page
               to see what follows the scroll. To check myself I take the code
               from a test page, run only that, and record it again. Both have to
-              move the same, give or take a pixel. Video doesn’t work, canvas
-              only does on my own pages, and I never see anything that waits for
-              a hover or a click.
+              move the same, give or take a pixel. I hover over a few things and
+              click on a couple, too. Video doesn’t work, and I don’t drag
+              anything. The window is 1,440 px wide, so I never see what only
+              happens on a phone.
             </p>
             <p>
               <b>The easings</b> If a name like power3.out doesn’t tell you

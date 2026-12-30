@@ -91,6 +91,9 @@ and leave. The recorder doesn't pretend to be anything else.
   their items, smooth scrolling, View Transitions between two states.
 - `canvas-score.js` has six canvases with 14 known movements, and runs the copied code on plain objects.
 - `copy.js` copies the code in all four kinds, runs it on the same page and compares every frame.
+- `borrow.js` takes 24 moves out of the two built-in recordings, puts them on other elements with the copied code and
+  records that. It has to be what the page shows under "On something of yours". Once for each kind of code.
+- `rounds.js` has loops with uneven halves, loops that don't fit into whole samples, and a landing that squashes.
 - `doors.js` is robot checks, pages that only sound like one, slow data, and pages that try to leave.
 - `guard.js` checks that the recorder can't reach private addresses.
 
@@ -161,6 +164,23 @@ Everything round the sheet is his furniture, drawn with his brush. The plan is i
 - While a bar is dragged he hangs on the end of it (`helper.tsx`), except under a finger, where nobody would see him.
 - Lines only get redrawn while someone is on them. Numbers, code and the dots never move.
 
+### On something of yours
+
+A recorded move can be tried on other elements: four small pages that are always there, or pasted HTML.
+
+- `borrow.ts` takes everything the selected thing does around the same time. Lengths, easings and order stay. Colours,
+  sizes and whatever else belonged to the old element stay behind, and the panel says so.
+- How far it goes is fitted. What came from outside the window comes from outside here too, everything else goes less
+  far on something smaller and never further than it did.
+- The copied code is for the chosen selector, and does nothing for people who don't want motion.
+- Something that starts when it's seen is held where it starts until then. If that's more than 100 px away from its
+  place, the element around it is watched.
+- Pasted HTML never leaves the browser. Scripts are taken out, and the frame it's shown in runs none.
+- Moves that only change a colour or a size can't be tried, they'd need the old element.
+
+"What I looked at" over the sheet says how wide the window was, how far down the recorder got, and what there was no
+time for. While it records, the button says Cancel.
+
 ## The shoot
 
 While a page is recorded he films it: a roller screen comes down over the letters, he drags a camera in, cranks, and
@@ -216,7 +236,7 @@ To record it, with the site running on port 3000:
 ```
 cd motion-worker
 node scripts/sample.js http://localhost:3000/motion/shoti#plain https://motion.iliagoginashvili.com/shoti shoti \
-  '{"intro":9.2,"stay":9.2,"quiet":1.6,"drawings":".scene canvas"}'
+  '{"intro":9.2,"stay":9.2,"quiet":1.6,"drawings":".scene canvas","touch":[0,0]}'
 ```
 
 `drawings` keeps every new drawing on those canvases and packs them into one picture per canvas. Build the site

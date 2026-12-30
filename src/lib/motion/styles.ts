@@ -7,6 +7,7 @@ import {
   loopOf,
   numbersIn,
   pivotOf,
+  roundsOf,
   shapeOf,
 } from "./play";
 import { slotsOf, type Slot } from "./slots";
@@ -171,7 +172,7 @@ const known = (list: Motion[]) =>
   );
 
 export function toStyles(motions: Motion[], scene: Scene): string {
-  const all = motions.filter((m) => m.kind === "tween"),
+  const all = motions.filter((m) => m.kind === "tween" || m.keys),
     list = all.filter((m) => !m.drawn),
     canvases = [...new Set(all.map((m) => m.drawn && m.selector))].filter(
       Boolean,
@@ -185,13 +186,22 @@ export function toStyles(motions: Motion[], scene: Scene): string {
   if (scene.who) return touched(list, scene);
   const names = new Map<string, number>(),
     scroll = scene.by === "scroll",
+    rounds = roundsOf(list),
+    along = new Set([...rounds.values()].flatMap((r) => r.slice(1))),
     slots = slotsOf(list),
     // every animation of an element has to be in the same rule, a second one would replace the first
     rules = new Map<
       string,
-      { notes: string[]; rule: string[]; runs: string[][]; frames: string[] }
+      {
+        notes: string[];
+        rule: string[];
+        runs: string[][];
+        frames: string[];
+        waits: boolean;
+      }
     >();
   for (const m of list) {
+    if (along.has(m)) continue;
     const slot = slots.get(m)!;
     const plain =
         m.name
@@ -219,29 +229,62 @@ export function toStyles(motions: Motion[], scene: Scene): string {
       to = body(state(m, first, 1, scene, slot), "    "),
       turn = m.dur + (loop?.wait ?? 0),
       timed = (css: string) => `    animation-timing-function: ${css};`;
-    const frames = [
-      `@keyframes ${name} {`,
-      "  from {",
-      ...(waits ? [timed(ease)] : []),
-      from,
-      "  }",
-      ...(bounces
+    const moves = rounds.get(m) ?? [m],
+      points = Object.entries(m.keys ?? {}) as [Prop, number[]][];
+    const frames = m.keys
+      ? [
+          `@keyframes ${name} {`,
+          ...pointed(points, (props) =>
+            body(state(m, { ...first, props }, 0, scene, slot, true), "    "),
+          ),
+          "}",
+        ]
+      : moves.length > 1
         ? [
-            `  ${when(m.dur)} {`,
-            to,
-            "  }",
-            `  ${when(turn)} {`,
-            // the same curve, backwards
-            timed(toCss((x) => 1 - easeFn(m.ease)(1 - x)).value),
-            to,
-            "  }",
-            `  ${when(turn + m.dur)}, to {`,
+            `@keyframes ${name} {`,
+            ...moves.flatMap((o, i) => {
+              const x = [...o.members].sort((a, b) => a.layer - b.layer)[0],
+                since = o.start - m.start,
+                next = moves[i + 1]?.start ?? m.start + whole;
+              return [
+                `  ${when(since)} {`,
+                timed(cssEase(o.ease)),
+                body(state(o, x, 0, scene, slot), "    "),
+                "  }",
+                ...(next - o.start - o.dur > 0.012 || i === moves.length - 1
+                  ? [
+                      `  ${when(Math.min(whole, since + o.dur))}${i === moves.length - 1 && since + o.dur < whole - 0.004 ? ", to" : ""} {`,
+                      body(state(o, x, 1, scene, slot), "    "),
+                      "  }",
+                    ]
+                  : []),
+              ];
+            }),
+            "}",
+          ]
+        : [
+            `@keyframes ${name} {`,
+            "  from {",
+            ...(waits ? [timed(ease)] : []),
             from,
             "  }",
-          ]
-        : [`  ${waits ? `${until}, to` : "to"} {`, to, "  }"]),
-      "}",
-    ];
+            ...(bounces
+              ? [
+                  `  ${when(m.dur)} {`,
+                  to,
+                  "  }",
+                  `  ${when(turn)} {`,
+                  // the same curve, backwards
+                  timed(toCss((x) => 1 - easeFn(m.ease)(1 - x)).value),
+                  to,
+                  "  }",
+                  `  ${when(turn + m.dur)}, to {`,
+                  from,
+                  "  }",
+                ]
+              : [`  ${waits ? `${until}, to` : "to"} {`, to, "  }"]),
+            "}",
+          ];
     const count = loop
       ? loop.times
         ? ` ${loop.times * (loop.yoyo && !bounces ? 2 : 1)}`
@@ -258,12 +301,12 @@ export function toStyles(motions: Motion[], scene: Scene): string {
       ];
     } else {
       const wait = m.step
-        ? ` calc(${num(m.start)}s + var(--i) * ${num(m.step, 3)}s)`
+        ? ` calc(${num(m.start, 3)}s + var(--i) * ${num(m.step, 3)}s)`
         : m.start > 0.004
-          ? ` ${num(m.start)}s`
+          ? ` ${num(m.start, 3)}s`
           : "";
       run = [
-        `${name} ${num(whole)}s ${waits ? "linear" : ease}${wait}${count}${loop?.yoyo && !bounces ? " alternate" : ""} ${fill}`,
+        `${name} ${num(whole, 3)}s ${waits || m.keys ? "linear" : ease}${wait}${count}${loop?.yoyo && !bounces ? " alternate" : ""} ${fill}`,
       ];
     }
     if (first.props.dash)
@@ -305,7 +348,6 @@ export function toStyles(motions: Motion[], scene: Scene): string {
       }
     const sel = m.selector
       .split(", ")
-      .map((s) => (!scroll && m.on ? `${s}.seen` : s))
       // outside of its shadow root this finds nothing, and there it can't do any harm
       .map((s) => (m.host ? `:host ${s}` : s))
       .join(",\n");
@@ -315,18 +357,25 @@ export function toStyles(motions: Motion[], scene: Scene): string {
       same.rule.push(...rule);
       same.runs.push(run);
       same.frames.push(...frames);
-    } else rules.set(sel, { notes, rule, runs: [run], frames });
+    } else
+      rules.set(sel, {
+        notes,
+        rule,
+        runs: [run],
+        frames,
+        waits: !scroll && !!m.on,
+      });
   }
   const joined = (name: string, all: string[]) =>
     `${name}:${all.length > 1 ? "\n    " : " "}${all.join(",\n    ")};`;
   return [
     ...known(list),
-    ...[...rules].map(([sel, { notes, rule, runs, frames }]) =>
+    ...[...rules].map(([sel, { notes, rule, runs, frames, waits }]) =>
       [
         ...notes,
         `${sel} {`,
         ...[
-          ...rule,
+          ...new Set(rule),
           joined(
             "animation",
             runs.map((r) => r[0]),
@@ -340,12 +389,46 @@ export function toStyles(motions: Motion[], scene: Scene): string {
                 ),
               ]
             : []),
+          // it's already where it starts, and stays there until then
+          ...(waits ? ["animation-play-state: paused;"] : []),
         ].map((l) => `  ${l}`),
         "}",
+        ...(waits
+          ? [
+              `${sel.replace(/,\n|$/g, (end) => `.seen${end}`)} {`,
+              "  animation-play-state: running;",
+              "}",
+            ]
+          : []),
         ...frames,
       ].join("\n"),
     ),
   ].join("\n\n");
+}
+
+/** Keyframes from lists of points. Every one of them needs all of the properties, whenever theirs change. */
+function pointed(
+  lists: [Prop, number[]][],
+  write: (props: Member["props"]) => string,
+): string[] {
+  const times = [
+    ...new Set(lists.flatMap(([, k]) => k.filter((_, i) => i % 2 === 0))),
+  ].sort((a, b) => a - b);
+  return times.flatMap((t) => {
+    const props: Member["props"] = {};
+    for (const [p, k] of lists) {
+      let i = 0;
+      while (i < k.length - 4 && k[i + 2] < t) i += 2;
+      const v =
+        k.length < 4
+          ? k[1]
+          : k[i + 1] +
+            (k[i + 3] - k[i + 1]) *
+              Math.min(1, Math.max(0, (t - k[i]) / (k[i + 2] - k[i] || 1)));
+      props[p] = [v, v];
+    }
+    return [`  ${num(t * 100, 1)}% {`, write(props), "  }"];
+  });
 }
 
 /** What an element looks like when nobody has done anything to it. */
@@ -377,9 +460,9 @@ function touched(list: Motion[], scene: Scene): string {
       to = state(m, first, 1, scene, slot),
       ease = cssEase(m.ease),
       wait = m.step
-        ? ` calc(${num(m.start)}s + var(--i) * ${num(m.step, 3)}s)`
+        ? ` calc(${num(m.start, 3)}s + var(--i) * ${num(m.step, 3)}s)`
         : m.start > 0.02
-          ? ` ${num(m.start)}s`
+          ? ` ${num(m.start, 3)}s`
           : "",
       sels = m.selector.split(", "),
       on = sels
@@ -416,7 +499,7 @@ function touched(list: Motion[], scene: Scene): string {
     r.runs.push(
       ...to.map((l) => {
         const p = l.split(":")[0];
-        return `${p} ${num(m.dur)}s ${p === "display" ? "allow-discrete" : ease}${wait}`;
+        return `${p} ${num(m.dur, 3)}s ${p === "display" ? "allow-discrete" : ease}${wait}`;
       }),
     );
     if (m.step && !r.notes.length)
