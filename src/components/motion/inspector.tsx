@@ -38,6 +38,7 @@ export function Inspector({
   const [whole, setWhole] = useState(false);
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
   const [css, setCss] = useState(false);
+  const [tall, setTall] = useState(false);
   // a round of several moves only makes sense in one piece
   const round = loopOf(m),
     mine =
@@ -97,7 +98,7 @@ export function Inspector({
           <Num
             label={scroll ? "From" : "Starts"}
             unit={scroll ? "px" : "s"}
-            value={(scroll?.from ?? 0) + m.start * pace}
+            value={scroll ? Math.round(scroll.from! + m.start * pace) : m.start}
             min={scroll?.from ?? 0}
             max={scroll && 1e5}
             step={scroll ? 10 : undefined}
@@ -108,7 +109,7 @@ export function Inspector({
           <Num
             label={scroll ? "For" : "Lasts"}
             unit={scroll ? "px" : "s"}
-            value={m.dur * pace}
+            value={scroll ? Math.round(m.dur * pace) : m.dur}
             min={0.04 * pace}
             max={scroll && 1e5}
             step={scroll ? 10 : undefined}
@@ -184,7 +185,7 @@ export function Inspector({
         </div>
       )}
 
-      <div className="ms-code">
+      <div className="ms-code" data-tall={tall || undefined}>
         <div className="ms-code-bar">
           <div role="group" aria-label="How much code">
             <button
@@ -218,6 +219,14 @@ export function Inspector({
               CSS
             </button>
           </div>
+          <button
+            type="button"
+            className="ms-copy ms-tall"
+            aria-expanded={tall}
+            onClick={() => setTall(!tall)}
+          >
+            {tall ? "Smaller" : "Bigger"}
+          </button>
           <button type="button" className="ms-copy" onClick={copy}>
             {copied === "yes"
               ? "Copied"

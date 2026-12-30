@@ -307,15 +307,16 @@ export function describe(m: Motion): string {
     .join(" ");
 }
 
-const placed = (s: string) => {
+const placed = (who: string, s: string) => {
   const [edge, at] = s.split(" "),
+    part = edge === "center" ? "middle" : edge,
     where =
-      { top: "the top", center: "the middle", bottom: "the bottom" }[at] ??
-      `${at} of the way down`;
-  return `the ${edge === "center" ? "middle" : edge} of it is at ${where} of the window`.replace(
-    "way down of the window",
-    "way down the window",
-  );
+      {
+        top: "at the top of",
+        center: "halfway down",
+        bottom: "at the bottom of",
+      }[at] ?? `${at} down`;
+  return `${who === "its" ? "its" : "the"} ${part}${who === "its" ? "" : ` of ${who}`} is ${where} the window`;
 };
 /** What sets it off, in words. */
 export function cue(m: Motion, scene: Scene): string {
@@ -327,8 +328,16 @@ export function cue(m: Motion, scene: Scene): string {
       typeof on.scrub === "number" ? `, ${on.scrub} s behind it` : ""
     }.${on.pin ? " The page holds still in the meantime." : ""}`;
   }
-  if (on.each) return `Each one starts when ${placed(on.start!)}.`;
-  if (on.trigger)
-    return `Waits for ${on.trigger}. It goes when ${placed(on.start!)}.`;
+  if (on.each) return `Each one starts when ${placed("its", on.start!)}.`;
+  if (on.trigger) {
+    // nobody wants to read a long path in the middle of a sentence, and it's in the code
+    const who =
+      on.trigger === m.selector
+        ? "its"
+        : /nth-child/.test(on.trigger)
+          ? "something close to it"
+          : on.trigger;
+    return `Starts when ${placed(who, on.start!)}.`;
+  }
   return `Starts once the page is ${on.y} px down.`;
 }

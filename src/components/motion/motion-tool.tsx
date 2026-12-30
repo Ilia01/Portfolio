@@ -68,7 +68,7 @@ const rowName = (s: Scene, f: number) =>
   s.by === "scroll"
     ? f % 4
       ? ""
-      : `${Math.round(s.from! + (f / FPS) * s.pace!)}${f % FPS ? "" : " px"}`
+      : Math.round(s.from! + (f / FPS) * s.pace!)
     : f % FPS === 0
       ? `${f / FPS} s`
       : f % 2 === 0
@@ -655,7 +655,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
           <section className="ms-sheet" aria-label="Exposure sheet">
             <div className="ms-heads">
               <div className="ms-gutter">
-                {scene.by === "scroll" ? "Scroll" : "Frame"}
+                {scene.by === "scroll" ? "Px down" : "Frame"}
               </div>
               <div className="ms-heads-clip">
                 <div
@@ -819,12 +819,12 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
             <p>
               <b>Where the numbers come from</b> I open the page in a browser
               where I control the clock, move time forward a tiny step at a
-              time, and measure where everything is. That way it doesn’t matter
-              what the animation was built with. On my test animations the
-              timing came out within 20 milliseconds. On real pages, small slow
-              movements can still come out a bit short. Video doesn’t work,
-              canvas only does on my own pages, and I never see anything that
-              waits for a hover or a click.
+              time, and measure where everything is. Then I creep down the page
+              to see what follows the scroll. To check myself I take the code
+              from a test page, run only that, and record it again. Both have to
+              move the same, give or take a pixel. Video doesn’t work, canvas
+              only does on my own pages, and I never see anything that waits for
+              a hover or a click.
             </p>
             <p>
               <b>The easings</b> If a name like power3.out doesn’t tell you

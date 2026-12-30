@@ -634,6 +634,15 @@ body:has(.ms)::after {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.ms-tall {
+  margin-left: auto;
+}
+/* over the picture, which has nothing to say while someone reads code */
+.ms-code[data-tall] {
+  position: absolute;
+  inset: 24px 0 16px 22px;
+  z-index: 6;
+}
 .ms-code *:focus-visible {
   outline-color: #fff;
   outline-offset: -2px;
@@ -1130,6 +1139,19 @@ body:has(.ms)::after {
   .ms-inspect {
     padding-bottom: 14px;
     min-height: 0;
+  }
+  .ms-code-bar {
+    flex-wrap: wrap;
+  }
+  .ms-code-bar [role="group"] {
+    flex: none;
+  }
+  /* there the whole panel scrolls */
+  .ms-tall {
+    display: none;
+  }
+  .ms-tall + .ms-copy {
+    margin-left: auto;
   }
   .ms-inspect h2 {
     display: none;
