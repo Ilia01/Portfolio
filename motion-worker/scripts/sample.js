@@ -1,14 +1,20 @@
-// node scripts/sample.js <url to open> <public url> <slug>   writes a built-in recording into ../public/motion/<slug>
+// node scripts/sample.js <url to open> <public url> <slug> [options as JSON]   writes a built-in recording into ../public/motion/<slug>
 const { record } = require("../engine/record"),
   { toSheet } = require("../engine/sheet"),
   fs = require("fs"),
   path = require("path");
 (async () => {
-  const [open, shown, slug] = process.argv.slice(2);
+  const [open, shown, slug, more = "{}"] = process.argv.slice(2);
   const dir = path.join(__dirname, "../../public/motion", slug);
-  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  const rec = await record(open, { intro: 3.5, layers: true, maxStops: 6 });
+  for (const f of fs.readdirSync(dir))
+    if (/^\d+-|^sheet\.json$/.test(f)) fs.rmSync(path.join(dir, f));
+  const rec = await record(open, {
+    intro: 3.5,
+    layers: true,
+    maxStops: 6,
+    ...JSON.parse(more),
+  });
   const s = await toSheet(rec, (n, b) => {
     fs.writeFileSync(path.join(dir, n), b);
     return `/motion/${slug}/${n}`;

@@ -84,8 +84,13 @@
       put(o, i, "scaleY", sy, f);
       put(o, i, "rotate", r, f);
       if (o.e instanceof SVGElement && s.strokeDasharray !== "none") {
-        put(o, i, "dash", parseFloat(s.strokeDasharray) || 0, f);
-        put(o, i, "dashoffset", parseFloat(s.strokeDashoffset) || 0, f);
+        // how much of the line is drawn, whether by a growing dash or by sliding one dash along
+        const dash = s.strokeDasharray.split(/[\s,]+/).map(parseFloat);
+        const from = -parseFloat(s.strokeDashoffset) || 0,
+          whole = (o.whole ??=
+            o.e.pathLength?.baseVal || o.e.getTotalLength?.() || dash[0]);
+        const drawn = Math.min(whole, from + dash[0]) - Math.max(0, from);
+        put(o, i, "dash", Math.max(0, drawn) || 0, f);
       }
       if (s.clipPath !== "none")
         (s.clipPath.match(/-?[\d.]+/g) || [])

@@ -22,6 +22,19 @@ gsap.to($("g-back3"), {
   delay: 0.1,
   ease: "back.out(3)",
 });
+// several moves with no pause between them
+gsap
+  .timeline({ delay: 0.3 })
+  .to($("g-hop"), { y: -90, duration: 0.3, ease: "power1.out" })
+  .to($("g-hop"), { y: 0, duration: 0.35, ease: "power2.in" });
+gsap
+  .timeline({ delay: 0.25 })
+  .to($("g-squash"), { scaleY: 0.8, duration: 1 / 24, ease: "none" })
+  .to($("g-squash"), {
+    scaleY: 1,
+    duration: 0.625,
+    ease: "elastic.out(1,0.4)",
+  });
 gsap.to($("g-elastic"), {
   x: 200,
   duration: 1.5,

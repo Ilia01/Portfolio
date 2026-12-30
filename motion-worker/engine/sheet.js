@@ -49,7 +49,7 @@ const rawName = (l) => {
   if (l.svg)
     return c ? c.replace(/[-_]+/g, " ") : l.tag === "svg" ? "icon" : "pen line";
   if (heading && t) return t;
-  if (TAG[l.tag] && !/^(button|li|section)$/.test(l.tag)) return TAG[l.tag];
+  if (TAG[l.tag] && !/^(button|li|section|img)$/.test(l.tag)) return TAG[l.tag];
   if (c) return c.replace(/[-_]+/g, " ");
   return t || TAG[l.tag] || shape(l.rect);
 };
@@ -58,6 +58,65 @@ const nameOf = (l) => {
   return /^[a-z]/.test(n) ? n[0].toUpperCase() + n.slice(1) : n;
 };
 const r3 = (n) => +n.toFixed(3);
+/** Packs the drawings of one canvas into a single picture, with a list of when each is shown. */
+async function cels(d, sc, hz, n, save) {
+  const wide = 2400,
+    at = new Map(),
+    parts = [];
+  let x = 0,
+    y = 0,
+    tall = 0,
+    width = 1;
+  const unique = d.list
+    .filter((c) => c.url)
+    .sort((a, b) => b.box[3] - a.box[3]);
+  for (const c of unique) {
+    const [, , w, h] = c.box;
+    if (x && x + w > wide) {
+      x = 0;
+      y += tall + 1;
+      tall = 0;
+    }
+    at.set(c.hash, [x, y]);
+    parts.push({
+      input: Buffer.from(c.url.split(",")[1], "base64"),
+      left: x,
+      top: y,
+    });
+    x += w + 1;
+    width = Math.max(width, x);
+    tall = Math.max(tall, h);
+  }
+  const sheet = await sharp({
+    create: {
+      width,
+      height: y + tall,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite(parts)
+    .webp({ quality: 62, alphaQuality: 60, effort: 6 })
+    .toBuffer();
+  return {
+    id: d.i,
+    parent: d.parent,
+    rect: d.rect.map(r3),
+    clip: null,
+    origin: [0, 0],
+    wipe: false,
+    init: {},
+    end: {},
+    img: await save(`${n}-${d.i}.webp`, sheet),
+    // seconds, then where it sits in the picture and on the canvas, in picture pixels
+    cels: d.list.map((c) => [
+      r3((c.f - sc.f0) / hz),
+      ...(c.box
+        ? [...at.get(c.hash), c.box[2], c.box[3], c.box[0], c.box[1]]
+        : []),
+    ]),
+  };
+}
 async function toSheet(rec, save) {
   const all = analyse(rec),
     hz = rec.hz,
@@ -82,7 +141,6 @@ async function toSheet(rec, save) {
         a.start >= t1 ||
         !by.has(a.i) ||
         a.kind === "jump" ||
-        a.prop === "dashoffset" ||
         a.prop.startsWith("clip")
       )
         continue;
@@ -180,7 +238,7 @@ async function toSheet(rec, save) {
         ].map(r3),
         clip: l.clip && [l.clip.x, l.clip.y, l.clip.r, l.clip.b].map(r3),
         origin: l.origin.map(r3),
-        wipe: l.props.includes("dash"),
+        wipe: l.wipe,
         init: {},
         end: {},
       };
@@ -188,7 +246,11 @@ async function toSheet(rec, save) {
         o.init[p] = r3(at(l.i + "|" + p, sc.f0 + 1) ?? 0);
         o.end[p] = r3(at(l.i + "|" + p, sc.f1) ?? 0);
       }
-      if (raw.has(l.i) || !used.has(l.i)) {
+      const jumps = all.some(
+        (a) =>
+          a.i === l.i && a.kind === "jump" && a.start >= t0 && a.start < t1,
+      );
+      if (raw.has(l.i) || !used.has(l.i) || jumps) {
         o.raw = {};
         for (const p of l.props) {
           const v = [];
@@ -197,8 +259,19 @@ async function toSheet(rec, save) {
           o.raw[p] = v;
         }
       }
+      // the photo shows it opaque and fully drawn
+      if (l.props.includes("opacity")) o.end.opacity = 1;
+      if (l.wipe) {
+        const seen = (rec.tracks[l.i + "|dash"] || [])
+          .filter(([f]) => f >= sc.f0 && f <= sc.f1)
+          .map(([, v]) => v);
+        o.end.dash = r3(Math.max(o.end.dash, o.init.dash, ...seen));
+      }
       return o;
     });
+    for (const d of sc.drawings || [])
+      layers.push(await cels(d, sc, hz, n, save));
+    layers.sort((a, b) => a.id - b.id);
     const img = async (k, q) =>
       save(
         `${n}-${k}.webp`,
@@ -206,7 +279,7 @@ async function toSheet(rec, save) {
       );
     if (sc.images.plate) {
       sc.plate = await img("plate", 78);
-      for (const l of layers) l.img = await img(l.id, 84);
+      for (const l of layers) if (!l.cels) l.img = await img(l.id, 84);
     }
     scenes.push({
       y: Math.round(sc.y),

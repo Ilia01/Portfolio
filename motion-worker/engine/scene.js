@@ -5,7 +5,7 @@ module.exports.pick = ({ f0, f1, max }) => {
   const T = window.__tracks;
   for (const k in T) {
     const [i, p] = k.split("|");
-    if (p.startsWith("clip") || p === "dashoffset") continue;
+    if (p.startsWith("clip")) continue;
     const S = T[k];
     let v0,
       lo = Infinity,
@@ -24,7 +24,11 @@ module.exports.pick = ({ f0, f1, max }) => {
     }
     if (
       hi - lo >
-      (p === "opacity" ? 0.02 : p.startsWith("scale") ? 0.003 : 0.4)
+      (p === "opacity" || p === "dash"
+        ? 0.02
+        : p.startsWith("scale")
+          ? 0.003
+          : 0.4)
     )
       (moved.get(+i) || moved.set(+i, []).get(+i)).push(p);
   }
@@ -75,10 +79,21 @@ module.exports.pick = ({ f0, f1, max }) => {
           b: Math.max(b.b, r.bottom),
         };
     }
-    b = cut(
-      { x: b.x - 6, y: b.y - 6, r: b.r + 6, b: b.b + 6 },
-      { x: 0, y: 0, r: W, b: H },
-    );
+    b = { x: b.x - 6, y: b.y - 6, r: b.r + 6, b: b.b + 6 };
+    // something that ends up partly off the screen was on it before, so its photo needs all of it
+    const seen = cut(b, { x: 0, y: 0, r: W, b: H }),
+      whole = b.r - b.x <= W * 1.5 && b.b - b.y <= H * 1.5;
+    if (!whole) b = seen;
+    else if (seen.r - seen.x < 3 || seen.b - seen.y < 3) {
+      // it, or something it sits in, has to have moved there
+      let slid = false;
+      for (let a = e; a && !slid; a = a.parentElement) {
+        const m = moved.get(window.__els.findIndex((o) => o.e === a));
+        slid = !!m && (m.includes("x") || m.includes("y"));
+      }
+      if (!slid || b.r < -2 * W || b.x > 3 * W || b.b < -2 * H || b.y > 3 * H)
+        continue;
+    }
     if (b.r - b.x < 3 || b.b - b.y < 3) continue;
     let clip = null;
     for (
@@ -94,6 +109,25 @@ module.exports.pick = ({ f0, f1, max }) => {
       if (moved.has(A)) break;
     }
     const [ox, oy] = s.transformOrigin.split(" ").map(parseFloat);
+    let wipe = false;
+    if (props.includes("dash")) {
+      wipe = "right";
+      if (e.getPointAtLength) {
+        const m = e.getScreenCTM(),
+          a = e.getPointAtLength(0).matrixTransform(m),
+          z = e.getPointAtLength(e.getTotalLength()).matrixTransform(m),
+          dx = z.x - a.x,
+          dy = z.y - a.y;
+        wipe =
+          Math.abs(dy) > Math.abs(dx)
+            ? dy < 0
+              ? "up"
+              : "down"
+            : dx < 0
+              ? "left"
+              : "right";
+      }
+    }
     const text = ((e.innerText ?? e.textContent) || "")
       .trim()
       .split(/[\n\t]/)[0]
@@ -102,6 +136,7 @@ module.exports.pick = ({ f0, f1, max }) => {
     out.push({
       i,
       props,
+      wipe,
       z: out.length,
       area: (b.r - b.x) * (b.b - b.y),
       rect: b,
@@ -109,7 +144,7 @@ module.exports.pick = ({ f0, f1, max }) => {
       origin: [own.left + ox, own.top + oy],
       text: text.slice(0, 60),
       tag: e.tagName.toLowerCase(),
-      cls: typeof e.className === "string" ? e.className : "",
+      cls: e.getAttribute("class") || "",
       path: cssPath(e),
       svg: e instanceof SVGElement,
     });
@@ -138,7 +173,7 @@ module.exports.pick = ({ f0, f1, max }) => {
   if (!document.getElementById("mx-css")) {
     const st = document.createElement("style");
     st.id = "mx-css";
-    st.textContent = `html.mx-plate [data-mx],html.mx-plate [data-mx] *{visibility:hidden!important}html.mx-solo,html.mx-solo body{background:transparent!important}html.mx-solo *,html.mx-solo *::before,html.mx-solo *::after{visibility:hidden!important}html.mx-solo .mx-on,html.mx-solo .mx-on *,html.mx-solo .mx-on::before,html.mx-solo .mx-on::after,html.mx-solo .mx-on *::before,html.mx-solo .mx-on *::after{visibility:visible!important}html.mx-solo .mx-on [data-mx],html.mx-solo .mx-on [data-mx] *,html.mx-solo .mx-on [data-mx]::before,html.mx-solo .mx-on [data-mx]::after{visibility:hidden!important}`;
+    st.textContent = `html.mx-plate [data-mx],html.mx-plate [data-mx] *{visibility:hidden!important}html.mx-solo,html.mx-solo body{background:transparent!important}html.mx-solo.mx-out,html.mx-solo.mx-out *{overflow:visible!important}html.mx-solo *,html.mx-solo *::before,html.mx-solo *::after{visibility:hidden!important}html.mx-solo .mx-on,html.mx-solo .mx-on *,html.mx-solo .mx-on::before,html.mx-solo .mx-on::after,html.mx-solo .mx-on *::before,html.mx-solo .mx-on *::after{visibility:visible!important}html.mx-solo .mx-on [data-mx],html.mx-solo .mx-on [data-mx] *,html.mx-solo .mx-on [data-mx]::before,html.mx-solo .mx-on [data-mx]::after{visibility:hidden!important}`;
     document.head.append(st);
   }
   return L;

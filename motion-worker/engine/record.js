@@ -15,6 +15,14 @@ async function record(
     maxStops = 6,
     layers = false,
     maxLayers = 36,
+    // seconds to watch after each scroll, and how long nothing may move before moving on
+    stay = 2.5,
+    quiet = 0.4,
+    // seconds to leave out after each scroll, while the page changes over
+    skip = 0,
+    // a selector for canvases whose drawings should be kept one by one
+    drawings,
+    drawingScale = 0.75,
     prepare,
     onProgress = () => {},
     sandbox = false,
@@ -49,6 +57,8 @@ async function record(
     p.on("dialog", (d) => d.dismiss().catch(() => {}));
     await p.addInitScript(src("clock.js"));
     await p.addInitScript(src("sampler.js"));
+    if (drawings) await p.addInitScript(src("drawings.js"));
+    const keep = drawings && { select: drawings, scale: drawingScale };
     onProgress("Opening the page", 0.05);
     await p.goto(url, { waitUntil: "load", timeout: 25000 });
     await p.waitForTimeout(400);
@@ -61,13 +71,14 @@ async function record(
     });
     const run = (n, still) =>
       p.evaluate(
-        async ([n, still, dt]) => {
+        async ([n, still, dt, keep, every]) => {
           let quiet = 0,
             last = -1;
           for (let k = 0; k < n; k++) {
             __clock.step(dt);
             await __clock.breathe(0);
             __sample(window.__f++);
+            if (keep && k % every === 0) __keepDrawings(window.__f - 1, keep);
             if (still && k % 12 === 11) {
               let s = 0;
               for (const q in __tracks) s += __tracks[q].length;
@@ -79,7 +90,7 @@ async function record(
           }
           return window.__f;
         },
-        [n, still, 1000 / hz],
+        [n, still, 1000 / hz, keep, Math.round(hz / 24)],
       );
     const scenes = [];
     const shoot = async (y, f0, f1) => {
@@ -87,38 +98,72 @@ async function record(
       scenes.push(sc);
       if (!layers) return;
       sc.layers = await p.evaluate(pick, { f0, f1, max: maxLayers });
+      if (keep) {
+        sc.drawings = await p.evaluate(
+          (ids) => __takeDrawings(ids),
+          sc.layers.map((l) => l.i),
+        );
+        await p.addStyleTag({
+          content: `html.mx-shoot :is(${drawings}){visibility:hidden!important}`,
+        });
+      }
       const cls = (c, on) =>
         p.evaluate(
           ([c, on]) => document.documentElement.classList.toggle(c, on),
           [c, on],
         );
+      await cls("mx-shoot", true);
       await cls("mx-plate", true);
       sc.images.plate = await p.screenshot({ type: "png" });
       await cls("mx-plate", false);
       await cls("mx-solo", true);
       for (const l of sc.layers) {
-        await p.evaluate((i) => {
-          document
-            .querySelectorAll(".mx-on")
-            .forEach((e) => e.classList.remove("mx-on"));
-          document.querySelector(`[data-mx="${i}"]`).classList.add("mx-on");
-        }, l.i);
+        // slides the page so that a layer lying past the edge of the screen can be photographed
+        const past = (a, b, size) => (a < 0 ? -a : b > size ? size - b : 0),
+          dx = past(l.rect.x, l.rect.r, width),
+          dy = past(l.rect.y, l.rect.b, height),
+          out = dx !== 0 || dy !== 0;
+        await p.evaluate(
+          ([i, dx, dy, out]) => {
+            const root = document.documentElement,
+              e = document.querySelector(`[data-mx="${i}"]`),
+              set = (k, v) => e.style.setProperty(k, v, "important");
+            e.classList.add("mx-on");
+            root.classList.toggle("mx-out", out);
+            window.__was = e.getAttribute("style");
+            // photographed whole: the recording says how much of it shows, and when
+            const s = getComputedStyle(e);
+            if (s.opacity !== "1") set("opacity", "1");
+            if (parseFloat(s.strokeDashoffset)) set("stroke-dashoffset", "0");
+            if (!out) return;
+            const a = e.getBoundingClientRect();
+            set("translate", "100px 0");
+            // the layer may sit inside something scaled
+            const k = (e.getBoundingClientRect().x - a.x) / 100 || 1;
+            set("translate", `${dx / k}px ${dy / k}px`);
+          },
+          [l.i, dx, dy, out],
+        );
         sc.images[l.i] = await p.screenshot({
           type: "png",
           omitBackground: true,
           clip: {
-            x: l.rect.x,
-            y: l.rect.y,
+            x: l.rect.x + dx,
+            y: l.rect.y + dy,
             width: l.rect.r - l.rect.x,
             height: l.rect.b - l.rect.y,
           },
         });
+        await p.evaluate((i) => {
+          const e = document.querySelector(`[data-mx="${i}"]`);
+          if (window.__was === null) e.removeAttribute("style");
+          else e.setAttribute("style", window.__was);
+          e.classList.remove("mx-on");
+          document.documentElement.classList.remove("mx-out");
+        }, l.i);
       }
       await p.evaluate(() => {
-        document.documentElement.classList.remove("mx-solo");
-        document
-          .querySelectorAll(".mx-on")
-          .forEach((e) => e.classList.remove("mx-on"));
+        document.documentElement.classList.remove("mx-solo", "mx-shoot");
         document
           .querySelectorAll("[data-mx]")
           .forEach((e) => e.removeAttribute("data-mx"));
@@ -147,8 +192,8 @@ async function record(
           dispatchEvent(new Event("scroll"));
           await __clock.breathe(60);
         }, y);
-        f = await run(2.5 * hz, 0.4 * hz);
-        await shoot(y, f0, f - 1);
+        f = await run(stay * hz, quiet * hz);
+        await shoot(y, f0 + Math.round(skip * hz), f - 1);
       }
     }
     onProgress("Working out the timing", 0.9);

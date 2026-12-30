@@ -410,13 +410,61 @@ const sig = (v) => {
     k += ((v[Math.round((i * (n - 1)) / 12)] - f) / d).toFixed(3) + ",";
   return k;
 };
+/** Places where one move may end and the next begin: turning points and sudden changes of speed. */
+function corners(v, most = 8) {
+  const range = Math.max(...v) - Math.min(...v),
+    d = v.slice(1).map((x, i) => x - v[i]),
+    C = [];
+  for (let i = 3; i < v.length - 4; i++) {
+    const before = (d[i - 2] + d[i - 3]) / 2,
+      after = (d[i + 1] + d[i + 2]) / 2,
+      bend = Math.abs(after - before),
+      // how much the speed was already changing on either side
+      usual =
+        Math.abs(d[i - 2] - d[i - 3]) + Math.abs(d[i + 2] - d[i + 1]) + 1e-9;
+    const turn = d[i - 1] * d[i] <= 0 && before * after < 0;
+    if (turn || bend > usual * 2.5)
+      C.push({ i, w: bend / range + (turn ? 0.02 : 0) });
+  }
+  const kept = [];
+  for (const c of C.sort((a, b) => b.w - a.w))
+    if (kept.length < most && kept.every((k) => Math.abs(k - c.i) > 3))
+      kept.push(c.i);
+  return kept.sort((a, b) => a - b);
+}
+/** Reads a movement that no single easing fits as the fewest moves, one after another, that do fit. */
+function split(seg, hz, budget) {
+  const { v, t0 } = seg,
+    at = [0, ...corners(v), v.length - 1],
+    n = at.length;
+  if (n < 3 || budget.fits < (n * (n - 1)) / 2) return null;
+  const best = Array(n).fill(null);
+  best[0] = [];
+  for (let b = 1; b < n; b++)
+    for (let a = 0; a < b; a++) {
+      if (!best[a] || at[b] - at[a] < 4 || (a === 0 && b === n - 1)) continue;
+      if (best[b] && best[b].length <= best[a].length + 1) continue;
+      const part = { t0: t0 + at[a] / hz, v: v.slice(at[a], at[b] + 1) };
+      budget.fits--;
+      const r = fit(part, hz);
+      if (r.kind === "tween") best[b] = [...best[a], [part, r]];
+    }
+  const got = best[n - 1],
+    long = got && got.map(([p]) => (p.v.length - 1) / hz);
+  // many tiny pieces fit anything, and explain nothing
+  if (!got || Math.max(...long) < 0.15 || v.length / hz / got.length < 0.1)
+    return null;
+  return got;
+}
 function analyse(rec) {
   const out = [],
+    budget = { fits: 900 },
     cache = new Map();
   for (const [k, T] of Object.entries(rec.tracks)) {
     const [i, prop] = k.split("|"),
       base = { el: rec.els[i].name, text: rec.els[i].text, i: +i, prop },
       S = segments(T, rec.hz),
+      known = new Map(),
       loops = [];
     for (let a = 0; a < S.length; a++) {
       const s = S[a];
@@ -431,7 +479,7 @@ function analyse(rec) {
         continue;
       }
       const key = sig(s.v);
-      let r = key && cache.get(key);
+      let r = known.get(s) || (key && cache.get(key));
       if (r)
         r = {
           ...r,
@@ -441,6 +489,13 @@ function analyse(rec) {
         };
       else {
         r = fit(s, rec.hz);
+        const parts = r.kind !== "tween" && split(s, rec.hz, budget);
+        if (parts) {
+          S.splice(a--, 1, ...parts.map(([part]) => part));
+          for (const [part, q] of parts)
+            known.set(part, { ...q, lead: q.start - part.t0 });
+          continue;
+        }
         if (key) cache.set(key, { ...r, lead: r.start - s.t0 });
       }
       const L = loops.find(

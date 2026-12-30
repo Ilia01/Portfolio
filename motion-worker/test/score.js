@@ -34,6 +34,17 @@ const truth = {
   "st2|y": [0.46, 0.5, N["power3.out"]],
   "st3|opacity": [0.54, 0.5, N["power3.out"]],
 };
+// moves that follow each other without a pause, in order
+const chains = {
+  "g-hop|y": [
+    [0.3, 0.3, N["power1.out"]],
+    [0.6, 0.35, N["power2.in"]],
+  ],
+  "g-squash|scaleY": [
+    [0.25, 1 / 24, (x) => x],
+    [0.25 + 1 / 24, 0.625, elOut(1, 0.4)],
+  ],
+};
 (async () => {
   const dir = __dirname;
   const s = http
@@ -104,6 +115,34 @@ const truth = {
       m.padEnd(6),
       a.ease || a.kind,
       c.length > 1 ? `[${c.length} segs]` : "",
+    );
+  }
+  for (const [k, moves] of Object.entries(chains)) {
+    const [el, prop] = k.split("|"),
+      got = A.filter((a) => a.el === el && a.prop === prop),
+      off = moves.some(([st, d, E], i) => {
+        const a = got[i];
+        if (
+          !a?.E ||
+          Math.abs(a.start - st) > 0.02 ||
+          Math.abs(a.dur - d) > 0.03
+        )
+          return true;
+        for (let x = 0; x <= 1; x += 0.01)
+          if (Math.abs(E(x) - a.E(x)) > 0.03) return true;
+      });
+    if (off || got.length !== moves.length) {
+      bad++;
+      process.stdout.write("OUT OF TOLERANCE ");
+    }
+    console.log(
+      k.padEnd(18),
+      got
+        .map(
+          (a) =>
+            `${a.start.toFixed(3)} +${a.dur.toFixed(3)} ${a.ease || a.kind}`,
+        )
+        .join(", then "),
     );
   }
   console.log(
