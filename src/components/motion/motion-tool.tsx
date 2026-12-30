@@ -621,6 +621,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
               <label>
                 <input
                   type="checkbox"
+                  className="ms-tick"
                   checked={trails}
                   onChange={(e) => setTrails(e.target.checked)}
                 />{" "}
@@ -635,7 +636,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                 onClick={() => setOpen(!open)}
               >
                 <b>{selected.name}</b>
-                <span>{open ? "Close" : "Edit"}</span>
+                <span className="ms-ink">{open ? "Close" : "Edit"}</span>
               </button>
               <Inspector
                 key={selected.id}

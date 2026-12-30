@@ -169,7 +169,14 @@ export function Legend() {
       />
       <label>
         <span>Drawing</span>
-        <input ref={slider} type="range" min={1} max={23} defaultValue={1} />
+        <input
+          ref={slider}
+          className="ms-slide"
+          type="range"
+          min={1}
+          max={23}
+          defaultValue={1}
+        />
       </label>
     </div>
   );

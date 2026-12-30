@@ -1,0 +1,477 @@
+@import "./ink/kit.css";
+/* Everything that can be pressed, pulled or typed in. The ink comes from ink/kit.css, three drawings of
+   each, and it's only redrawn while someone is on it. */
+
+/* a slab of ink */
+.ms-play,
+.ms-foot button,
+.ms [role="group"] button[aria-pressed="true"] {
+  border: 1px solid transparent;
+  border-image: var(--slab-1) 14 30 14 16 fill / 9px 20px 9px 11px / 1px;
+  background: none;
+  color: var(--slip);
+  cursor: pointer;
+}
+.ms-foot button {
+  border-image-source: var(--slab-2);
+}
+.ms [role="group"] button[aria-pressed="true"] {
+  border-image-source: var(--dab-1);
+}
+.ms [role="group"] button:nth-child(2n)[aria-pressed="true"] {
+  border-image-source: var(--dab-2);
+}
+.ms [role="group"] button:nth-child(3n)[aria-pressed="true"] {
+  border-image-source: var(--dab-3);
+}
+.ms-play {
+  min-width: 84px;
+  height: 46px;
+  padding: 0 24px 1px 16px;
+  font: 800 25px/1 var(--display);
+}
+.ms-foot button {
+  padding: 12px 28px 12px 18px;
+  font: 800 25px/1 var(--display);
+}
+/* one out of several: scrubbed in under the mouse, filled in when it's the one */
+.ms [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 3px;
+}
+.ms [role="group"] button {
+  border: 1px solid transparent;
+  padding: 7px 12px 6px 9px;
+  font: 800 19px/1 var(--display);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ms [role="group"] button:not([aria-pressed="true"]):hover {
+  border-image: var(--wash-1) 14 20 14 14 fill / 9px 13px 9px 9px / 1px;
+}
+.ms-play:active,
+.ms-foot button:active,
+.ms [role="group"] button:active,
+.ms-tear:active {
+  translate: 0 2px;
+}
+
+/* a line under it */
+.ms-ink,
+.ms-copy,
+.ms-tall,
+.ms-undo,
+.ms-link button,
+.ms-foot a,
+.ms-notes a,
+.ms-acted,
+.ez-add,
+.ms-cell [role="group"] a,
+.op-controls > *,
+.gone-text a,
+.op-top a,
+.ez-top a,
+.ms-top a {
+  text-decoration: none;
+  padding-bottom: 5px;
+  background: var(--under-1) 0 100% / 100% 7px no-repeat;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: pointer;
+}
+.ms-foot a:nth-of-type(2n),
+.op-controls > :last-child,
+.ms-tall,
+.op-top a:last-child,
+.ez-top a:last-child,
+.ms-top a:last-child {
+  background-image: var(--under-3);
+}
+.ms-undo {
+  color: var(--red);
+  background-image: var(--under-red-1);
+}
+
+/* a slip to write on */
+.ms-num,
+.ms-pick,
+.ez-paste input {
+  border: 1px solid transparent;
+  border-image: var(--slip-1) 12 fill / 8px / 4px;
+}
+.ms-field:nth-child(2n) .ms-num,
+.ms-pick {
+  border-image-source: var(--slip-2);
+}
+.ms-field > span:first-child,
+.ms-field > label {
+  display: block;
+  font-size: 13px;
+  color: var(--quiet);
+  margin-bottom: 4px;
+}
+.ms-num {
+  display: flex;
+  align-items: center;
+  width: 86px;
+  height: 38px;
+}
+.ms-num input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding-left: 7px;
+  background: none;
+  font-weight: 600;
+  outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.ms-num input::-webkit-inner-spin-button {
+  display: none;
+}
+.ms-num i {
+  padding-right: 3px;
+  font-style: normal;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.ms-pull {
+  flex: none;
+  align-self: stretch;
+  width: 20px;
+  background: var(--pull) 50% 50% / 11px 21px no-repeat;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.ez-paste input {
+  width: min(100%, 330px);
+  height: 40px;
+  padding: 0 9px;
+  outline: none;
+  font:
+    500 14px ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+/* a box he ticks */
+.ms-tick {
+  appearance: none;
+  width: 27px;
+  height: 27px;
+  background: var(--box-1) 0 0 / 100% 100% no-repeat;
+  cursor: pointer;
+}
+.ms-tick:checked {
+  background-image: var(--tick3), var(--box-1);
+  background-size: 100% 100%;
+  animation: ticked 0.21s step-end;
+}
+@keyframes ticked {
+  0% {
+    background-image: var(--tick1), var(--box-2);
+  }
+  40% {
+    background-image: var(--tick2), var(--box-3);
+  }
+  100% {
+    background-image: var(--tick3), var(--box-1);
+  }
+}
+
+/* a pencil on a line */
+.ms-slide {
+  appearance: none;
+  height: 74px;
+  background: var(--track) 0 64px / 100% 11px no-repeat;
+  cursor: grab;
+}
+.ms-slide:active {
+  cursor: grabbing;
+}
+.ms-slide::-webkit-slider-thumb {
+  appearance: none;
+  width: 33px;
+  height: 68px;
+  margin-bottom: 4px;
+  background: var(--stub) 0 0 / 100% 100% no-repeat;
+  rotate: 7deg;
+  transform-origin: 50% 94%;
+}
+.ms-slide::-moz-range-thumb {
+  width: 33px;
+  height: 68px;
+  border: 0;
+  border-radius: 0;
+  background: var(--stub) 0 0 / 100% 100% no-repeat;
+}
+.ms-slide:active::-webkit-slider-thumb {
+  rotate: -6deg;
+}
+
+/* an easing, picked by its curve */
+.ms-ease {
+  position: relative;
+  flex: 1 1 170px;
+  min-width: 0;
+}
+.ms-pick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px 0 6px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ms-pick span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-pick::after {
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 11px;
+  background: var(--chevron) 0 0 / 100% 100% no-repeat;
+}
+.ms-pick[aria-expanded="true"]::after {
+  rotate: 180deg;
+}
+.ms-pick svg {
+  flex: none;
+  width: 24px;
+  height: 32px;
+  overflow: visible;
+  fill: var(--ink);
+}
+.ms-curves {
+  position: fixed;
+  z-index: 50;
+  width: 344px;
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  padding: 13px 13px 12px;
+  border: 1px solid transparent;
+  border-image: var(--leaf) 14 fill / 13px / 3px;
+  color: var(--ink);
+  outline: none;
+}
+.ms-curves table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ms-curves th {
+  font: 800 17px/1 var(--display);
+  text-align: left;
+}
+.ms-curves thead th {
+  padding: 0 0 4px 12px;
+}
+.ms-curves td {
+  padding: 0;
+}
+.ms-curves td button {
+  display: block;
+  width: 100%;
+  min-width: 62px;
+  height: 38px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.ms-curves svg {
+  display: block;
+  width: 25px;
+  height: 34px;
+  margin: 0 auto;
+  overflow: visible;
+  fill: var(--ink);
+}
+.ms-curves button:hover,
+.ms-curves button:focus-visible {
+  border-image: var(--wash-2) 14 20 14 14 fill / 9px 13px 9px 9px;
+}
+.ms-curves button[aria-checked="true"] {
+  border-image: var(--dab-2) 14 30 14 16 fill / 9px 16px 9px 9px;
+}
+.ms-curves button[aria-checked="true"] svg {
+  fill: var(--slip);
+}
+.ms-curves > .ms-ink {
+  margin: 0 16px 8px 2px;
+  padding: 3px 0 8px;
+  font-weight: 600;
+}
+.ms-curves small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* code, on a pad. Copying takes the top page off */
+.ms-code {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 150px;
+  margin: 3px 3px 5px;
+}
+.ms-page-of {
+  position: absolute;
+  inset: 0;
+  border: 1px solid transparent;
+  border-image: var(--pad) 16 fill / 14px / 3px;
+}
+.ms-page-of.under {
+  rotate: 0.7deg;
+  translate: 2px 2px;
+}
+.ms-loose {
+  z-index: 3;
+  inset: auto 0 0;
+  border-image-source: var(--torn);
+  pointer-events: none;
+  overflow: hidden;
+}
+.ms-code-bar {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 46px;
+  padding: 5px 14px 11px 9px;
+}
+/* where it tears */
+.ms-code-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 4px 0;
+  height: 7px;
+  background: var(--holes) 0 0 / 105px 7px repeat-x;
+}
+.ms-copy,
+.ms-tall {
+  padding: 5px 1px 8px;
+  font: 800 19px/1 var(--display);
+  white-space: nowrap;
+}
+.ms-tall {
+  margin-left: auto;
+}
+.ms-code pre {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 2px 6px 8px;
+  padding: 4px 10px;
+  font:
+    500 13px/1.6 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* over the picture, which has nothing to say while someone reads code */
+.ms-code[data-tall] {
+  position: absolute;
+  inset: 24px 0 16px 22px;
+  z-index: 8;
+}
+
+/* where the keyboard is */
+.ms-play:focus-visible,
+.ms-num:focus-within,
+.ms-pick:focus-visible,
+.ez-paste input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 5px;
+}
+
+/* redrawn while it's touched */
+@media (prefers-reduced-motion: no-preference) {
+  .ms-play:is(:hover, :focus-visible),
+  .ms-foot button:is(:hover, :focus-visible) {
+    animation: boil-slab 0.36s step-end infinite;
+  }
+  .ms [role="group"] button:not([aria-pressed="true"]):hover {
+    animation: boil-wash 0.36s step-end infinite;
+  }
+  .ms-num:is(:hover, :focus-within),
+  .ms-pick:is(:hover, :focus-visible),
+  .ez-paste input:is(:hover, :focus-visible) {
+    animation: boil-slip 0.36s step-end infinite;
+  }
+  .ms-tick:not(:checked):hover {
+    animation: boil-box 0.36s step-end infinite;
+  }
+  :is(
+    .ms-ink,
+    .ms-copy,
+    .ms-tall,
+    .ms-link button,
+    .ms-foot a,
+    .ms-notes a,
+    .ms-acted,
+    .ez-add,
+    .ms-cell [role="group"] a,
+    .op-controls > *,
+    .gone-text a,
+    .op-top a,
+    .ez-top a,
+    .ms-top a
+  ):is(:hover, :focus-visible) {
+    animation: boil-under 0.36s step-end infinite;
+  }
+  .ms-undo:is(:hover, :focus-visible) {
+    animation: boil-under-red 0.36s step-end infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-tick:checked {
+    animation: none;
+  }
+  .ms :is(a, button):hover {
+    background-size: 100% 10px;
+  }
+}
+@media (forced-colors: active) {
+  .ms-play,
+  .ms-num,
+  .ms-pick,
+  .ms-tick,
+  .ms [role="group"] button {
+    border: 1px solid ButtonText;
+    border-image: none;
+  }
+  .ms [role="group"] button[aria-pressed="true"] {
+    border-width: 4px;
+  }
+  .ms-tick {
+    appearance: auto;
+  }
+}
+.ms-undo {
+  align-self: center;
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ms-acted {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 13px;
+}

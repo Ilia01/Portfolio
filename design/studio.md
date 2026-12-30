@@ -83,3 +83,9 @@ at once.
 - Dragging a column, playing and scrolling stay at 60 frames a second on a middling laptop, 6 ms of drawing at most.
 - Every control works with the keyboard and has a name. Text has a contrast of 4.5 or more.
 - The recorder's tests still pass, and nothing got slower to use: no control answers later than it does now.
+
+## Last read
+
+When everything stands: go through all of it once more and take out whatever doesn't sound or look like me. Page text,
+labels, errors, what screen readers get, the drawings, comments, notes, commits. The same for any animation that's added
+or changed afterwards, before it goes live.

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EASE_NAMES, easeFn } from "@/lib/motion/ease";
+import { easeFn } from "@/lib/motion/ease";
 import { FPS } from "@/lib/sack/kit";
 import { onFoot } from "@/lib/sack/ease";
 import { Run } from "@/lib/sack/ease/run";
 import type { Stage } from "@/lib/sack/ease/stage";
 import { range } from "@/lib/sack/ease/tools";
+import { EasePick } from "../ink/ease-pick";
 import { Seconds, still, useTall } from "./parts";
 
 const PITCH = 186;
@@ -106,20 +107,22 @@ export function Race() {
     <div className="ez-race" ref={box}>
       <div className="ez-set">
         {lanes.map((name, i) => (
-          <label key={i} className="ms-field ms-ease">
-            <span>Track {i + 1}</span>
-            <select value={name} onChange={(e) => set(i, e.target.value)}>
-              {EASE_NAMES.map((e) => (
-                <option key={e}>{e}</option>
-              ))}
-              {lanes.length > 2 && <option value="">Take this one out</option>}
-            </select>
-          </label>
+          <EasePick
+            key={i}
+            label={`Track ${i + 1}`}
+            value={name}
+            onPick={(e) => set(i, e)}
+            extra={
+              lanes.length > 2
+                ? { label: "Take this one out", pick: () => set(i, "") }
+                : undefined
+            }
+          />
         ))}
         {lanes.length < 4 && (
           <button
             type="button"
-            className="ez-more"
+            className="ez-add"
             onClick={() => setLanes((all) => [...all, "elastic.out"])}
           >
             Add one

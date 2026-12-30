@@ -1,11 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { EASE_NAMES, easeLabel } from "@/lib/motion/ease";
+import { easeFn, easeLabel } from "@/lib/motion/ease";
 import { cue, describe, loopOf } from "@/lib/motion/play";
 import { toGsap } from "@/lib/motion/code";
 import { toStyles } from "@/lib/motion/styles";
 import type { Ease, Edit, Motion, Scene } from "@/lib/motion/types";
+import { EasePick } from "./ink/ease-pick";
+import { Num } from "./ink/num";
+import { Pad } from "./ink/pad";
 
 type Props = {
   motion: Motion;
@@ -36,7 +39,6 @@ export function Inspector({
   onReset,
 }: Props) {
   const [whole, setWhole] = useState(false);
-  const [copied, setCopied] = useState<"" | "yes" | "no">("");
   const [css, setCss] = useState(false);
   const [tall, setTall] = useState(false);
   // a round of several moves only makes sense in one piece
@@ -53,29 +55,20 @@ export function Inspector({
         : [m],
     some = whole ? all : mine;
   const code = useMemo(
-    () =>
-      css
-        ? toStyles(some, scene)
-        : toGsap(some, scene, { was: scene.motions, single: !whole }),
+    () => [
+      toGsap(some, scene, { was: scene.motions, single: !whole }),
+      toStyles(some, scene),
+    ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [css, whole, all, m, scene],
+    [whole, all, m, scene],
   );
   const scroll = scene.by === "scroll" ? scene : undefined,
     pace = scroll?.pace ?? 1,
     wait = cue(m, scene);
   const bez = m.ease?.t === "bezier" ? m.ease.p : null;
   const value = m.ease?.t === "named" ? m.ease.n : "measured";
+  const curve = useMemo(() => easeFn(m.ease), [m.ease]);
   const measuredNamed = original.ease?.t === "named" ? original.ease.n : null;
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied("yes");
-    } catch {
-      setCopied("no");
-    }
-    setTimeout(() => setCopied(""), 1800);
-  };
 
   return (
     <section className="ms-inspect" aria-label="Selected motion">
@@ -102,6 +95,7 @@ export function Inspector({
             min={scroll?.from ?? 0}
             max={scroll && 1e5}
             step={scroll ? 10 : undefined}
+            pull={scroll ? 5 : 0.02}
             onChange={(v) =>
               onEdit({ start: (v - (scroll?.from ?? 0)) / pace })
             }
@@ -113,6 +107,7 @@ export function Inspector({
             min={0.04 * pace}
             max={scroll && 1e5}
             step={scroll ? 10 : undefined}
+            pull={scroll ? 5 : 0.02}
             onChange={(v) => onEdit({ dur: v / pace })}
           />
           {m.step !== undefined && !(scroll && !m.step) && !m.on?.each && (
@@ -121,33 +116,29 @@ export function Inspector({
               unit="s"
               value={m.step}
               min={0}
+              pull={0.01}
               onChange={(step) => onEdit({ step })}
             />
           )}
-          <label className="ms-field ms-ease">
-            <span>Easing</span>
-            <select
-              value={value}
-              onChange={(e) =>
-                onEdit({
-                  ease:
-                    e.target.value === "measured"
-                      ? original.ease
-                      : { t: "named", n: e.target.value },
-                })
-              }
-            >
-              {!measuredNamed && (
-                <option value="measured">
-                  {easeLabel(bez ? m.ease : original.ease, original.dur)}
-                </option>
-              )}
-              {EASE_NAMES.map((n) => (
-                <option key={n} value={n}>
-                  {n === measuredNamed ? `${n} (original)` : n}
-                </option>
-              ))}
-            </select>
+          <EasePick
+            label="Easing"
+            value={
+              value === "measured"
+                ? easeLabel(bez ? m.ease : original.ease, original.dur)
+                : value
+            }
+            fn={value === "measured" ? curve : undefined}
+            original={measuredNamed}
+            first={
+              measuredNamed
+                ? undefined
+                : {
+                    label: "As recorded",
+                    pick: () => onEdit({ ease: original.ease }),
+                  }
+            }
+            onPick={(n) => onEdit({ ease: { t: "named", n } })}
+          >
             {(m.ease?.t === "named" || bez) && (
               <a
                 className="ms-acted"
@@ -158,7 +149,7 @@ export function Inspector({
                 See him do {bez ? "this curve" : value}
               </a>
             )}
-          </label>
+          </EasePick>
           {bez &&
             (["x1", "y1", "x2", "y2"] as const).map((k, i) => (
               <Num
@@ -185,106 +176,51 @@ export function Inspector({
         </div>
       )}
 
-      <div className="ms-code" data-tall={tall || undefined}>
-        <div className="ms-code-bar">
-          <div role="group" aria-label="How much code">
-            <button
-              type="button"
-              aria-pressed={!whole}
-              onClick={() => setWhole(false)}
-            >
-              This one
-            </button>
-            <button
-              type="button"
-              aria-pressed={whole}
-              onClick={() => setWhole(true)}
-            >
-              All of them
-            </button>
-          </div>
-          <div role="group" aria-label="Which code">
-            <button
-              type="button"
-              aria-pressed={!css}
-              onClick={() => setCss(false)}
-            >
-              GSAP
-            </button>
-            <button
-              type="button"
-              aria-pressed={css}
-              onClick={() => setCss(true)}
-            >
-              CSS
-            </button>
-          </div>
+      <Pad
+        pages={[
+          { label: "GSAP code", code: code[0] },
+          { label: "CSS code", code: code[1] },
+        ]}
+        which={css ? 1 : 0}
+        tall={tall}
+      >
+        <div role="group" aria-label="How much code">
           <button
             type="button"
-            className="ms-copy ms-tall"
-            aria-expanded={tall}
-            onClick={() => setTall(!tall)}
+            aria-pressed={!whole}
+            onClick={() => setWhole(false)}
           >
-            {tall ? "Smaller" : "Bigger"}
+            This one
           </button>
-          <button type="button" className="ms-copy" onClick={copy}>
-            {copied === "yes"
-              ? "Copied"
-              : copied === "no"
-                ? "Couldn’t copy, select it below"
-                : "Copy code"}
+          <button
+            type="button"
+            aria-pressed={whole}
+            onClick={() => setWhole(true)}
+          >
+            All of them
           </button>
         </div>
-        <pre tabIndex={0} aria-label={css ? "CSS code" : "GSAP code"}>
-          <code>{code}</code>
-        </pre>
-        <span className="ms-sr" role="status">
-          {copied === "yes" ? "Code copied" : ""}
-        </span>
-      </div>
+        <div role="group" aria-label="Which code">
+          <button
+            type="button"
+            aria-pressed={!css}
+            onClick={() => setCss(false)}
+          >
+            GSAP
+          </button>
+          <button type="button" aria-pressed={css} onClick={() => setCss(true)}>
+            CSS
+          </button>
+        </div>
+        <button
+          type="button"
+          className="ms-tall"
+          aria-expanded={tall}
+          onClick={() => setTall(!tall)}
+        >
+          {tall ? "Smaller" : "Bigger"}
+        </button>
+      </Pad>
     </section>
-  );
-}
-
-function Num({
-  label,
-  unit,
-  value,
-  min,
-  max,
-  step = 0.01,
-  onChange,
-}: {
-  label: string;
-  unit?: string;
-  value: number;
-  min?: number;
-  max?: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <label className="ms-field">
-      <span>{label}</span>
-      <span className="ms-num">
-        <input
-          type="number"
-          inputMode="decimal"
-          step={step}
-          min={min}
-          max={max}
-          value={draft ?? String(+value.toFixed(2))}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            const v = parseFloat(e.target.value);
-            if (Number.isFinite(v))
-              onChange(Math.min(max ?? 20, Math.max(min ?? -20, v)));
-          }}
-          onBlur={() => setDraft(null)}
-        />
-        {unit && <i>{unit}</i>}
-      </span>
-    </label>
   );
 }

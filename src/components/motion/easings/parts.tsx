@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import type { Css } from "@/lib/motion/css";
 import { curveIn, stroke } from "@/lib/sack/ease/svg";
+import { Num } from "../ink/num";
+import { Pad } from "../ink/pad";
 
 /** True below the width where the stage is turned on its end. */
 export function useTall(el: React.RefObject<HTMLElement | null>) {
@@ -112,95 +114,38 @@ export const cssCode = (css: Css, dur: number) => {
   return `${note}.box {\n  transition: translate ${secs(dur)} ${css.value};\n}\n.box.moved {\n  translate: 400px;\n}`;
 };
 
-/** Code for GSAP and for CSS, one at a time, with a button that copies it. */
+/** Code for GSAP and for CSS, one at a time. */
 export function Code({ gsap, css }: { gsap: string; css: string }) {
-  const [which, setWhich] = useState<"gsap" | "css">("gsap");
-  const [copied, setCopied] = useState<"" | "yes" | "no">("");
-  const [live, setLive] = useState(false);
-  const code = which === "gsap" ? gsap : css;
-  useEffect(() => setLive(true), []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied("yes");
-    } catch {
-      setCopied("no");
-    }
-    setTimeout(() => setCopied(""), 1800);
-  };
+  const [which, setWhich] = useState(0);
   return (
-    <div className="ms-code ez-code">
-      <div className="ms-code-bar">
-        <div role="group" aria-label="Code for">
-          <button
-            type="button"
-            aria-pressed={which === "gsap"}
-            onClick={() => setWhich("gsap")}
-          >
-            GSAP
-          </button>
-          <button
-            type="button"
-            aria-pressed={which === "css"}
-            onClick={() => setWhich("css")}
-          >
-            CSS
-          </button>
-        </div>
-        <button type="button" className="ms-copy" onClick={copy}>
-          {copied === "yes"
-            ? "Copied"
-            : copied === "no"
-              ? "Couldn’t copy, select it below"
-              : "Copy code"}
-        </button>
-      </div>
-      {/* both are in the page as it arrives, so the CSS can be read without scripts */}
-      <pre
-        tabIndex={0}
-        aria-label="GSAP code"
-        hidden={live && which !== "gsap"}
+    <div className="ez-code">
+      <Pad
+        pages={[
+          { label: "GSAP code", code: gsap },
+          { label: "CSS code", code: css },
+        ]}
+        which={which}
       >
-        <code>{gsap}</code>
-      </pre>
-      <pre tabIndex={0} aria-label="CSS" hidden={live && which !== "css"}>
-        <code>{css}</code>
-      </pre>
-      <span className="ms-sr" role="status">
-        {copied === "yes" ? "Code copied" : ""}
-      </span>
+        <div role="group" aria-label="Code for">
+          {["GSAP", "CSS"].map((name, i) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={which === i}
+              onClick={() => setWhich(i)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </Pad>
     </div>
   );
 }
 
-export function Seconds({
-  value,
-  onChange,
-}: {
+export const Seconds = (p: {
   value: number;
   onChange: (v: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <label className="ms-field">
-      <span>Lasts</span>
-      <span className="ms-num">
-        <input
-          type="number"
-          inputMode="decimal"
-          step={0.1}
-          min={0.2}
-          max={4}
-          value={draft ?? String(+value.toFixed(2))}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            const v = parseFloat(e.target.value);
-            if (Number.isFinite(v)) onChange(Math.min(4, Math.max(0.2, v)));
-          }}
-          onBlur={() => setDraft(null)}
-        />
-        <i>s</i>
-      </span>
-    </label>
-  );
-}
+}) => (
+  <Num label="Lasts" unit="s" min={0.2} max={4} step={0.1} pull={0.05} {...p} />
+);

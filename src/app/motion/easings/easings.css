@@ -62,15 +62,7 @@
   margin: 8px 0 6px -8px;
   padding: 9px 8px;
   font: 800 22px/1 var(--display);
-  background: linear-gradient(var(--ink), var(--ink)) 8px calc(100% - 3px) /
-    calc(100% - 16px) 2.5px no-repeat;
-  cursor: pointer;
 }
-.ez-sound:hover {
-  background-color: var(--ink);
-  color: var(--slip);
-}
-
 /* the contact sheet: strips of film laid side by side, one frame to an easing */
 .ez-sheet {
   padding: 18px var(--edge) 44px;
@@ -196,7 +188,7 @@
   margin: 16px 0 0 -9px;
 }
 .ez-set > .ms-field,
-.ez-set > .ez-more {
+.ez-set > .ez-add {
   margin-left: 9px;
 }
 .ez-set > [role="group"] ~ .ms-field {
@@ -250,36 +242,17 @@
   max-width: 54ch;
   padding: 12px var(--edge) 0;
 }
+.ez-add {
+  height: 34px;
+  padding-bottom: 6px;
+  font-weight: 600;
+}
 .ez-race .ez-set {
   padding: 4px var(--edge) 0;
   margin-left: -9px;
 }
 .ez-race .ms-ease {
   flex: 0 1 180px;
-}
-.ez-more .ez-more,
-.ez-set .ez-more {
-  padding: 0;
-  background: none;
-  height: 38px;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.ez-paste input {
-  width: min(100%, 330px);
-  height: 38px;
-  padding: 0 9px;
-  background: var(--slip);
-  border: 1.5px solid var(--ink);
-  font:
-    500 14px ui-monospace,
-    "SF Mono",
-    Menlo,
-    Consolas,
-    monospace;
 }
 .ez-edit {
   touch-action: none;
