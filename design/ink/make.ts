@@ -689,6 +689,46 @@ kit("cell-lit", 120, 80, (s) => [
   { fill: SLIP, pts: inside(120, 80, s, 3) },
   ...frame(120, 80, s, 1.8, INK, 3),
 ]);
+// a note sticking out from under something: no edge along the top
+kit(
+  "note",
+  300,
+  120,
+  (s) => [
+    {
+      fill: "#eaf3e9",
+      pts: [
+        [5, 0],
+        [295, 0],
+        ...edge([295, 0], [294, 114], s + 2, 0.7),
+        ...edge([294, 114], [6, 115], s + 3, 0.9),
+        ...edge([6, 115], [5, 0], s + 4, 0.7),
+      ],
+    },
+    {
+      line: across(3, 297, 114.5, 9),
+      width: 2.8,
+      seed: s + 5,
+      ink: INK,
+      opt: { from: 0.4, to: 0.5 },
+    },
+    {
+      line: down(5.5, -2, 116, 9),
+      width: 1.8,
+      seed: s + 9,
+      ink: INK,
+      opt: { from: 1, to: 0.5 },
+    },
+    {
+      line: down(294.5, -2, 116, 9),
+      width: 2.4,
+      seed: s + 14,
+      ink: INK,
+      opt: { from: 1, to: 0.4 },
+    },
+  ],
+  1,
+);
 // a clothes peg, for whatever hangs on a line
 kit(
   "peg",

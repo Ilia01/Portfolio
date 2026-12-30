@@ -235,8 +235,16 @@ body:has(.ms)::after {
   inset: auto 0 0;
   display: flex;
   justify-content: space-between;
+  align-items: flex-end;
   gap: 12px;
   padding: 0 calc(var(--edge) - 8px) 12px;
+}
+/* the clapper's stick comes up over the bottom edge, higher to the right. These stay clear of it */
+.op-controls > :first-child {
+  margin-bottom: calc(1.3vw + 2px);
+}
+.op-controls > .op-end {
+  margin-bottom: calc(5.3vw - 2px);
 }
 .op-controls > * {
   padding: 9px 8px;

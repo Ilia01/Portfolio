@@ -115,7 +115,8 @@ export class Run {
   }
 
   private tick = (now: number) => {
-    const f = Math.floor(((now - this.began) / 1000) * FPS),
+    // the first frame can carry a time from just before it was asked for
+    const f = Math.max(0, Math.floor(((now - this.began) / 1000) * FPS)),
       last = this.total;
     if (f !== this.shown) {
       // anything on a frame that was skipped still happens

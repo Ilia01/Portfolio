@@ -14,7 +14,7 @@ export function Reels({ children }: { children: ReactNode }) {
         const strip = (e.target as Element).closest(".ez-film");
         if (e.pointerType !== "mouse" || strip === on.current) return;
         on.current = strip;
-        // the sway is what it goes with, and there is none for anyone who asked for stillness
+        // it goes with the sway, and with reduced motion there is none
         if (
           strip &&
           !window.matchMedia("(prefers-reduced-motion: reduce)").matches

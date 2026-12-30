@@ -2,7 +2,7 @@ import type { recordPage } from "./record";
 import type { Step } from "./steps";
 import type { Sheet } from "./types";
 
-/** A recording that was made earlier, told again the way the recorder told it: steps, pictures, done. */
+/** A recording that was made earlier, told again the way the recorder told it. */
 
 type Watch = Parameters<typeof recordPage>[1];
 export const EXAMPLE = { slug: "portfolio", host: "iliagoginashvili.com" };

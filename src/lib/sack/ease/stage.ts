@@ -181,7 +181,7 @@ export function bell(
 ) {
   const top = ground - 152 * sc,
     hang: P = [X - 52 * sc, top + 5];
-  // a good size of bell
+  // the bell is drawn bigger than the posts
   sc *= 1.3;
   const a = k < 0 ? 0 : 0.6 * Math.sin(k * 1.25) * Math.exp(-k / 9),
     c = Math.cos(a),
