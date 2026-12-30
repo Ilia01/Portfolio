@@ -85,6 +85,15 @@ body:has(.ms)::after {
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
 }
+.ms-top > * {
+  white-space: nowrap;
+}
+/* no room for it next to the sound, and it's at the bottom of the page as well */
+@media (max-width: 480px) {
+  .ms-top > a {
+    display: none;
+  }
+}
 
 /* the opening. Units match lib/sack/layout.ts: --u is one stage unit, and the stage sits in the middle */
 .op {
