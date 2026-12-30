@@ -210,14 +210,14 @@ export function runPose(
       {
         ...REST,
         h: 84,
-        lean: -dir * going * 27,
+        lean: -dir * going * 21,
         bend: dir * going * 10,
         bottom: 1.14,
         top: 1.12,
         la: 0.25,
         ra: 0.1,
         lf: [dir * going * 5, 0],
-        rf: [dir * going * 12, 0],
+        rf: [dir * going * 8, 0],
         turn: dir * 0.45,
       },
       skid,
@@ -268,7 +268,7 @@ export function runPose(
   return p;
 }
 
-/** The blur under him when his feet are going too fast to draw one at a time: a few more of them, and the lines they leave. */
+/** His feet when they are going too fast to draw one at a time: two more of them, big, going round, and the line they leave. */
 export function scramble(
   x: Ctx,
   p: Pose,
@@ -280,38 +280,39 @@ export function scramble(
   if (amount < 0.15) return;
   const b = body(p),
     cx = ((b.bl[0] + b.br[0]) / 2) * sc,
-    cy = Math.max(b.bl[1], b.br[1]) * sc - 5 * sc,
-    rx = 30 * sc,
-    ry = 9 * sc;
-  for (let i = 0; i < 3; i++) {
-    const a = n * 1.9 + i * 2.2,
-      at: P = [cx + cos(a) * rx, cy + sin(a) * ry],
-      // a corner of cloth, knot outwards
-      out: P = [at[0] + cos(a) * 13 * sc * dir, at[1] + sin(a) * 6 * sc],
+    cy = Math.max(b.bl[1], b.br[1]) * sc - 13 * sc,
+    rx = 34 * sc,
+    ry = 8 * sc,
+    turn = n * 2.4;
+  // the wheel of them, drawn once round
+  const round: P[] = [];
+  for (let a = 0; a < PI * 1.7; a += 0.3)
+    round.push([cx + cos(a + turn) * rx, cy + sin(a + turn) * ry + 3 * sc]);
+  x.fillStyle = PAL.ink;
+  brush(x, round, 3, n, { from: 0.9, to: 0.05 });
+  for (const half of [0, PI]) {
+    const a = turn + half,
+      at: P = [cx + cos(a) * rx * 0.8, cy + sin(a) * ry],
+      // a corner of the sack, knot leading
+      toe: P = [
+        at[0] + dir * 20 * sc * cos(a),
+        at[1] + 7 * sc * sin(a) + 2 * sc,
+      ],
       l = curve(
         [
-          [at[0] - sin(a) * 7 * sc, at[1] - 6 * sc],
-          out,
-          [at[0] + sin(a) * 7 * sc, at[1] + 3 * sc],
+          [at[0] - 9 * sc * dir, at[1] - 9 * sc],
+          [at[0] + 3 * sc * dir, at[1] - 7 * sc],
+          toe,
+          [at[0] + 2 * sc * dir, at[1] + 5 * sc],
+          [at[0] - 10 * sc * dir, at[1] + 3 * sc],
         ],
         6,
       );
     x.fillStyle = PAL.cloth;
     x.beginPath();
     l.forEach((q, k) => (k ? x.lineTo(...q) : x.moveTo(...q)));
-    x.lineTo(cx, cy - 8 * sc);
     x.fill();
     x.fillStyle = PAL.ink;
-    brush(x, l, 3.2, n * 3 + i, { from: 0.6, to: 0.6 });
-  }
-  x.fillStyle = PAL.ink;
-  for (let i = 0; i < 2; i++) {
-    const l: P[] = [];
-    for (let a = 0.5 + i * PI; a < 2.3 + i * PI; a += 0.3)
-      l.push([
-        cx + cos(a + n) * rx * 1.25,
-        cy + sin(a + n) * ry * 1.4 + 2 * sc,
-      ]);
-    brush(x, l, 2.2, n + i * 5, { from: 0.9, to: 0.1 });
+    brush(x, l, 4.2, n * 3 + half, { from: 0.7, to: 0.7 });
   }
 }

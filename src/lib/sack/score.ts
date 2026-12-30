@@ -64,6 +64,17 @@ export const PROPS = [
   "twang",
   "bounce",
   "shrug",
+  "snatch",
+  "board",
+  "whump",
+  "far",
+  "scrabble",
+  "watch",
+  "blow",
+  "tick",
+  "hood",
+  "cough",
+  "rub",
 ] as const;
 export type SoundName = (typeof NAMES)[number] | (typeof PROPS)[number];
 

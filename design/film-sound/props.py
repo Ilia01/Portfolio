@@ -31,6 +31,7 @@ def _shoti():
 T = _shoti()
 SR, bp, hp, lp, edges = T.SR, T.bp, T.hp, T.lp, T.edges
 cut, layers, glued, norm, tt = T.cut, T.layers, T.glued, T.norm, T.tt
+swell = T.swell
 STEP = 1.2
 LONGEST = 1.12  # s, so nothing runs into the next one
 
@@ -440,6 +441,148 @@ def shrug(_):
     )
 
 
+def snatch(_):
+    # pulled off his feet: cloth through air, and nothing at the end of it
+    w = fade(cut("whoosh-3", 1.7, lo=350, hi=7000, dur=0.2), 0.03, 0.1)
+    return layers(
+        0.24,
+        (0, 1, w),
+        (0.02, 0.6, cloth(1, 1.4, dur=0.14)),
+        (0.05, 0.35, cloth(3, 1.7, dur=0.12)),
+    )
+
+
+def board(_):
+    # skateboard on plywood: up to speed and off again, a click over the lip
+    roll = bp(cut("engineCircular_000", 1.3, dur=1.0), 180, 2600)
+    roll = ride(np.tile(roll, 2), 0.7, 1.5, 0.6)[: int(0.95 * SR)]
+    e = swell(len(roll) / SR, 0.35, 0.4, 0.8)[: len(roll)]
+    grain = bp(cut("sawing-1", 0.7, dur=0.95), 300, 3200)
+    joints = [
+        (0.1 + 0.15 * k, 0.3, cut("impactWood_light_001", 1.5, dur=0.05, hi=3000))
+        for k in range(4)
+    ]
+    return fade(
+        layers(
+            1.05,
+            (0, 1, roll * e),
+            (0, 0.35, grain[: len(e)] * e[: len(grain)]),
+            *joints,
+            (0.86, 0.8, cut("impactWood_light_003", 1.2, dur=0.09)),
+        ),
+        0.04,
+        0.1,
+    )
+
+
+def whump(rng):
+    # a full sack into a heap of flour, and the flour settling after
+    settle = T.powder(rng, swell(0.5, 0.06, 0.9, 1.4), density=140, hi=4200)
+    return glued(
+        layers(
+            0.62,
+            (0, 1, cut("impactSoft_heavy_001", 0.7, hi=900)),
+            (0, 0.5, cut("snow_002", 0.8, hi=2600)),
+            (0.01, 0.4, cloth(4, 0.8)),
+            (0.05, 0.5, settle),
+        ),
+        1.2,
+    )
+
+
+def far(_):
+    # a firework a long way off: the bang has lost its top, and comes twice
+    b = fade(cut("firework-2", 0.9, hi=1100, hit=True, dur=0.6), 0, 0.45)
+    return fade(
+        layers(0.95, (0, 1, b), (0.19, 0.4, lp(b, 600)), (0.37, 0.18, lp(b, 420))),
+        0,
+        0.3,
+    )
+
+
+def scrabble(rng):
+    # feet going round under him and getting nowhere
+    pats = [
+        (
+            0.058 * k + float(rng.uniform(0, 0.008)),
+            0.7 + 0.3 * (k % 2),
+            cut(f"footstep_carpet_00{k % 4}", 1.5 + 0.12 * (k % 3), dur=0.07, hi=4200),
+        )
+        for k in range(6)
+    ]
+    return fade(layers(0.42, *pats, (0, 0.3, cloth(2, 1.5, dur=0.35))), 0, 0.06)
+
+
+def watch(_):
+    return layers(
+        0.12,
+        (0, 1, cut("metalClick", 1.6, dur=0.05)),
+        (0.045, 0.5, cut("clock_tick-4", 1.3, dur=0.04)),
+    )
+
+
+def blow(_):
+    # one short breath across something dusty
+    x = cut("breath-2", 1.25, lo=700, hi=8000, dur=0.42)
+    return fade(
+        layers(0.45, (0, 1, x), (0.03, 0.3, cut("hiss-2", 0.8, lo=1500, dur=0.3))),
+        0.05,
+        0.2,
+    )
+
+
+def tick(_):
+    return cut("clock_tick-3", 1.0, dur=0.07)
+
+
+def hood(_):
+    # heavy cloth over a head: thrown, then it lands and hangs
+    return fade(
+        layers(
+            0.6,
+            (0, 0.8, cloth(2, 0.62, hi=3500)),
+            (0.1, 1, cloth(4, 0.55, hi=2800)),
+            (0.24, 0.6, cut("dropLeather", 0.7, hi=1500)),
+        ),
+        0.03,
+        0.15,
+    )
+
+
+def cough(_):
+    # a sack clearing its throat: two puffs of cloth and a little flour
+    def puff(p):
+        return layers(
+            0.13,
+            (0, 1, bp(cut("cloth3", p, dur=0.11), 250, 2200)),
+            (0, 0.7, cut("impactPunch_medium_000", 1.5 * p, dur=0.1, hi=800)),
+            (0.01, 0.35, cut("snow_001", 1.4 * p, dur=0.1, hi=3000)),
+        )
+
+    return fade(layers(0.36, (0, 1, puff(0.9)), (0.17, 0.75, puff(1.05))), 0, 0.05)
+
+
+def rub(_):
+    # rubbing out pencil: there and back, four times
+    strokes = [
+        (
+            0.12 * k,
+            1 - 0.12 * k,
+            fade(
+                bp(
+                    cut("scratch_00" + "1351"[k], 0.5 + 0.06 * (k % 2), dur=0.13),
+                    400,
+                    4200,
+                ),
+                0.02,
+                0.04,
+            ),
+        )
+        for k in range(4)
+    ]
+    return layers(0.52, *strokes, (0, 0.25, cut("paper-5", 0.8, dur=0.5, hi=3000)))
+
+
 # voice, and how loud it is next to the others (dB)
 LIST = [
     (step, -9),
@@ -478,6 +621,17 @@ LIST = [
     (twang, -2),
     (bounce, -2),
     (shrug, -9),
+    (snatch, -5),
+    (board, -8),
+    (whump, -1),
+    (far, -9),
+    (scrabble, -8),
+    (watch, -7),
+    (blow, -8),
+    (tick, -7),
+    (hood, -5),
+    (cough, -7),
+    (rub, -9),
 ]
 LOUD = -16.0  # what 0 dB in LIST means, in LUFS of the loudest tenth of a second
 
