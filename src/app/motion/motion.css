@@ -858,6 +858,8 @@ body:has(.ms)::after {
 }
 .ms-frames {
   position: relative;
+  cursor: row-resize;
+  user-select: none;
   display: flex;
   flex-direction: column;
 }
@@ -1087,6 +1089,11 @@ body:has(.ms)::after {
 .ms-notes > div:last-child::after {
   left: auto;
   right: 4%;
+}
+@media (min-width: 900px) {
+  .ms-notes p:nth-child(3) {
+    grid-row: span 2;
+  }
 }
 .ms-notes p {
   max-width: 46ch;

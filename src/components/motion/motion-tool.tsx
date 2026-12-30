@@ -514,6 +514,33 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       return pictures(s.scenes[0]);
     });
   };
+  /** Lays the pencil down at a height in the window. The row under it is the one shown. */
+  const put = (y: number) => {
+    const s = T.current,
+      top = view.current && narrow ? view.current.offsetHeight + 70 : 100;
+    if (s.playing) stop();
+    s.reading =
+      Math.min(window.innerHeight - 40, Math.max(top, y)) / window.innerHeight;
+    s.target = readScroll();
+    wake();
+  };
+  const pickUp = (e: React.PointerEvent, from: number) => {
+    if (e.button) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    grabbed.current = from;
+    score.hit("scribble", 0.3, -0.5);
+    put(e.clientY - from);
+  };
+  const carry = {
+    onPointerMove: (e: React.PointerEvent) => {
+      if (grabbed.current !== null) put(e.clientY - grabbed.current);
+    },
+    onPointerUp: () => (grabbed.current = null),
+    onPointerCancel: () => (grabbed.current = null),
+  };
+
   /** The clapper is open until the sheet is in view, then it claps once. */
   const slate = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -801,7 +828,16 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
               ref={body}
               style={{ height: rows * row }}
             >
-              <div className="ms-gutter ms-frames" aria-hidden="true">
+              <div
+                className="ms-gutter ms-frames"
+                aria-hidden="true"
+                onPointerDown={(e) => e.pointerType === "mouse" && pickUp(e, 0)}
+                onClick={(e) =>
+                  (e.nativeEvent as PointerEvent).pointerType !== "mouse" &&
+                  put(e.clientY)
+                }
+                {...carry}
+              >
                 {Array.from({ length: rows }, (_, f) => (
                   <i key={f} data-second={f % FPS === 0 || undefined}>
                     {rowName(scene, f)}
@@ -902,32 +938,13 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                 <i
                   className="ms-pencil"
                   ref={pencil}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    grabbed.current =
-                      e.clientY - line.current!.getBoundingClientRect().top;
-                    score.hit("scribble", 0.3, -0.5);
-                  }}
-                  onPointerMove={(e) => {
-                    if (grabbed.current === null) return;
-                    const s = T.current,
-                      top =
-                        view.current && narrow
-                          ? view.current.offsetHeight + 70
-                          : 120;
-                    if (s.playing) stop();
-                    s.reading =
-                      Math.min(
-                        window.innerHeight - 40,
-                        Math.max(top, e.clientY - grabbed.current),
-                      ) / window.innerHeight;
-                    s.target = readScroll();
-                    wake();
-                  }}
-                  onPointerUp={() => (grabbed.current = null)}
-                  onPointerCancel={() => (grabbed.current = null)}
+                  onPointerDown={(e) =>
+                    pickUp(
+                      e,
+                      e.clientY - line.current!.getBoundingClientRect().top,
+                    )
+                  }
+                  {...carry}
                 />
                 <div className="ms-line-clip">
                   <div ref={rail}>
