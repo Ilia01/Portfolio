@@ -1,6 +1,15 @@
 /** The sack as he appears on this page: posed by keys, carried by a track, drawn at a home spot. */
 import { inbetween, Trail, type Key } from "../sack/act";
-import { body, drawSack, REST, rng, type P, type Pose } from "../sack/draw";
+import {
+  body,
+  brush,
+  drawSack,
+  REST,
+  rng,
+  wobble,
+  type P,
+  type Pose,
+} from "../sack/draw";
 import { figure, PAL } from "../sack/kit";
 import { FLOUR } from "../sack/stamp";
 import type { Ctx } from "./shapes";
@@ -212,7 +221,10 @@ export function arrive(land: number, dir: 1 | -1): Key[] {
   ];
 }
 
-/** Dust thrown up low and wide: a few flat lobes that spread and shrink away. age runs 0..1. */
+/**
+ * Flour knocked out sideways by something landing: one low sheet with a torn top, curling up at both
+ * ends, and loose flour flying off it. age runs 0..1; slope is how steeply the ground falls away.
+ */
 export function drawDust(
   x: Ctx,
   cx: number,
@@ -221,34 +233,77 @@ export function drawDust(
   age: number,
   seed: number,
   spread = 1,
+  slope = 0,
 ) {
   if (age < 0 || age >= 1) return;
-  const r = rng(seed),
-    out = 1 - (1 - age) ** 2,
-    lobes = Array.from({ length: 7 }, (_, i) => {
-      const side = (i - 3) / 3;
-      return {
-        x: cx + side * size * spread * (0.5 + out) + (r() - 0.5) * size * 0.2,
-        y:
-          cy -
-          size * (0.12 + 0.25 * r()) * (0.4 + out) * (1 - Math.abs(side) * 0.6),
-        r:
-          size *
-          (0.2 + 0.16 * r()) *
-          (1 - Math.abs(side) * 0.35) *
-          (1 - age ** 1.5),
-      };
-    });
-  for (const [colour, more] of [
-    [PAL.ink, 2.6],
-    [PAL.cloth, 0],
-  ] as const) {
-    x.fillStyle = colour;
-    for (const l of lobes) {
-      if (l.r < 1.5) continue;
-      x.beginPath();
-      x.ellipse(l.x, l.y, l.r * 1.25 + more, l.r * 0.8 + more, 0, 0, 7);
-      x.fill();
-    }
+  const out = 1 - (1 - age) ** 2.4,
+    w = size * spread * (0.55 + 0.95 * out),
+    h = size * Math.sin(Math.PI * (0.22 + 0.78 * age)) * (1 - 0.35 * age),
+    torn = wobble(seed),
+    fine = wobble(seed + 50),
+    ground = (t: number) => cy + slope * w * Math.abs(t) ** 1.2,
+    top: P[] = [],
+    base: P[] = [];
+  for (let k = 0; k <= 44; k++) {
+    const t = k / 22 - 1,
+      a = Math.abs(t),
+      curl = Math.exp(-(((a - 0.62) / 0.26) ** 2)),
+      up =
+        (0.3 + 0.7 * curl) *
+        (1 + 0.45 * torn(t * 5 + 9) + 0.16 * fine(t * 13 + 30)) *
+        (1 - a ** 3);
+    // the ends lean outwards as they rise
+    top.push([
+      cx + t * w * (1 + 0.22 * curl * (1 - a ** 3)),
+      ground(t) - h * Math.max(0, up),
+    ]);
+    base.push([cx + t * w, ground(t) + 4 * (1 - a)]);
+  }
+  x.fillStyle = PAL.cloth;
+  x.beginPath();
+  [...top, ...base.reverse()].forEach((q, k) =>
+    k ? x.lineTo(...q) : x.moveTo(...q),
+  );
+  x.fill();
+  x.fillStyle = PAL.ink;
+  brush(x, top, 5 * (1 - 0.65 * age), seed, {
+    from: 0.05,
+    to: 0.05,
+    rough: 0.3,
+  });
+  drawSpecks(x, cx, cy, w, size, age, seed, slope);
+}
+
+/** Loose flour flying up and out on both sides of a point, w away from it. */
+export function drawSpecks(
+  x: Ctx,
+  cx: number,
+  cy: number,
+  w: number,
+  size: number,
+  age: number,
+  seed: number,
+  slope = 0,
+) {
+  if (age < 0 || age >= 1) return;
+  x.fillStyle = PAL.cloth;
+  const r = rng(seed + 7);
+  for (let k = 0; k < 16; k++) {
+    const side = k % 2 ? 1 : -1,
+      far = 0.45 + r() * 0.85,
+      high = 0.5 + r() * 1.1,
+      big = (0.02 + 0.045 * r()) * size * (1 - age ** 2),
+      tilt = r() * 3;
+    x.beginPath();
+    x.ellipse(
+      cx + side * w * far,
+      cy + slope * w * far - size * high * 2.6 * age * (1.15 - age),
+      big * 1.5,
+      big,
+      tilt,
+      0,
+      7,
+    );
+    x.fill();
   }
 }

@@ -2,7 +2,7 @@
 import { inbetween, pace, type Key } from "../../sack/act";
 import { brush, drawPuff, REST, type P, type Pose } from "../../sack/draw";
 import { PAL } from "../../sack/kit";
-import { act, breathe, drawDust, drawHim, hand, poseAt } from "../actor";
+import { act, breathe, drawSpecks, drawHim, hand, poseAt } from "../actor";
 import {
   DOUGH,
   DOUGH_DARK,
@@ -449,20 +449,12 @@ function make(view: View) {
     puff(BALL[0] - 120, GROUND - 20, 70, SNAP, 14, 5);
     puff(HOME[0] + sack.at(ROLLED).x, GROUND, 60, ROLLED, 14, 6);
     puff(HOME[0] + ROLL, GROUND, 44, SAT, 12, 7);
-    // a little dust squeezed out sideways as each loaf lands
+    // a little flour squeezed out sideways as each loaf lands
     STACK.forEach((s, i) => {
       if (f < s || f >= s + 9) return;
       any = true;
-      for (const side of [-1, 1])
-        drawDust(
-          x,
-          LOAF[0] + side * 200,
-          OTHERS[i][1] + 52,
-          30,
-          (f - s) / 9,
-          8 + i + side,
-          0.8,
-        );
+      const age = (f - s) / 9;
+      drawSpecks(x, LOAF[0], OTHERS[i][1] + 48, 190 + 60 * age, 74, age, 8 + i);
     });
     return any;
   };

@@ -307,12 +307,92 @@ function make(view: View) {
       l = poseAt(him, f).h * SIZE;
     return [RIM[0] + Math.sin(a) * l, RIM[1] - Math.cos(a) * l];
   };
-  const level = (i: number) => PILE[1] + 58 - 119 * FILL[i] * 0.8;
+  /** where it lands: the floor of the bowl at first, then the top of the pile */
+  const level = (i: number) => PILE[1] + 58 - (i ? 119 * FILL[i] * 0.8 : 20);
+
+  /** Flour coming out from behind the front of him: narrow as it falls, wide again where it lands. */
+  const drawStream = (x: Ctx, f: number) =>
+    SHAKES.slice(0, 4).forEach((s, i) => {
+      const age = f - s + 1;
+      if (age < 0 || age > 9) return;
+      const lip = mouth(Math.min(f, s + 3)),
+        from: P = [lip[0] + 8, lip[1] + 34],
+        to: P = [PILE[0] + 6, level(i) + 14],
+        head = Math.min(1, (age + 0.6) / 3),
+        tail = Math.max(0, (age - 3) / 6) ** 1.6,
+        wide = 64 - i * 9,
+        w1 = wobble(i * 9 + 3),
+        w2 = wobble(i * 9 + 40),
+        at = (t: number): P => [
+          from[0] + (to[0] - from[0]) * t - 34 * Math.sin(Math.PI * t * 0.9),
+          from[1] + (to[1] - from[1]) * t ** 1.7,
+        ],
+        half = (t: number) => {
+          const k = (t - tail) / Math.max(0.05, head - tail),
+            neck = 0.5 + 0.55 * (1 - t) ** 3,
+            foot = head === 1 ? 0.95 * Math.max(0, t - 0.72) ** 1.3 * 5 : 0,
+            thin = tail ? Math.min(1, k * 1.5) ** 0.7 : 1,
+            nose = head < 1 ? Math.min(1, (1 - k) * 3 + 0.15) : 1;
+          return (wide / 2) * (neck + foot) * thin * nose;
+        },
+        left: P[] = [],
+        right: P[] = [],
+        inner: P[] = [];
+      for (let k = 0; k <= 30; k++) {
+        const t = tail + ((head - tail) * k) / 30,
+          [cx, cy] = at(t),
+          h = half(t);
+        // the torn edges run down with the flour
+        left.push([cx - h * (1 + 0.2 * w1(t * 9 - f * 0.9 + 60)), cy]);
+        right.push([cx + h * (1 + 0.2 * w2(t * 9 - f * 0.9 + 60)), cy]);
+        if (k > 5 && k < 25) inner.push([cx + h * 0.3, cy]);
+      }
+      x.fillStyle = PAL.cloth;
+      x.beginPath();
+      [...left, ...[...right].reverse()].forEach((q, k) =>
+        k ? x.lineTo(...q) : x.moveTo(...q),
+      );
+      x.fill();
+      x.fillStyle = "#c3d8e4";
+      brush(x, inner, wide * 0.16, i + 5, { from: 0.05, to: 0.05, rough: 0.5 });
+      x.fillStyle = PAL.ink;
+      brush(x, left.slice(0, 27), 5, i, { from: 0.5, to: 0.05, rough: 0.35 });
+      brush(x, right.slice(0, 27), 6.5, i + 9, {
+        from: 0.5,
+        to: 0.05,
+        rough: 0.35,
+      });
+      // loose flour keeping up with it
+      x.fillStyle = PAL.cloth;
+      const r = rng(i * 31 + 5);
+      for (let k = 0; k < 10; k++) {
+        const t = r() * 0.6 + age * 0.09,
+          side = k % 2 ? 1 : -1,
+          big = 2 + r() * 4;
+        if (t < tail || t > head) continue;
+        const [cx, cy] = at(t);
+        x.beginPath();
+        x.ellipse(
+          cx + side * (half(t) + 5 + r() * 9 + age * 3),
+          cy,
+          big,
+          big * 1.5,
+          0,
+          0,
+          7,
+        );
+        x.fill();
+      }
+    });
 
   const drawCloth = (x: Ctx, f: number) => {
     const still = f >= FRAMES,
       at = Math.min(f, FRAMES),
       p = poseAt(him, at);
+    x.save();
+    x.translate(HOME[0] - RIM[0], HOME[1] - RIM[1]);
+    drawStream(x, f);
+    x.restore();
     drawHim(x, HOME, still ? { ...p, bend: p.bend + Math.sin(f / 11) } : p, {
       n: still ? twos(Math.floor(f / 2)) : at,
       speed: him.speed[at],
@@ -337,76 +417,29 @@ function make(view: View) {
     };
     puff(HOME[0], GROUND, 58, ARRIVE, 16, 3);
     puff(RIM[0], RIM[1], 30, PERCH, 12, 5);
-    SHAKES.forEach((s, i) => {
-      const age = f - s + 1;
-      if (age < 0 || age > 9) return;
+    if (f >= SHAKES[4] - 1 && f < SHAKES[4] + 9) {
+      // nothing left but a speck
       any = true;
-      if (i === 4) {
-        // nothing left but a speck
-        x.fillStyle = PAL.cloth;
-        const m = mouth(s);
-        x.beginPath();
-        x.ellipse(m[0] - 4 * age, m[1] + 6 * age + age * age, 5, 6, 0, 0, 7);
-        x.fill();
-        return;
-      }
-      // one heavy ribbon: its head falls to the pile, then its tail lets go of him
-      const from = mouth(Math.min(f, s + 3)),
-        to: P = [PILE[0] + 10, level(i) + 16],
-        head = Math.min(1, age / 3),
-        tail = Math.max(0, (age - 4) / 5) ** 1.5,
-        wide = (46 - i * 7) * (1 - 0.5 * tail),
-        w1 = wobble(f * 3 + i),
-        w2 = wobble(f * 5 + i + 40),
-        left: P[] = [],
-        right: P[] = [];
-      for (let k = 0; k <= 16; k++) {
-        const t = tail + ((head - tail) * k) / 16,
-          cx = from[0] + (to[0] - from[0]) * t - 26 * Math.sin(Math.PI * t),
-          cy = from[1] + (to[1] - from[1]) * t * t,
-          ends = Math.min(1, k / 3 + 0.25, (16 - k) / 2 + 0.6),
-          half = (wide / 2) * ends * (0.8 + 0.5 * t);
-        left.push([cx - half * (1 + 0.3 * w1(k * 0.9)), cy]);
-        right.push([cx + half * (1 + 0.3 * w2(k * 0.9)), cy]);
-      }
-      const edge = [...left, ...right.reverse()];
+      const m = mouth(SHAKES[4]),
+        age = f - SHAKES[4] + 1;
       x.fillStyle = PAL.cloth;
       x.beginPath();
-      edge.forEach((q, k) => (k ? x.lineTo(...q) : x.moveTo(...q)));
+      x.ellipse(m[0] - 4 * age, m[1] + 6 * age + age * age, 5, 6, 0, 0, 7);
       x.fill();
-      x.fillStyle = PAL.ink;
-      brush(x, left, 5, f + i, { from: 0.6, to: 0.2, rough: 0.4 });
-      brush(x, right, 5, f + i + 9, { from: 0.2, to: 0.6, rough: 0.4 });
-      // loose flour thrown off the sides
-      x.fillStyle = PAL.cloth;
-      const r = rng(i * 31 + f);
-      for (let k = 0; k < 9; k++) {
-        const t = tail + (head - tail) * r(),
-          side = r() < 0.5 ? -1 : 1;
-        x.beginPath();
-        x.ellipse(
-          from[0] + (to[0] - from[0]) * t + side * (wide * 0.6 + r() * 34),
-          from[1] + (to[1] - from[1]) * t * t + r() * 20,
-          2 + r() * 5,
-          2 + r() * 4,
-          r() * 3,
-          0,
-          7,
-        );
-        x.fill();
-      }
-    });
+    }
     SHAKES.slice(0, 4).forEach((s, i) => {
-      if (f < s + 2 || f >= s + 14) return;
+      if (f < s + 2 || f >= s + 11) return;
       any = true;
+      // on the bare bowl it runs out flat, on the pile it runs down the sides
       drawDust(
         x,
-        PILE[0],
-        level(i) + 20,
-        64 - i * 6,
-        (f - s - 2) / 12,
+        PILE[0] + 4,
+        level(i) + 12,
+        40 - i * 4,
+        (f - s - 2) / 9,
         20 + i,
-        1.5,
+        1.7 - i * 0.12,
+        i ? 0.16 + 0.32 * FILL[i - 1] : 0.02,
       );
     });
     puff(PILE[0] + 90, PILE[1] + 10, 50, FLOP, 16, 61);
