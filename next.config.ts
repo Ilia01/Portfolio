@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
   },
   rewrites: async () => ({
     beforeFiles: [
+      { source: "/tbilisi", destination: "/tbilisi/index.html" },
       { source: "/", has: MOTION, destination: "/motion" },
       { source: "/shoti", has: MOTION, destination: "/motion/shoti" },
       { source: "/easings", has: MOTION, destination: "/motion/easings" },

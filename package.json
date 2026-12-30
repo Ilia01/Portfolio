@@ -4,13 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build",
+    "build": "node tbilisi/build.mjs && next build",
     "start": "next start",
     "lint": "eslint"
   },
   "dependencies": {
     "@sparticuz/chromium": "153.0.0",
     "aws4fetch": "^1.0.20",
+    "camera-controls": "^3.1.2",
+    "earcut": "^3.3.0",
     "framer-motion": "^12.23.24",
     "gsap": "^3.15.1",
     "lucide-react": "^0.546.0",
@@ -19,7 +21,8 @@
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "resend": "^6.12.2",
-    "sharp": "^0.34.5"
+    "sharp": "^0.34.5",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
@@ -27,6 +30,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "15.5.6",
     "tailwindcss": "^4",

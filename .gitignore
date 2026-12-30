@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# bundled by tbilisi/build.mjs
+/public/tbilisi/app.js
+
 # production
 /build
 

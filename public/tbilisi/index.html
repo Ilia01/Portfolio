@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<title>სად მიდიხარ?</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="თბილისი ჭრილში: ზემოთ ავტობუსები, ქვემოთ მეტრო. აირჩიე, სად მიდიხარ, და ნახე, რომელს რამდენი დრო უნდა.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#bcd0e3">
+<meta property="og:title" content="სად მიდიხარ?">
+<meta property="og:image" content="https://www.iliagoginashvili.com/tbilisi/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/tbilisi/icon.svg">
+<link rel="preload" href="/tbilisi/fonts/ka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/tbilisi/tbilisi.bin" as="fetch" crossorigin>
+<link rel="stylesheet" href="/tbilisi/style.css">
+</head>
+<body class="closed">
+<div id="sky">
+  <h1 id="ask"><i class="caret"></i>სად მიდიხარ?</h1>
+  <p id="typed" aria-hidden="true"></p>
+  <p class="time" id="busTime"></p>
+</div>
+<canvas id="city" tabindex="0" role="application" aria-label="თბილისი, ზემოდან და ჭრილში"></canvas>
+<canvas id="earth" aria-hidden="true"></canvas>
+<p id="say" class="unseen" aria-live="polite"></p>
+<main>
+  <section id="home">
+    <p id="from"><button id="begin" type="button"></button><button id="cancel" type="button"></button></p>
+    <p id="hint"></p>
+    <form id="find" autocomplete="off">
+      <input id="to" type="text" role="combobox" aria-labelledby="ask" aria-describedby="hint" aria-expanded="false" aria-controls="found" enterkeyhint="go" spellcheck="false" autocapitalize="off">
+    </form>
+    <ul id="found" role="listbox" aria-labelledby="ask" hidden></ul>
+  </section>
+  <section id="above">
+    <h2 id="ends" tabindex="-1"></h2>
+    <p id="brief" aria-hidden="true"></p>
+    <p class="line"><b id="busName">ავტობუსი</b> <span id="busSay"></span></p>
+  </section>
+  <section id="below">
+    <div id="metro">
+      <p class="time" id="metroTime"></p>
+      <p class="line"><b id="metroName">მეტრო</b> <span id="metroSay"></span></p>
+    </div>
+    <div id="now">
+      <h2 id="nowName">ახლა ჩაკეტილია</h2>
+      <ul id="shut"></ul>
+    </div>
+    <div id="side">
+      <button id="crash" type="button"></button>
+      <p id="ride"><label for="minute" id="rideSay"></label><input id="minute" type="range" min="0" max="1" value="1" step="1"></p>
+      <div id="log" tabindex="-1" aria-live="polite"></div>
+      <details id="about"><summary id="sketch"></summary><p id="note"></p></details>
+    </div>
+  </section>
+</main>
+<button id="lang" type="button" lang="en">English</button>
+<div id="zoom"><button type="button" id="whole"></button><button type="button" id="in">+</button><button type="button" id="out">–</button></div>
+<div id="stop" role="dialog" aria-labelledby="stopName" hidden></div>
+<script type="module" src="/tbilisi/app.js"></script>
+</body>
+</html>
