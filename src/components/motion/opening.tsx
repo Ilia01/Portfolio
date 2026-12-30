@@ -50,6 +50,7 @@ export function Opening({
         const [{ Show }] = await Promise.all([
           import("./show"),
           document.fonts.load("800 60px Sheet"),
+          document.fonts.load("800 60px Brush"),
         ]);
         if (gone) return;
         const s = new Show(host.current!, canvas.current!, still, (p) => {
