@@ -68,6 +68,7 @@ const truth = {
   ],
   [id("skew")]: [0.15, 1, "power4.out", { y: [120, 0], skewY: [10, 0] }],
   [id("flip")]: [0.3, 1, "power2.out", { rotateX: [-90, 0] }],
+  [id("turn")]: [0.2, 1, "power1.inOut", { rotateX: [0, 360] }],
   [id("steps")]: [0.2, 1, "steps 8", { x: [0, 200] }],
   [id("wide")]: [0.3, 0.8, "power2.inOut", { width: [60, 300] }],
   [id("odd")]: [0.2, 1.2, "path", { x: [0, 240] }],

@@ -396,7 +396,11 @@ async function record(
       );
       const step = Math.max(height * 0.75, 1);
       const ys = [];
-      for (let y = step; y < H + step && ys.length < maxStops; y += step)
+      for (
+        let y = step;
+        H > 0 && y < H + step && ys.length < maxStops;
+        y += step
+      )
         ys.push(Math.round(Math.min(y, H)));
       for (const [k, y] of ys.entries()) {
         if (y <= 0 || Date.now() - t0 > budget) break;
@@ -432,6 +436,26 @@ async function record(
         f = await run(stay * hz, quiet * hz);
         await look(y);
         await shoot(y, f0 + Math.round(skip * hz), f - 1, { scan, end });
+      }
+      // Nothing to scroll: some pages take the wheel and move themselves.
+      if (H <= 40 && ys.length === 0) {
+        await p.mouse.move(width / 2, height / 2);
+        for (let k = 0; k < Math.min(3, maxStops); k++) {
+          if (Date.now() - t0 > budget) break;
+          onStep({ at: "scroll", n: k + 1, of: 3 }, 0.3 + (0.55 * k) / 3);
+          const before = await p.evaluate(() => __moved()),
+            f0 = f - 1;
+          for (let j = 0; j < 6; j++) {
+            await p.mouse.wheel(0, 120);
+            f = await run(3);
+          }
+          await p.waitForTimeout(40);
+          f = await run(stay * hz, quiet * hz);
+          // it doesn't listen, or it has come to its end
+          if ((await p.evaluate(() => __moved())) - before < 3) break;
+          await look(0);
+          await shoot(0, f0, f - 1);
+        }
       }
       if (follow && H > 40 && Date.now() - t0 < budget) {
         onStep({ at: "follow" }, 0.82);

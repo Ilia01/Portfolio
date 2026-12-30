@@ -151,20 +151,29 @@ function order(ranks) {
 /** Movements of the same kind that start one after another are one stagger. */
 function staggers(moves, layerOf) {
   const kin = new Map(),
+    times = new Map(),
     out = [];
-  for (const m of moves) {
+  for (const m of [...moves].sort((a, b) => a.start - b.start)) {
     const l = layerOf.get(m.i);
     if (m.kind !== "tween") {
       out.push([m]);
       continue;
     }
-    const like = [
+    let like = [
       m.key,
       Object.keys(m.props).sort(),
       m.loop && [m.loop.period.toFixed(1), m.loop.yoyo],
       l.tag,
       l.path,
+      // letters going green are one wave, going white again is the next
+      ...Object.values(m.props)
+        .flat()
+        .filter((v) => typeof v === "string"),
     ].join("|");
+    const again = `${m.i}|${like}`,
+      n = times.get(again) ?? 0;
+    times.set(again, n + 1);
+    like += "|" + n;
     const list = kin.get(like) || kin.set(like, []).get(like);
     list.push(m);
   }

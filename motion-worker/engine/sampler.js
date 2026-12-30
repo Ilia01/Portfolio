@@ -85,7 +85,14 @@
   };
   /** Takes a matrix apart the way GSAP puts one together: move, rotate, rotateY, rotateX, skew, scale. */
   const parts = (m, was) => {
-    const o = { x: m.m41, y: m.m42, z: m.m43, rotateX: 0, rotateY: 0 };
+    const o = {
+      x: m.m41,
+      y: m.m42,
+      z: m.m43,
+      // a whole turn looks like none at all
+      rotateX: near(0, was.rotateX),
+      rotateY: near(0, was.rotateY),
+    };
     let { m11: a, m12: b, m21: c, m22: d } = m;
     if (!m.is2D) {
       const len = (x, y, z) => Math.hypot(x, y, z) || 1e-9,
@@ -301,6 +308,12 @@
   };
   window.__els = els;
   window.__tracks = main.tracks;
+  /** How much there is in the book, to tell whether anything happened. */
+  window.__moved = () => {
+    let n = 0;
+    for (const k in main.tracks) n += main.tracks[k].length;
+    return n;
+  };
 
   // The second look: the same elements, read once for every place the page can be scrolled to.
   let sweep;
@@ -384,8 +397,16 @@
       )
         out.push("." + c);
     for (const { name, value } of e.attributes)
-      if (/^data-/.test(name) && !/^data-(mx|v-|react|state)/.test(name))
-        if (value && value.length < 24 && !/["\\\n]/.test(value))
+      if (
+        /^data-/.test(name) &&
+        !/^data-(mx|v-|react|state|svg|index|scroll|speed)/.test(name)
+      )
+        if (
+          value &&
+          value.length < 24 &&
+          !/^[\d. -]+$/.test(value) &&
+          !/["\\\n]/.test(value)
+        )
           out.push(`[${name}="${value}"]`);
         else if (!value) out.push(`[${name}]`);
     return out.slice(0, 5);

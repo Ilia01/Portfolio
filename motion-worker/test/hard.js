@@ -115,6 +115,12 @@ gsap.from(".far", {
   ease: "power3.out",
   stagger: 0.1,
 });
+gsap.to($("turn"), {
+  rotationX: 360,
+  duration: 1,
+  delay: 0.2,
+  ease: "power1.inOut",
+});
 // a curve with no name
 gsap.to($("odd"), {
   x: 240,

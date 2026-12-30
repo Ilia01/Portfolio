@@ -386,7 +386,7 @@ function fit(seg, hz, noise = 0) {
     if (c[0].rms < best.rms * 0.7 && c[0].rms < best.rms - noise * 0.3)
       best = c[0];
   }
-  if (best.rms > 0.01 + noise)
+  if (best.rms > (best.spec.t === "named" ? 0.01 : 0.006) + noise)
     return {
       kind: "unexplained",
       start: seg.t0,

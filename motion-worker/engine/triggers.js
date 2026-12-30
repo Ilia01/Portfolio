@@ -38,7 +38,17 @@ function* readings(chain, lo, hi, vh, moved) {
         b = ((y - lo) / vh) * 100;
       for (const [p, rare] of COMMON)
         if (p >= a - 0.4 && p <= b + 0.4)
-          yield { c, edge, p, cost: cost + rare + level * 0.9 };
+          yield {
+            c,
+            edge,
+            p,
+            // a trigger is usually something with a name
+            cost:
+              cost +
+              rare +
+              level * 0.9 +
+              (/nth-child/.test(c.name ?? ":nth-child") ? 2.5 : 0),
+          };
     }
 }
 
