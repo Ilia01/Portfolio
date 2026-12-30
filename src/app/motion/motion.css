@@ -816,6 +816,39 @@ main:has(.op[data-phase="field"]) .ms-slate[data-open]::before {
   gap: 10px 12px;
   padding: 2px 0 13px;
 }
+.ms-mouse {
+  position: absolute;
+  width: 0;
+  height: 0;
+  scale: var(--back, 1);
+}
+.ms-mouse svg {
+  position: absolute;
+  left: -12px;
+  top: -12px;
+  width: 36px;
+  height: 39px;
+  overflow: visible;
+}
+.ms-mouse .arrow {
+  fill: var(--cloth, #fff);
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+.ms-mouse .tap {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.ms-mouse[data-down="true"] .arrow {
+  scale: 0.88;
+}
+.ms-mouse[data-down="true"] .tap {
+  opacity: 1;
+}
 .ms-trail i {
   position: absolute;
   outline: 3px solid var(--red);

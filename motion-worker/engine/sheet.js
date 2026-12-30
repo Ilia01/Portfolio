@@ -55,7 +55,7 @@ const rawName = (l) => {
   return t || TAG[l.tag] || shape(l.rect);
 };
 const nameOf = (l) => {
-  const n = rawName(l);
+  const n = rawName(l.on ? { ...l, text: l.on } : l);
   return /^[a-z]/.test(n) ? n[0].toUpperCase() + n.slice(1) : n;
 };
 const r3 = (n) => (n === null ? null : +n.toFixed(3));

@@ -2,7 +2,9 @@
 export type Step =
   | { at: "line"; place: number }
   | { at: "camera" | "open" | "watch" | "follow" | "timing" }
-  | { at: "scroll"; n: number; of: number };
+  | { at: "scroll"; n: number; of: number }
+  /** the mouse is on something, across and down the window from 0 to 1 */
+  | { at: "hover" | "click"; x: number; y: number };
 
 /** Why there's no sheet. The first two never leave the page. */
 export type Why =

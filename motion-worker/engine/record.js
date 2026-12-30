@@ -3,7 +3,8 @@ const fs = require("fs"),
 const { chromium } = require("playwright-core");
 const sharp = require("sharp");
 const { pick } = require("./scene"),
-  { find, aim } = require("./touch");
+  { find, aim } = require("./touch"),
+  { filled } = require("./filled");
 // inside the site's build this file is somewhere else, the scripts for the page are not
 const here = [__dirname, path.join(process.cwd(), "motion-worker/engine")].find(
   (d) => fs.existsSync(path.join(d, "clock.js")),
@@ -455,7 +456,10 @@ async function record(
           }
           const real = __clock.real.now();
           let k = 0;
-          for (; k <= n; k++) {
+          // on a slow machine it takes bigger steps, but it always gets to the bottom
+          let last = -1,
+            skipped = 0;
+          for (;;) {
             await go(k * step);
             await wait(900);
             S.restless(true);
@@ -466,9 +470,14 @@ async function record(
               if (j === 7) S.ignore(still);
             }
             S.read(k);
-            if (__clock.real.now() - real > late) break;
+            if (k >= n) break;
+            const gone = __clock.real.now() - real,
+              each = gone / (k + 1 - (skipped += k - last - 1)),
+              room = Math.max(1, (late - gone) / each);
+            last = k;
+            k = Math.min(n, k + Math.min(6, Math.ceil((n - k) / room)));
           }
-          return { frames: k, linked: S.done(), pins: S.pins() };
+          return { frames: n + 1, linked: S.done(), pins: S.pins() };
         },
         [step, n, Math.max(4000, Math.min(12000, budget - (Date.now() - t0)))],
       );
@@ -528,6 +537,13 @@ async function record(
       });
     };
     /** Hovers and clicks, one thing at a time, and records what comes of it. */
+    const hold = () => p.evaluate(() => __clock.hold());
+    const settle = (ms) =>
+      p.evaluate(async (ms) => {
+        await __clock.frames(2);
+        for (let t = 0; t < ms; t += 50) __clock.step(50);
+        await __clock.frames(1);
+      }, ms);
     const hands = async () => {
       const late = () => Date.now() - t0 > budget;
       if (late()) return;
@@ -545,22 +561,18 @@ async function record(
           : r.abort(),
       );
       ctx.on("page", (other) => other !== p && other.close().catch(() => {}));
-      const hold = () => p.evaluate(() => __clock.hold());
-      const settle = (ms) =>
-        p.evaluate(async (ms) => {
-          await __clock.frames(2);
-          for (let t = 0; t < ms; t += 50) __clock.step(50);
-          await __clock.frames(1);
-        }, ms);
       const left = { hover: touch[0], click: touch[1] };
       let n = 0;
       for (const [k, how] of list.entries()) {
         if (!left[how]) continue;
         if (late()) break;
-        onStep({ at: how }, 0.84 + 0.01 * Math.min(5, n));
         await p.mouse.move(0, 0);
         const spot = await p.evaluate(aim, k);
         if (!spot) continue;
+        onStep(
+          { at: how, x: spot.x / width, y: spot.y / height },
+          0.84 + 0.01 * Math.min(5, n),
+        );
         // it's under the mouse before the click as well, and that has a scene of its own
         if (how === "click") {
           await hold();
@@ -686,7 +698,11 @@ async function record(
       }
       // Nothing to scroll: some pages take the wheel and move themselves.
       if (H <= 40 && ys.length === 0) {
+        // whatever it lands on has nothing to do with the wheel
+        await hold();
         await p.mouse.move(width / 2, height / 2);
+        await settle(1200);
+        f = await run(3);
         for (let k = 0; k < Math.min(3, maxStops); k++) {
           if (Date.now() - t0 > budget) break;
           onStep({ at: "scroll", n: k + 1, of: 3 }, 0.3 + (0.55 * k) / 3);
@@ -739,7 +755,9 @@ async function record(
       ...dump,
       swept: swept && {
         ...swept,
-        tracks: dump.swept,
+        tracks: Object.fromEntries(
+          Object.entries(dump.swept).map(([k, T]) => [k, filled(T)]),
+        ),
         still: dump.sweptStill,
         els: dump.els,
       },

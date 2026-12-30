@@ -40,12 +40,18 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
   const nodes = useRef(new Map<number, HTMLDivElement>());
   const cuts = useRef(new Map<number, HTMLDivElement>());
   const cels = useRef(new Map<number, (t: number) => void>());
+  const mouse = useRef<HTMLDivElement>(null);
   const time = useRef(0);
   const tracks = useMemo(() => tracksFor(scene, edits), [scene, edits]);
 
   const paint = (t: number) => {
     time.current = t;
     cels.current.forEach((show) => show(t));
+    // the button is down for four frames
+    if (mouse.current)
+      mouse.current.dataset.down = String(
+        scene.by === "click" && t > 0 && t < 4 / FPS,
+      );
     for (const l of scene.layers) {
       const el = nodes.current.get(l.id);
       if (!el) continue;
@@ -57,8 +63,7 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
       const cut = cuts.current.get(l.id);
       if (cut) cut.style.clipPath = s.shape;
       const poses = l.look?.poses;
-      if (poses)
-        el.style.setProperty("--pose", `${(-100 * s.pose) / poses}%`);
+      if (poses) el.style.setProperty("--pose", `${(-100 * s.pose) / poses}%`);
     }
   };
   useImperativeHandle(ref, () => ({ seek: paint }));
@@ -66,11 +71,11 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
 
   useLayoutEffect(() => {
     const el = box.current!;
-    const fit = () =>
-      page.current!.style.setProperty(
-        "transform",
-        `scale(${el.clientWidth / scene.width})`,
-      );
+    const fit = () => {
+      const k = el.clientWidth / scene.width;
+      page.current!.style.setProperty("transform", `scale(${k})`);
+      page.current!.style.setProperty("--back", String(1 / k));
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -144,10 +149,36 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
           draggable={false}
         />
         {kids(null).map(draw)}
+        {scene.who && (
+          <div
+            className="ms-mouse"
+            ref={mouse}
+            style={{
+              left: scene.who.rect[0] + scene.who.rect[2] / 2,
+              top: scene.who.rect[1] + scene.who.rect[3] / 2,
+            }}
+          >
+            <Mouse />
+          </div>
+        )}
       </div>
     </div>
   );
 }
+
+/** Where the mouse was. Drawn with the same brush as everything else, and as big on a phone as on a desk. */
+const Mouse = () => (
+  <svg viewBox="-16 -16 48 52" aria-hidden="true">
+    <path
+      className="arrow"
+      d="M.4-.6C.9 7.8.7 15.4 1.3 23.1c2.1-1.6 3.7-3.4 5.8-5.2 1.5 3 2.6 6.1 4.4 9 1.6-.4 3.1-1.1 4.4-2-1.2-3-2.9-5.8-4.1-8.8 2.6-.2 5.2 0 7.8-.5C13.4 10.1 7.1 4.4.4-.6Z"
+    />
+    <path
+      className="tap"
+      d="M-4.5-6.2-9-12.4M2.8-7.4l1.6-7.2M-6.6 1.2l-7.3.6"
+    />
+  </svg>
+);
 
 function Masked({
   layer,

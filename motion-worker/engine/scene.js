@@ -308,6 +308,13 @@ module.exports.pick = ({ f0, f1, max, swept, not }) => {
       origin,
       pivot,
       part,
+      // the line under a link goes by the link's name
+      on:
+        part &&
+        (e.innerText ?? e.textContent ?? "")
+          .trim()
+          .replace(/\s+/g, " ")
+          .slice(0, 60),
       box: props.some((p) => /^(clip|width|height)$/.test(p))
         ? [own.left, own.top, own.width, own.height]
         : undefined,

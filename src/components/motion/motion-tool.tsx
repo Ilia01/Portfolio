@@ -65,9 +65,17 @@ const nameOf = (s: Scene) =>
     ? `${s.from} to ${Math.round(s.from! + s.length * s.pace!)} px`
     : s.wheel
       ? `${["One", "Two", "Three"][s.wheel - 1]} down`
-      : s.y === 0
-        ? "Top"
-        : `${s.y} px`;
+      : s.who
+        ? s.who.name
+        : s.y === 0
+          ? "Top"
+          : `${s.y} px`;
+const GROUPS = [
+  ["Scrolled to", undefined],
+  ["While scrolling", "scroll"],
+  ["Mouse on", "hover"],
+  ["Click on", "click"],
+] as const;
 /** The numbers down the side: frames, or px in a scene the scroll drives. */
 const rowName = (s: Scene, f: number) =>
   s.by === "scroll"
@@ -665,10 +673,10 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
               </div>
             </div>
           )}
-          {(["Scrolled to", "While scrolling"] as const).map((group, by) => {
+          {GROUPS.map(([group, by]) => {
             const mine = sheet.scenes
               .map((s, i) => [s, i] as const)
-              .filter(([s]) => (s.by === "scroll") === !!by);
+              .filter(([s]) => s.by === by);
             return (
               mine.length > 0 && (
                 <div className="ms-cell ms-scenes" key={group}>

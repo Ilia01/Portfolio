@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { easeFn, easeLabel } from "@/lib/motion/ease";
+import { easeFn, easeLabel, springFrom, springOf } from "@/lib/motion/ease";
 import { cue, describe, loopOf } from "@/lib/motion/play";
 import { toGsap } from "@/lib/motion/code";
+import { toReact } from "@/lib/motion/react";
 import { toStyles } from "@/lib/motion/styles";
+import { toScript } from "@/lib/motion/waapi";
 import type { Ease, Edit, Motion, Scene } from "@/lib/motion/types";
 import { EasePick } from "./ink/ease-pick";
 import { Num } from "./ink/num";
@@ -20,6 +22,10 @@ type Props = {
   onEdit: (e: Edit) => void;
   onReset: () => void;
 };
+
+const KINDS = ["GSAP", "CSS", "Motion", "JavaScript"];
+/** the kind of code someone looked at last, so the next motion opens with it too */
+let last = 0;
 
 const same = (a?: Ease, b?: Ease) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -39,7 +45,7 @@ export function Inspector({
   onReset,
 }: Props) {
   const [whole, setWhole] = useState(false);
-  const [css, setCss] = useState(false);
+  const [kind, setKind] = useState(last);
   const [tall, setTall] = useState(false);
   // a round of several moves only makes sense in one piece
   const round = loopOf(m),
@@ -58,6 +64,8 @@ export function Inspector({
     () => [
       toGsap(some, scene, { was: scene.motions, single: !whole }),
       toStyles(some, scene),
+      toReact(some, scene),
+      toScript(some, scene, { single: !whole }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [whole, all, m, scene],
@@ -66,6 +74,7 @@ export function Inspector({
     pace = scroll?.pace ?? 1,
     wait = cue(m, scene);
   const bez = m.ease?.t === "bezier" ? m.ease.p : null;
+  const spring = m.ease?.t === "spring" ? springOf(m.ease, m.dur) : null;
   const value = m.ease?.t === "named" ? m.ease.n : "measured";
   const curve = useMemo(() => easeFn(m.ease), [m.ease]);
   const measuredNamed = original.ease?.t === "named" ? original.ease.n : null;
@@ -137,6 +146,21 @@ export function Inspector({
                     pick: () => onEdit({ ease: original.ease }),
                   }
             }
+            extra={
+              scroll || spring
+                ? undefined
+                : {
+                    label: "Spring",
+                    pick: () =>
+                      onEdit(
+                        springFrom({
+                          stiffness: 170,
+                          damping: 20,
+                          velocity: 0,
+                        }),
+                      ),
+                  }
+            }
             onPick={(n) => onEdit({ ease: { t: "named", n } })}
           >
             {(m.ease?.t === "named" || bez) && (
@@ -150,6 +174,23 @@ export function Inspector({
               </a>
             )}
           </EasePick>
+          {spring &&
+            !scroll &&
+            (["stiffness", "damping", "velocity"] as const).map(
+              (k) =>
+                (k !== "velocity" || !!spring[k]) && (
+                  <Num
+                    key={k}
+                    label={k[0].toUpperCase() + k.slice(1)}
+                    value={spring[k]}
+                    min={k === "stiffness" ? 1 : k === "damping" ? 0.5 : -50}
+                    max={k === "stiffness" ? 5000 : 200}
+                    step={k === "velocity" ? 0.1 : 1}
+                    pull={k === "stiffness" ? 2 : k === "damping" ? 0.5 : 0.1}
+                    onChange={(v) => onEdit(springFrom({ ...spring, [k]: v }))}
+                  />
+                ),
+            )}
           {bez &&
             (["x1", "y1", "x2", "y2"] as const).map((k, i) => (
               <Num
@@ -177,11 +218,8 @@ export function Inspector({
       )}
 
       <Pad
-        pages={[
-          { label: "GSAP code", code: code[0] },
-          { label: "CSS code", code: code[1] },
-        ]}
-        which={css ? 1 : 0}
+        pages={KINDS.map((k, i) => ({ label: `${k} code`, code: code[i] }))}
+        which={kind}
         tall={tall}
       >
         <div role="group" aria-label="How much code">
@@ -201,16 +239,16 @@ export function Inspector({
           </button>
         </div>
         <div role="group" aria-label="Which code">
-          <button
-            type="button"
-            aria-pressed={!css}
-            onClick={() => setCss(false)}
-          >
-            GSAP
-          </button>
-          <button type="button" aria-pressed={css} onClick={() => setCss(true)}>
-            CSS
-          </button>
+          {KINDS.map((k, i) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={i === kind}
+              onClick={() => setKind((last = i))}
+            >
+              {k}
+            </button>
+          ))}
         </div>
         <button
           type="button"

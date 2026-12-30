@@ -16,6 +16,10 @@ export function stepSays(s: Step): string {
       return `Scrolling down, ${s.n} of ${s.of}.`;
     case "follow":
       return "Checking what follows the scroll.";
+    case "hover":
+      return "Trying what the mouse does.";
+    case "click":
+      return "Clicking on things.";
     case "timing":
       return "Working out the timing.";
   }

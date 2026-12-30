@@ -1,6 +1,7 @@
 import { mixPose, type Key } from "./act";
 import { REST, type P, type Pose } from "./draw";
 import { clamp, io, mix } from "./kit";
+import type { Step } from "../motion/steps";
 import type { Bit, Clip, Shoot } from "./shoot";
 import { CRANK, feet, K, PULL, SIT, TIME } from "./stance";
 
@@ -1741,4 +1742,101 @@ export function wheelHome(s: Shoot): Clip | undefined {
   if (!s.cam || abs(s.cam.x - s.R.cam) < 2) return;
   const c = wheel(s, 1, 16);
   return c && { ...c, stop: () => (c.stop!(), void (s.where = "front")) };
+}
+
+/**
+ * The mouse is on something, so he goes and puts his own corner on it: a stroke for the mouse, a slap for a click.
+ * What's too high to reach he jumps for.
+ */
+export function touch(
+  s: Shoot,
+  { at, x, y }: Extract<Step, { at: "hover" | "click" }>,
+): Bit[] {
+  const S = s.screen,
+    R = s.R,
+    hard = at === "click",
+    // the picture has a hem round it
+    spot = (): P => S.at(0.04 + 0.92 * x, S.length * (0.04 + 0.92 * y)),
+    // with his nearer corner, so that he doesn't stand in front of it
+    d = x > 0.5 ? 1 : -1,
+    foot = spot()[0] - d * 46 * R.u;
+  return [
+    unhood(s),
+    s.go(foot, { face: d * 0.5 }),
+    {
+      make: (): Clip | undefined => {
+        if (!S.there) return;
+        const Y = s.Y,
+          X = s.x,
+          up = max(0, R.floor - spot()[1] - 196 * R.u) / s.sc,
+          air = up > 4 ? round(8 + up / 14) : 6,
+          down = 5,
+          on = down + round(air * 0.42),
+          off = on + (hard ? 3 : 6),
+          land = down + air + (hard ? 0 : 3),
+          stretch = K([
+            [0, { ...REST, turn: d * 0.5 }],
+            [
+              down,
+              {
+                h: up > 4 ? 64 : 88,
+                bottom: 1.14,
+                la: 0.8,
+                ra: 0.8,
+                lean: -d * 6,
+              },
+              "out",
+            ],
+            [
+              on,
+              { h: 122, bottom: 0.86, top: 0.92, lean: d * 9, turn: d * 0.8 },
+            ],
+            [off, { h: 114, bottom: 0.9, lean: d * 4 }, "both"],
+            [
+              land,
+              { h: up > 4 ? 66 : 92, bottom: 1.16, la: 0.7, ra: 0.7, lean: 0 },
+              "in",
+            ],
+            [land + 5, { h: 104, bottom: 0.97, la: 0.3, ra: 0.3 }, "out"],
+            [land + 9, { ...REST, turn: d * 0.5 }],
+          ]);
+        return {
+          len: land + 9,
+          enough: land + 2,
+          pose: (f) => {
+            const t = clamp((f - down) / (land - down));
+            return {
+              ...stretch(f),
+              x: X,
+              y:
+                Y -
+                up * (f > down && f < land ? 1 - (2 * t - 1) ** 2 : 0) ** 0.7,
+            };
+          },
+          hands: (f) => {
+            if (f < on - 1 || f > off) return;
+            const p = spot(),
+              // the mouse goes across it, a click stays where it is
+              q: P = hard
+                ? p
+                : [p[0] + ((f - on) / 6 - 0.5) * 34 * R.u * d, p[1]];
+            return d > 0 ? { r: q } : { l: q };
+          },
+          hits: {
+            [down]: () => up > 4 && s.say("boing2", 0.5),
+            [on]: () => {
+              S.flap(hard ? 1 : 0.35);
+              S.push(d * (hard ? 1.6 : 0.4));
+              s.say(hard ? "whump" : "paper", hard ? 0.6 : 0.4, spot()[0]);
+              if (hard) s.puff(spot()[0], 46, spot()[1], 9);
+            },
+            [land]: () => up > 4 && s.floor.thud(0.5, X * s.sc),
+          },
+          stop: () => {
+            s.where = "screen";
+          },
+        };
+      },
+    },
+  ];
 }

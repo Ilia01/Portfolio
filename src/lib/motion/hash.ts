@@ -41,7 +41,11 @@ function isEase(v: unknown): v is Ease {
     case "elastic":
       return num(e.a, 0, 20) && num(e.p, 0.01, 20);
     case "spring":
-      return num(e.w, 0.1, 500) && num(e.z, 0.001, 20);
+      return (
+        num(e.w, 0.1, 500) &&
+        num(e.z, 0.001, 20) &&
+        (e.v === undefined || num(e.v, -500, 500))
+      );
   }
   return false;
 }

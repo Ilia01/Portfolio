@@ -388,7 +388,12 @@ const placed = (who: string, s: string) => {
 };
 /** What sets it off, in words. */
 export function cue(m: Motion, scene: Scene): string {
-  const { on } = m;
+  const { on } = m,
+    who = scene.who && `“${scene.who.name}”`;
+  if (who)
+    return scene.by === "hover"
+      ? `Starts when the mouse is on ${who}, and goes back when it leaves.`
+      : `Starts with a click on ${who}.`;
   if (!on) return "";
   if (scene.by === "scroll") {
     const y = scene.from! + m.start * scene.pace!;

@@ -34,6 +34,7 @@ import {
   queue,
   scroll,
   timing,
+  touch,
   unhood,
   watchIt,
   wheelHome,
@@ -570,8 +571,13 @@ export class Shoot {
       return;
     }
     if ("pic" in s) return this.picture(s.pic, s.how, this.f - s.at > 20);
+    // with the mouse somewhere else already there's no point going to where it was
+    if ("x" in s && this.steps.some((q) => "x" in q)) return;
     // too far behind to act it all out: a burst of flour, and everything is where it should be
-    if (this.steps.filter((q) => "at" in q && q.at !== "line").length >= 2) {
+    if (
+      this.steps.filter((q) => "at" in q && q.at !== "line" && !("x" in q))
+        .length >= 2
+    ) {
       const skip = this.steps.filter((q): q is Step => "at" in q);
       this.steps = this.steps.filter((q) => !("at" in q) && !("pic" in q));
       this.now = skip[skip.length - 1];
@@ -595,9 +601,11 @@ export class Shoot {
               ? watchIt(this)
               : s.at === "scroll"
                 ? scroll(this)
-                : s.at === "follow"
-                  ? follow(this)
-                  : timing(this);
+                : "x" in s
+                  ? touch(this, s)
+                  : s.at === "follow"
+                    ? follow(this)
+                    : timing(this);
     if (this.cam && s.at !== "follow" && s.at !== "line")
       this.todo.unshift({ make: () => wheelHome(this) });
   }
