@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   title: "Motion sheet",
   description:
     "Paste a link to see how a page is animated, frame by frame. You can change the timing and copy the GSAP code.",
-  alternates: { canonical: "/motion" },
+  alternates: { canonical: "https://motion.iliagoginashvili.com" },
 };
 
 const sample = async (slug: string): Promise<Sheet> =>

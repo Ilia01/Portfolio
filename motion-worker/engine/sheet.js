@@ -117,8 +117,9 @@ async function cels(d, sc, hz, n, save) {
     ]),
   };
 }
-async function toSheet(rec, save) {
-  const all = analyse(rec),
+async function toSheet(rec, save, { fitFor } = {}) {
+  const seen = new Set(rec.scenes.flatMap((sc) => sc.layers.map((l) => l.i)));
+  const all = analyse(rec, seen, fitFor),
     hz = rec.hz,
     scenes = [];
   for (const [n, sc] of rec.scenes.entries()) {

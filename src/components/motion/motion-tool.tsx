@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { score, type SoundName } from "@/lib/sack/score";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FPS, lanesOf, withEdit } from "@/lib/motion/play";
@@ -747,7 +746,7 @@ export function MotionTool({ first }: { first: Sheet }) {
         <button type="button" onClick={() => opening.current?.replay()}>
           Watch the film again
         </button>
-        <Link href="/">Back to my portfolio</Link>
+        <a href="https://www.iliagoginashvili.com">Back to my portfolio</a>
       </footer>
       <FlourWipe ref={flourAll} className="ms-flour-all" />
     </>

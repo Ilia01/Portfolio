@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -195,7 +194,7 @@ export function Opening({
       <canvas ref={canvas} aria-hidden="true" />
       <header className="op-top">
         <strong>Motion sheet</strong>
-        <Link href="/">Ilia Goginashvili</Link>
+        <a href="https://www.iliagoginashvili.com">Ilia Goginashvili</a>
       </header>
       <h1 className="op-title">
         <span className="ms-sr">How did they animate that? </span>Paste a{" "}

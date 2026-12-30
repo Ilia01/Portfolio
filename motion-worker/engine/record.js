@@ -1,8 +1,34 @@
 const fs = require("fs"),
   path = require("path");
-const { chromium } = require("playwright");
+const { chromium } = require("playwright-core");
 const { pick } = require("./scene");
-const src = (f) => fs.readFileSync(path.join(__dirname, f), "utf8");
+// inside the site's build this file is somewhere else, the scripts for the page are not
+const here = [__dirname, path.join(process.cwd(), "motion-worker/engine")].find(
+  (d) => fs.existsSync(path.join(d, "clock.js")),
+);
+const src = (f) => fs.readFileSync(path.join(here, f), "utf8");
+
+/** Takes the first of these browsers that can really open a page. */
+async function open(browsers, options) {
+  for (const [i, one] of browsers.entries()) {
+    let b;
+    try {
+      b = await chromium.launch({
+        ...options,
+        ...one,
+        args: [...(options.args || []), ...(one.args || [])],
+      });
+      const p = await b.newPage();
+      await p.evaluate(() => 1);
+      await p.close();
+      return b;
+    } catch (e) {
+      await b?.close().catch(() => {});
+      if (i === browsers.length - 1) throw e;
+      console.error("browser", i, String(e.message).split("\n")[0]);
+    }
+  }
+}
 // Records a page as a list of scenes: the load, then one per scroll stop.
 async function record(
   url,
@@ -26,11 +52,16 @@ async function record(
     prepare,
     onProgress = () => {},
     sandbox = false,
+    // ways to start the browser, best first
+    browsers = [{}],
+    // ms after which it stops scrolling further and works with what it has
+    budget = Infinity,
     proxy,
     signal,
   } = {},
 ) {
   signal?.throwIfAborted();
+  const t0 = Date.now();
   // everything goes through the guard: loopback too, and no side doors over UDP
   const guarded = proxy && {
     proxy: { server: proxy, bypass: "<-loopback>" },
@@ -39,11 +70,10 @@ async function record(
       "--disable-quic",
     ],
   };
-  const b = await chromium.launch({ chromiumSandbox: sandbox, ...guarded });
+  const b = await open(browsers, { chromiumSandbox: sandbox, ...guarded });
   signal?.addEventListener("abort", () => b.close().catch(() => {}), {
     once: true,
   });
-  const t0 = Date.now();
   try {
     const ctx = await b.newContext({
       viewport: { width, height },
@@ -181,7 +211,7 @@ async function record(
       for (let y = step; y < H + step && ys.length < maxStops; y += step)
         ys.push(Math.min(y, H));
       for (const [k, y] of ys.entries()) {
-        if (y <= 0) break;
+        if (y <= 0 || Date.now() - t0 > budget) break;
         onProgress(
           `Scrolling down, ${k + 1} of ${ys.length}`,
           0.3 + (0.55 * k) / ys.length,

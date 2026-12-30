@@ -224,7 +224,9 @@ function fit(seg, hz) {
   let q1 = n - 1;
   while (q1 > 0 && Math.abs(1 - p[q1]) < 3e-5) q1--;
   const E1 = q1 / hz;
-  const err = (E, s, d) => {
+  // every other sample is enough while searching
+  const some = idx.length > 40 ? idx.filter((_, i) => i % 2 === 0) : idx;
+  const err = (E, s, d, at = idx) => {
     if (
       d < D * 0.5 ||
       d > D * 1.9 ||
@@ -234,16 +236,28 @@ function fit(seg, hz) {
     )
       return 9;
     let e = 0;
-    for (const i of idx) {
+    for (const i of at) {
       const x = (i / hz - s) / d;
       e += ((x <= 0 ? 0 : x >= 1 ? 1 : E(x)) - p[i]) ** 2;
     }
-    return Math.sqrt(e / idx.length);
+    return Math.sqrt(e / at.length);
   };
+  // a rough look at every named ease first, so only the likely ones get fitted
+  const likely = Object.entries(NAMED)
+    .map(([k, E]) => {
+      let least = 9;
+      for (const q of [1, 1.06, 1.15, 1.3, 1.5])
+        for (const s of [0, -0.05, -0.12])
+          least = Math.min(least, err(E, s * D, q * D, some));
+      return [least, k, E];
+    })
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, 6);
   const L = [];
-  for (const [k, E] of Object.entries(NAMED)) {
+  for (const [, k, E] of likely) {
     if (L.length && L[L.length - 1].rms < 1e-4) break;
-    let b = [9];
+    // nothing beats 9 when the movement is over almost before it starts
+    let b = [9, [0, D]];
     for (const [s, q] of [
       [0, 1],
       [0, 1.15],
@@ -282,7 +296,15 @@ function fit(seg, hz) {
     ]) {
       const g = (x) =>
         clip(x.slice(2)) ? 9 : err(bez(...x.slice(2)), x[0], x[1]);
-      let r = nm(g, [0, D, ...s], [1 / hz, D * 0.05, 0.1, 0.1, 0.1, -0.1], 160);
+      const rough = (x) =>
+        clip(x.slice(2)) ? 9 : err(bez(...x.slice(2)), x[0], x[1], some);
+      let r = nm(
+        rough,
+        [0, D, ...s],
+        [1 / hz, D * 0.05, 0.1, 0.1, 0.1, -0.1],
+        160,
+      );
+      r = [g(r[1]), r[1]];
       {
         const res = (x) => {
           const E = bez(...x.slice(2));
@@ -314,7 +336,7 @@ function fit(seg, hz) {
         ["inOut", inout],
       ]) {
         const r = nm(
-          (x) => err(W(backIn(x[2])), x[0], x[1]),
+          (x) => err(W(backIn(x[2])), x[0], x[1], some),
           [0, D, 2],
           [1 / hz, D * 0.05, 0.6],
         );
@@ -330,7 +352,9 @@ function fit(seg, hz) {
       for (const q of [0.2, 0.3, 0.5, 0.75]) {
         const r = nm(
           (x) =>
-            x[2] < 1 || x[3] < 0.1 ? 9 : err(elOut(x[2], x[3]), x[0], x[1]),
+            x[2] < 1 || x[3] < 0.1
+              ? 9
+              : err(elOut(x[2], x[3]), x[0], x[1], some),
           [0, D, 1.05, q],
           [1 / hz, D * 0.05, 0.2, 0.05],
           300,
@@ -358,7 +382,7 @@ function fit(seg, hz) {
           (x) =>
             x[0] <= 0 || x[1] <= 0.02 || x[1] > 1.3
               ? 9
-              : err(spring(x[0], x[1]), x[2], D),
+              : err(spring(x[0], x[1]), x[2], D, some),
           [w, z, 0],
           [w * 0.3, 0.15, 1 / hz],
           300,
@@ -456,13 +480,19 @@ function split(seg, hz, budget) {
     return null;
   return got;
 }
-function analyse(rec) {
+/**
+ * `only` keeps it to the elements with these numbers. After `ms` it stops looking for easings, and the rest is
+ * played back from its samples.
+ */
+function analyse(rec, only, ms = Infinity) {
+  const t0 = Date.now();
   const out = [],
     budget = { fits: 900 },
     cache = new Map();
   for (const [k, T] of Object.entries(rec.tracks)) {
-    const [i, prop] = k.split("|"),
-      base = { el: rec.els[i].name, text: rec.els[i].text, i: +i, prop },
+    const [i, prop] = k.split("|");
+    if (only && !only.has(+i)) continue;
+    const base = { el: rec.els[i].name, text: rec.els[i].text, i: +i, prop },
       S = segments(T, rec.hz),
       known = new Map(),
       loops = [];
@@ -488,8 +518,20 @@ function analyse(rec) {
           to: s.v[s.v.length - 1],
         };
       else {
-        r = fit(s, rec.hz);
-        const parts = r.kind !== "tween" && split(s, rec.hz, budget);
+        r =
+          Date.now() - t0 > ms
+            ? {
+                kind: "unexplained",
+                start: s.t0,
+                dur: (s.v.length - 1) / rec.hz,
+                from: s.v[0],
+                to: s.v[s.v.length - 1],
+              }
+            : fit(s, rec.hz);
+        const parts =
+          r.kind !== "tween" &&
+          Date.now() - t0 < ms &&
+          split(s, rec.hz, budget);
         if (parts) {
           S.splice(a--, 1, ...parts.map(([part]) => part));
           for (const [part, q] of parts)

@@ -23,10 +23,21 @@ Known limits:
 - small movements with a long tail can read 8–14% short on real pages
 - WebGL and video aren't measured, and canvas only with the `drawings` option below
 - hover, click and drag animations aren't recorded
-- a heavy page takes 20–30 s
 
-The worker needs its own server, it can't run on Vercel with the site. Without `MOTION_WORKER_URL` the page says
-the recorder isn't online and only shows the two saved recordings.
+### Live recording
+
+`/api/motion` records a link inside the site's own Vercel function: `@sparticuz/chromium` brings the browser, and
+`motion-worker/live.js` runs it. The answer comes back as one JSON object per line, first the progress, then the
+pictures, then the sheet, so nothing is stored anywhere.
+
+- The function has 60 s. Scrolling stops after 24 s and fitting after 14 s, whatever has been measured by then is
+  shown. A heavy page on one CPU takes about 40 s.
+- `playwright-core` and `@sparticuz/chromium` have to be on the same Chromium version (153 now). Update both together.
+- Files opened by path have to be listed in `outputFileTracingIncludes` in `next.config.ts`.
+- Every request of the recorded page goes through `guard.js`, which only lets public addresses through. Links are
+  only accepted from the page itself, two at a time and 12 an hour per visitor (per running copy of the function).
+
+The page is at `motion.iliagoginashvili.com`, `next.config.ts` sends that host to `/motion`.
 
 ## The page
 

@@ -4,11 +4,10 @@ const http = require("http"),
   fs = require("fs"),
   assert = require("assert");
 const { isPublic, vet, startGuard } = require("../guard");
-const { createServer } = require("../server");
-const { chromium } = require("playwright");
+const { recordLink, Told } = require("../live");
+const { chromium } = require("playwright-core");
 const listen = (s) =>
   new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
-const token = "test-token-0123456789";
 (async () => {
   for (const ip of [
     "127.0.0.1",
@@ -94,16 +93,15 @@ const token = "test-token-0123456789";
   assert.equal(hits, 0, "something private was reached");
   assert(g.refused.length >= 4);
 
-  const s = createServer({ token, trust, sandbox: false, perHour: 2 });
-  const base = `http://127.0.0.1:${await listen(s)}`;
-  const auth = { authorization: `Bearer ${token}` };
-  const post = (url, h = auth) =>
-    fetch(base + "/jobs", {
-      method: "POST",
-      headers: h,
-      body: JSON.stringify({ url, visitor: "v" }),
+  const files = new Map();
+  const told = [];
+  const go = (link) =>
+    recordLink(link, {
+      trust,
+      upstream: undefined,
+      onProgress: (m) => told.push(m),
+      onFile: (name, bytes) => files.set(name, bytes),
     });
-  assert.equal((await post("https://example.com", {})).status, 401);
   for (const u of [
     "file:///etc/passwd",
     "http://169.254.169.254/",
@@ -113,23 +111,16 @@ const token = "test-token-0123456789";
     "http://a:b@1.1.1.1/",
     "nope",
   ])
-    assert.equal((await post(u)).status, 400, u);
-  const { id } = await (await post(`http://127.0.0.1:${pp}/`)).json();
-  let j;
-  for (let i = 0; i < 100; i++) {
-    await new Promise((r) => setTimeout(r, 400));
-    j = await (await fetch(`${base}/jobs/${id}`, { headers: auth })).json();
-    if (j.sheet || j.error) break;
-  }
-  assert.equal(j.state, "done", j.error);
-  assert(j.sheet.scenes[0].motions.length > 5);
-  const img = await fetch(base + j.sheet.scenes[0].plate);
-  assert.equal(img.headers.get("content-type"), "image/webp");
-  assert.equal((await fetch(`${base}/files/${id}/..%2fserver.js`)).status, 401);
-  await post(`http://127.0.0.1:${pp}/`);
-  assert.equal((await post(`http://127.0.0.1:${pp}/`)).status, 429);
+    await assert.rejects(go(u), Told, u);
+  assert.equal(told.length, 0, "a refused link got as far as the browser");
+  const sheet = await go(`http://127.0.0.1:${pp}/`);
+  const [scene] = sheet.scenes;
+  assert(scene.motions.length > 5);
+  for (const src of [scene.plate, ...scene.layers.map((l) => l.img)])
+    assert(files.has(src.replace(/^file:/, "")), src);
+  assert.equal(hits, 0, "something private was reached");
   console.log(
-    `guard: private addresses refused, nothing leaked; server recorded ${j.sheet.scenes[0].motions.length} motions`,
+    `guard: private addresses refused, nothing leaked; a link recorded ${scene.motions.length} motions`,
   );
   process.exit(0);
 })().catch((e) => {
