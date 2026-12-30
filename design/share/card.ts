@@ -1,5 +1,5 @@
 /** The picture people see when they get a link to the motion sheet. Runs in a browser, see card.mjs. */
-import { brush, drawSack } from "../../src/lib/sack/draw";
+import { brush, drawSack, REST } from "../../src/lib/sack/draw";
 import { Board, PAL } from "../../src/lib/sack/kit";
 import type { Frame, LeapSpec } from "../../src/lib/sack/layout";
 import { AIR, LeapFigure, leapPoses } from "../../src/lib/sack/leap";
@@ -42,4 +42,25 @@ async function draw() {
   drawSack(x, poses[AIR[1] + 18], 90, PAL, { stamp: FLOUR });
   return c.toDataURL("image/png");
 }
-Object.assign(window, { draw });
+
+/** Him on a tab in the browser. Fat lines, because he ends up 16 pixels tall. */
+function icon(size: number, round: number) {
+  const c = document.createElement("canvas"),
+    x = c.getContext("2d")!;
+  c.width = c.height = size;
+  x.fillStyle = "#cf2a1c";
+  x.beginPath();
+  x.roundRect(0, 0, size, size, round * size);
+  x.fill();
+  const sc = size / 128;
+  x.setTransform(sc, 0, 0, sc, 60 * sc, 112 * sc);
+  drawSack(
+    x,
+    { ...REST, h: 92, top: 1.02, bottom: 1.1, lean: 3, la: 0.7, ra: 0.5 },
+    4,
+    PAL,
+    { line: size < 100 ? 3 : 1.9 },
+  );
+  return c.toDataURL("image/png");
+}
+Object.assign(window, { draw, icon });
