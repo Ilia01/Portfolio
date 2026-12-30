@@ -206,7 +206,8 @@ export async function openCity() {
   }
   const at = (i) => [xy[2 * i], xy[2 * i + 1]]
   const ends = (i) => [at(e[2 * i]), at(e[2 * i + 1])]
-  return { rail, minutes, ends, n, at, onBus, st, stops: c.stops, places: c.places, way, near, around, nameAt, edgeOf, metres }
+  const pair = (i) => [e[2 * i], e[2 * i + 1]]
+  return { rail, minutes, ends, wide, main: (i) => kind[i] === 2, pair, n, at, onBus, st, stops: c.stops, places: c.places, way, near, around, nameAt, edgeOf, metres }
 }
 
 function bend([a, b, c, d]) {

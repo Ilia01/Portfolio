@@ -4,7 +4,9 @@ import CameraControls from 'camera-controls'
 import gsap from 'gsap'
 import { openCity } from './city.js'
 import { openWorld } from './world.js'
-import { openBlock, openMetro, outline, rimMap, SPLIT, FLOOR } from './block.js'
+import { openMetro } from './metro.js'
+import { openTraffic } from './traffic.js'
+import { openBlock, outline, rimMap, SPLIT, FLOOR } from './block.js'
 import { openDetails } from './details.js'
 import { trail, measure, along } from './ways.js'
 import { openFinder } from './find.js'
@@ -55,6 +57,8 @@ const rigid = Object.fromEntries([['lid', lidAt], ['base', baseAt]].map(([k, u])
 const block = openBlock(world, shape, { lower, rigid, height: world.height })
 const metro = openMetro(world, city, lower)
 const details = await openDetails(world, city)
+const traffic = openTraffic(world, city, phone() ? 5000 : 15000)
+const areas = details.areas.map(([ka, en, u, v]) => ({ ka, en, w: [u, v], n: city.near(u, v) }))
 const inside = (q, more = 0) => {
   const a = Math.atan2(q[1] - shape.mid[1], q[0] - shape.mid[0])
   return Math.hypot(q[0] - shape.mid[0], q[1] - shape.mid[1]) < shape.r[Math.round(((a + Math.PI) / (2 * Math.PI)) * shape.r.length) % shape.r.length] + more
@@ -253,7 +257,8 @@ function closeAt(w, text, reach_ = 260, real = false) {
     closed.push({ w: at, edges, lines: lines_, name: text ?? city.nameAt(n) ?? '', real })
   }
 }
-for (const [en, r] of [['Freedom Square', 170]]) closeAt(city.places.find((p) => p.en === en).w, null, r, true)
+// what the city itself has closed, and until when
+for (const [en, r, until] of [['Freedom Square', 170, '2027-01-01T12:00+04:00']]) if (Date.now() < Date.parse(until)) closeAt(city.places.find((p) => p.en === en).w, null, r, true)
 
 // ---------- the trip ----------
 const place = (en) => city.st.map((s) => ({ ...s, ka: s.ka.replace(/ \d$/, '') })).find((s) => s.en === en)
@@ -261,6 +266,7 @@ const say = (p) => (lang === 'en' ? (p.en?.replace(/ \d$/, '') ?? latin(tidy(p.k
 let start = place('Isani')
 let trip = null
 let lines = []
+let ghost = [] // the way it was before you closed something
 const onFoot = (w) => Math.round(w.legs.filter((l) => l.how === 'foot').reduce((s, l) => s + l.t1 - l.t0, 0))
 function plan(end, begin = start, at = day.arrive ? day.h - 0.7 : day.h) {
   const j = jamAt(at)
@@ -296,7 +302,26 @@ function draw() {
       lines.push(g)
     }
 }
+function wipe() {
+  for (const l of ghost) {
+    world.scene.remove(l)
+    l.children[0].geometry.dispose()
+    l.children.forEach((m) => m.material.dispose())
+  }
+  ghost = []
+}
+function haunt(w) {
+  for (const l of w.legs) {
+    if (l.how !== 'bus' || l.pts.length < 2) continue
+    const g = trail(world, l.pts, { color: '#ffffff', wide: 6, dots: 1.9 })
+    g.userData.own.uFast.value = 1e9
+    g.userData.own.uUpto.value = 1e9
+    world.scene.add(g)
+    ghost.push(g)
+  }
+}
 function set(t) {
+  wipe()
   trip = t
   clock.max = Math.max(t?.bus?.high ?? 0, t?.sure?.high ?? 0, 1)
   draw()
@@ -340,27 +365,35 @@ const [RA, RR] = [160, 72]
 function gridOf(mins) {
   const { u0, v0, g, nu, nv } = world.head
   const [w, h] = [(nu - 1) * g, (nv - 1) * g]
-  const t = new Float32Array(G * G).fill(Infinity)
+  const t = new Float32Array(G * G)
+  const many = new Float32Array(G * G)
   for (let i = 0; i < city.n; i++) {
+    if (!Number.isFinite(mins[i])) continue
     const q = city.at(i)
     const k = Math.floor(((q[1] - v0) / h) * G) * G + Math.floor(((q[0] - u0) / w) * G)
-    t[k] = Math.min(t[k], mins[i])
+    t[k] += mins[i]
+    many[k]++
   }
+  for (let k = 0; k < G * G; k++) t[k] = many[k] ? t[k] / many[k] : Infinity
   // where there are no streets you walk in from the nearest one
-  const step = (w / G / 80) * 0.5
+  const step = w / G / 80
   for (const way of [1, -1, 1, -1])
     for (let a = 0; a < G * G; a++) {
       const k = way > 0 ? a : G * G - 1 - a
+      if (many[k]) continue
       const [i, j] = [k % G, (k / G) | 0]
       if (i) t[k] = Math.min(t[k], t[k - 1] + step)
       if (j) t[k] = Math.min(t[k], t[k - G] + step)
       if (i < G - 1) t[k] = Math.min(t[k], t[k + 1] + step)
       if (j < G - 1) t[k] = Math.min(t[k], t[k + G] + step)
     }
-  return t
+  return { t, many }
 }
 const far = 15000
-const reachOf = (a) => shape.r[Math.round(((a + Math.PI) / (2 * Math.PI)) * shape.r.length) % shape.r.length]
+const reachOf = (a) => {
+  const n = shape.r.length
+  return shape.r[((Math.round((a / (2 * Math.PI) + 0.5) * n) % n) + n) % n]
+}
 // from a point on the block back to the real place that has come to lie there
 function unbend(q, p) {
   if (!p || time.t < 0.5) return q
@@ -388,8 +421,9 @@ function edge() {
   })
 }
 let polar = null // minutes in every direction, by bus
+const mins = { bus: null, metro: null, free: null, key: '' } // to every crossing in the city
 function pullOf(mins) {
-  const t = gridOf(mins)
+  const { t, many } = gridOf(mins)
   const { u0, v0, g, nu, nv } = world.head
   const [w, h] = [(nu - 1) * g, (nv - 1) * g]
   const sample = (u, v) => {
@@ -399,26 +433,39 @@ function pullOf(mins) {
     const k = j * G + i
     return (t[k] * (1 - a + i) + t[k + 1] * (a - i)) * (1 - b + j) + (t[k + G] * (1 - a + i) + t[k + G + 1] * (a - i)) * (b - j)
   }
-  // minutes along every direction from here, made to only ever grow, so the ground never folds over itself
-  let p = new Float32Array(RA * RR)
+  const seen = (u, v) => {
+    const [i, j] = [Math.floor(((u - u0) / w) * G), Math.floor(((v - v0) / h) * G)]
+    return i >= 0 && j >= 0 && i < G && j < G ? many[j * G + i] : 0
+  }
+  // Minutes along every direction from here. The ground must not fold over itself, so they may only grow:
+  // where a place further on is reached sooner, the stretch between is averaged, streets counting for more than hills.
+  const least = far / RR / 800
+  const p = new Float32Array(RA * RR)
   for (let a = 0; a < RA; a++) {
     const [c, s] = [Math.cos((a / RA) * 2 * Math.PI), Math.sin((a / RA) * 2 * Math.PI)]
-    const ray_ = Array.from({ length: RR }, (_, i) => sample(start.w[0] + c * (i / RR) * far, start.w[1] + s * (i / RR) * far))
-    ray_[0] = 0
-    const up_ = ray_.slice()
-    const down = ray_.slice()
-    const least = far / RR / 800
-    for (let i = 1; i < RR; i++) up_[i] = Math.max(up_[i], up_[i - 1] + least)
-    for (let i = RR - 2; i >= 0; i--) down[i] = Math.min(down[i], down[i + 1] - least)
-    for (let i = 0; i < RR; i++) p[a * RR + i] = Math.max(0, (up_[i] + down[i]) / 2)
-    // the map ends somewhere; nothing past it may come closer than an hour
+    const runs = []
+    let last = 0
+    for (let i = 1; i < RR; i++) {
+      const [u, v] = [start.w[0] + (c * i * far) / RR, start.w[1] + (s * i * far) / RR]
+      const k = seen(u, v)
+      if (k) last = i
+      let run = { t: sample(u, v) - i * least, k: 0.02 + Math.min(k, 6), n: 1 }
+      while (runs.length && runs.at(-1).t > run.t) {
+        const b = runs.pop()
+        run = { t: (b.t * b.k + run.t * run.k) / (b.k + run.k), k: b.k + run.k, n: b.n + run.n }
+      }
+      runs.push(run)
+    }
+    let i = 1
+    for (const r_ of runs) for (let n = 0; n < r_.n; n++, i++) p[a * RR + i] = Math.max(0, r_.t) + i * least
+    // the map ends somewhere; past the last street the ground is drawn out until an hour is full
     const wall = Math.min(c > 0 ? (u0 + w - start.w[0]) / c : (u0 - start.w[0]) / c, s > 0 ? (v0 + h - start.w[1]) / s : (v0 - start.w[1]) / s) / (far / RR) - 2
     const short = 64 - p[a * RR + Math.min(RR - 1, Math.max(0, wall | 0))]
-    if (short > 0) for (let i = 0; i < RR; i++) p[a * RR + i] += short * clamp((i / wall - 0.55) / 0.45, 0, 1.5) ** 2
+    if (short > 0) for (let i = 0; i < RR; i++) p[a * RR + i] += short * clamp((i - last) / Math.max(1, wall - last), 0, 1.5)
   }
-  for (let n = 0; n < 14; n++) {
+  for (let n = 0; n < 5; n++) {
     const o = p.slice()
-    for (let a = 0; a < RA; a++) for (let i = 1; i < RR - 1; i++) p[a * RR + i] = (o[((a + 1) % RA) * RR + i] + o[((a + RA - 1) % RA) * RR + i] + o[a * RR + i - 1] + o[a * RR + i + 1] + 2 * o[a * RR + i]) / 6
+    for (let a = 0; a < RA; a++) for (let i = 1; i < RR - 1; i++) p[a * RR + i] = (o[((a + 1) % RA) * RR + i] + o[((a + RA - 1) % RA) * RR + i] + 2 * o[a * RR + i] + (i > 3 ? o[a * RR + i - 1] + o[a * RR + i + 1] : 2 * o[a * RR + i])) / 6
   }
   return p
 }
@@ -442,9 +489,41 @@ const lay = (p) => {
   }
   return out
 }
+// Below only the stations count: each lies exactly as far out as it takes to get there, the floor follows the nearest ones.
+function layStations(mins) {
+  const { u0, v0, g, nu, nv } = world.head
+  const [w, h] = [(nu - 1) * g, (nv - 1) * g]
+  const pins = [[...start.w, shape.mid[0] - start.w[0], shape.mid[1] - start.w[1]]]
+  for (const s of city.st) {
+    const d = [s.w[0] - start.w[0], s.w[1] - start.w[1]]
+    const l = Math.hypot(...d)
+    if (l < 60 || !Number.isFinite(mins[s.n])) continue
+    const to = (Math.min(58, mins[s.n]) / 60) * reachOf(Math.atan2(d[1], d[0]))
+    pins.push([...s.w, shape.mid[0] + (d[0] / l) * to - s.w[0], shape.mid[1] + (d[1] / l) * to - s.w[1]])
+  }
+  const out = new Float32Array(G * G * 2)
+  for (let k = 0; k < G * G; k++) {
+    const [u, v] = [u0 + (((k % G) + 0.5) / G) * w, v0 + ((((k / G) | 0) + 0.5) / G) * h]
+    let [a, b, all] = [0, 0, 0]
+    for (const p of pins) {
+      const near = 1 / ((u - p[0]) ** 2 + (v - p[1]) ** 2 + 900) ** 1.25
+      a += p[2] * near
+      b += p[3] * near
+      all += near
+    }
+    out[2 * k] = a / all
+    out[2 * k + 1] = b / all
+  }
+  return out
+}
 const busField = (h) => {
   const j = jamAt(h)
-  polar = pullOf(city.minutes(start.n, { bus: true, wait: 8 + 6 * j, slower: 1.02 + 0.88 * j, shut: shut() }))
+  const how = (k) => ({ bus: true, wait: 8 + 6 * k, slower: 1.02 + 0.88 * k, shut: shut() })
+  mins.bus = city.minutes(start.n, how(j))
+  // the same with empty streets, to know what the traffic takes
+  const key = `${start.n} ${closed.map((c) => c.w).join()}`
+  if (key !== mins.key) [mins.free, mins.key] = [city.minutes(start.n, how(0)), key]
+  polar = pullOf(mins.bus)
   return lay(polar)
 }
 const load = (tex, f) => {
@@ -458,13 +537,15 @@ const swing = { t: 1 }
 function refield() {
   const next = busField(day.h)
   const was = field ?? next
+  words()
   gsap.killTweensOf(swing)
   swing.t = 0
   gsap.to(swing, { t: 1, duration: calm.matches ? 0 : 0.7, ease: 'power2.out', onUpdate: () => load(model.uWarp.value, (field = next.map((x, i) => was[i] + (x - was[i]) * swing.t))) })
 }
 function fields_() {
   if (time.t === 0 && !time.on) return
-  load(under.uWarp.value, lay(pullOf(city.minutes(start.n, { metro: true }))))
+  mins.metro = city.minutes(start.n, { metro: true })
+  load(under.uWarp.value, layStations(mins.metro))
   field = busField(day.h)
   load(model.uWarp.value, field)
 }
@@ -479,6 +560,11 @@ function reshape(on) {
 }
 
 // ---------- words on the sides ----------
+// the part of the city the traffic takes furthest away from you
+function lost() {
+  const by = areas.slice(0, 18).filter((a) => inside(a.w)).map((a) => [a, mins.bus ? Math.round(mins.bus[a.n] - mins.free[a.n]) : 0]).filter((x) => Number.isFinite(x[1])).sort((a, b) => b[1] - a[1])[0]
+  return by?.[1] >= 8 ? T.worst(say(by[0]), by[1]) : T.tellTime
+}
 let list = [] // what the search has found
 let picked = 0
 let box = null // the field being typed in
@@ -509,7 +595,7 @@ function words() {
   const [b, m_] = [trip?.bus, trip?.sure]
   if (trip && !gsap.isTweening(clock)) $('say').textContent = `${say(start)} – ${say(trip.end)}. ${b ? `${b.low}–${b.high}${T.takes(T.byBus)}` : T.busNone}. ${m_ ? `${m_.high}${T.takes(trip.feet ? T.byFoot : T.byMetro)}` : T.metroNone}.`
   $('tell').textContent = document.body.classList.contains('shutting') ? T.tellShut
-    : time.on ? T.tellTime
+    : time.on ? lost()
     : trip && day.arrive ? T.tellArrive
     : b && m_ && !trip.feet ? T.versus(b.low, b.high, m_.high)
     : trip ? ''
@@ -593,11 +679,13 @@ addEventListener('pointerup', (e) => {
   if (o.what === 'turn' && !o.moved) {
     const t = touch(o.x, o.y)
     if (t?.part === 'city' && $('shutter').ariaPressed === 'true') {
-      const was = trip?.bus?.high
+      const old = trip?.bus
+      const was = old?.high
       closeAt(t.q)
       if (trip) again()
       for (const c of closed) c.cost = 0
-      if (was && trip.bus) closed.at(-1).cost = trip.bus.high - was
+      if (was && trip.bus && closed.length) closed.at(-1).cost = trip.bus.high - was
+      if (old && trip.bus && trip.bus.high > was) haunt(old)
       if (time.on) refield()
     } else if (t?.part === 'city') go(spotAt(t.q))
   }
@@ -652,7 +740,7 @@ $('when').onclick = () => {
   if (trip) again()
   else words()
 }
-const known = [...new Map([...city.st.map((s) => ({ ...place(s.en), kind: 'metro' })), ...city.places, ...city.stops.map(([ka, u, v, n]) => ({ ka, w: [u, v], n, kind: 'stop' }))].map((p) => [tidy(p.ka).replace(/^მეტრო /, ''), p]).reverse()).values()].reverse().filter((p) => p.ka && inside(p.w))
+const known = [...new Map([...city.st.map((s) => ({ ...place(s.en), kind: 'metro' })), ...city.places, ...city.stops.map(([ka, u, v, n]) => ({ ka, w: [u, v], n, kind: 'stop' }))].map((p) => [tidy(p.ka).replace(/^მეტრო /, ''), p]).reverse()).values()].reverse().filter((p) => /[\u10d0-\u10fa]/.test(p.ka) && inside(p.w))
 const search = openFinder(known)
 const first = ['Rustaveli', 'State University', 'Didube', 'Station Square 1', 'Varketili']
 function show() {
@@ -722,10 +810,11 @@ const free = (x, y, w, h) => {
   boxes.push([x, y, w, h])
   return true
 }
-function label(p, text, { back, front = '#fff', px = 15, stem = 0, w = 650, must, halo }) {
-  if (!p[2]) return
+function label(p, text, { back, front = '#fff', px = 15, stem = 0, w = 650, must, halo, more = '' }) {
+  if (!p[2] || (!must && (p[0] < 30 || p[0] > innerWidth - 30))) return
   ink.font = `${w} condensed ${px}px "Noto Georgian", sans-serif`
-  const wide_ = ink.measureText(text).width + (back ? 20 : 0)
+  const own = ink.measureText(text).width
+  const wide_ = own + (more ? ink.measureText(more).width + 5 : 0) + (back ? 20 : 0)
   const x = clamp(p[0] - wide_ / 2, 8, innerWidth - wide_ - 8)
   let y = p[1] - stem - px * (back ? 1.7 : 0.5)
   if (!free(x - 3, y - 2, wide_ + 6, px * (back ? 1.7 : 1.1) + 4) && !must) return
@@ -747,13 +836,18 @@ function label(p, text, { back, front = '#fff', px = 15, stem = 0, w = 650, must
   }
   ink.textBaseline = 'middle'
   if (halo) {
-    ink.strokeStyle = 'rgba(16,26,78,.75)'
-    ink.lineWidth = 5
+    ink.strokeStyle = halo === true ? 'rgba(14,22,70,.82)' : halo
+    ink.lineWidth = 4.5
     ink.lineJoin = 'round'
     ink.strokeText(text, x + (back ? 10 : 0), y + px * (back ? 0.88 : 0.55))
+    if (more) ink.strokeText(more, x + own + 5, y + px * 0.55)
   }
   ink.fillStyle = front
   ink.fillText(text, x + (back ? 10 : 0), y + px * (back ? 0.88 : 0.55))
+  if (more) {
+    ink.fillStyle = YELLOW
+    ink.fillText(more, x + own + 5, y + px * 0.55)
+  }
   return true
 }
 function noEntry(p) {
@@ -768,6 +862,7 @@ function noEntry(p) {
   ink.fillRect(p[0] - 5, p[1] - 1.6, 10, 3.2)
 }
 const V2 = new THREE.Vector3()
+const NONE = new Set()
 let closeUp = false
 const whereAt = (w, t, all) => {
   const at = t * (w.legs.at(-1).t1 / all)
@@ -814,6 +909,16 @@ function names() {
     $('when').hidden = tall > 90 || tall < 0
     $('when').style.transform = `translate(-50%, 0) translate(${p[0].toFixed(1)}px, ${(p[1] + 3).toFixed(1)}px)`
   }
+  // what the parts of the city are called, and in the time view how far off they are
+  if (!trip && hand.distance > 2600 && (time.t < 0.02 || time.t > 0.8)) {
+    const minutes = time.t > 0.8 ? mins.bus : null
+    for (const a of hand.distance > 24000 ? areas.slice(0, 20) : areas) {
+      if (Math.hypot(a.w[0] - start.w[0], a.w[1] - start.w[1]) < 900) continue
+      const far = minutes && Math.round(minutes[a.n])
+      const plus = far && far - Math.round(mins.free[a.n])
+      label(above(a.w, 60), far ? `${say(a)} ${far}` : say(a), { more: plus > 4 ? `+${plus}` : '', px: px - (phone() ? 0.5 : 1), w: 700, halo: true })
+    }
+  }
   if (hand.distance < 6500 && time.t < 0.01) {
     // down among the houses it is names you need: stations first, then squares, then stops
     const c = hand.getTarget(V2)
@@ -837,21 +942,30 @@ function names() {
   const ends = rides(trip).flatMap((x) => [x[0], x.at(-1)])
   const done = new Set()
   for (const s of city.st) {
-    const p = below(s.w, SPLIT + 120)
-    boxes.push([p[0] - 11, p[1] - 9, 22, 18])
+    // nothing is written across a hall
+    const { ends: [a, b], y } = metro.hallAt(city.st.indexOf(s))
+    const [p, q] = [below(a, y), below(b, y)]
+    if (!p[2] || !q[2]) continue
+    const n = Math.min(12, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 24) + 1)
+    for (let i = 0; i < n; i++) boxes.push([p[0] + ((q[0] - p[0]) * i) / Math.max(1, n - 1) - 9, p[1] + ((q[1] - p[1]) * i) / Math.max(1, n - 1) - 8, 18, 16])
   }
   for (const i of [...ends, ...city.st.keys()]) {
     const s = city.st[i]
     const name = say({ ...s, ka: s.ka.replace(/ \d$/, '') })
     if (done.has(name)) continue
     done.add(name)
-    const p = below(s.w, SPLIT + 200)
+    const room = metro.hallAt(i)
+    const [a, b] = room.ends
+    const p = below([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], room.y)
     if (touch(p[0], p[1])?.part !== 'base') continue
     const main = ends.includes(i)
-    const o = { px: main ? px : px - 2, w: main ? 750 : 500, front: main ? '#fff' : 'rgba(214,223,255,.95)' }
+    const far = time.t > 0.8 && !trip && mins.metro ? ` ${Math.round(mins.metro[s.n])}` : ''
+    const big = innerHeight / (2 * Math.tan((cam.fov * Math.PI) / 360) * Math.max(1, cam.position.distanceTo(V.set(s.w[0], SPLIT, -s.w[1])))) // pixels in a metre there
+    const [r, long] = [room.wide * big, 3.3 * room.wide * big]
+    const o = { px: (main ? px : px - 2) + clamp((r - 20) / 8, 0, 12), w: main ? 750 : 550, front: main ? '#fff' : 'rgba(224,231,255,.98)', halo: 'rgba(37,56,140,.9)' }
     ink.font = `${o.w} condensed ${o.px}px "Noto Georgian", sans-serif`
-    const side = ink.measureText(name).width / 2 + 17
-    for (const [x, y] of [[0, 1.75], [side, 0.5], [-side, 0.5], [0, -0.75]]) if (label([p[0] + x, p[1] + px * y, p[2]], name, o)) break
+    const side = ink.measureText(name + far).width / 2 + 17
+    for (const [x, y] of [[0, r + 24], [0, -r - 8], [side + r, 8], [-side - r, 8], [side + long, 8], [-side - long, 8]]) if (label([p[0] + x, p[1] + y, p[2]], name + far, o)) break
   }
   ink.globalAlpha = 1
 }
@@ -873,7 +987,9 @@ function frame(ms, blind) {
   lidAt.uMid.value.z = lift
   if (brimmed !== time.t || stale) edge()
   metro.lift(lift)
-  metro.move(ms / 1000)
+  metro.move(dt, hand.distance, metre())
+  hand.getTarget(V2)
+  traffic.move(dt, hand.distance, jamAt(day.h), closed.length ? shut() : NONE, [V2.x, -V2.z])
   details.update(ms / 1000, hand.distance)
   dim(dusk(day.h), calm.matches ? null : dt)
   cam.updateMatrixWorld()
@@ -884,6 +1000,7 @@ function frame(ms, blind) {
   block.dial.face(toCam, null)
   for (const c of closed) for (const g of c.lines) g.userData.own.uW.value = Math.max(6, 5 * metre())
   const m = metre()
+  for (const g of ghost) g.userData.own.uW.value = Math.max(4, 6 * m)
   for (const g of lines) {
     const { l, w } = g.userData.leg
     const all = w.legs.at(-1).t1
@@ -926,7 +1043,7 @@ if (still) {
   await world.done
   last = 0
   window.page = {
-    hand, go, raise, reshape, setHour, closeAt, again, leave, known, home, place, above, up, time, touch, clock, opening, day, closed,
+    hand, go, raise, reshape, areas, mins, city, warp: (q) => warpAt(model.uWarp.value, q, 1), reachOf, shape, traffic, setHour, closeAt, again, leave, known, home, place, above, up, time, touch, clock, opening, day, closed,
     get trip() {
       return trip
     },

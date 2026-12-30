@@ -81,6 +81,7 @@ export async function buildings({ head, p }, mat, group, rest) {
       const n = p.n[b]
       const [fu, fv, lo, h, base] = [p.fu[b], p.fv[b], p.lo[b], p.h[b], p.b[b]]
       const mark = [(b * 137) & 255, p.wc[b], p.rc[b], p.kind[b]]
+      const high = [...mark.slice(0, 3), mark[3] + 16] // the upper end of a wall
       const s = o
       const flat = []
       let [u, v] = [fu, fv]
@@ -94,7 +95,7 @@ export async function buildings({ head, p }, mat, group, rest) {
         pos.set([u, v, base + y, y], (s + j) * 4)
         pos.set([u, v, base + h, h], (s + n + j) * 4)
         tag.set(mark, (s + j) * 4)
-        tag.set(mark, (s + n + j) * 4)
+        tag.set(high, (s + n + j) * 4)
         lim[0] = Math.min(lim[0], u)
         lim[1] = Math.min(lim[1], v)
         lim[2] = Math.max(lim[2], u)
@@ -121,7 +122,7 @@ export async function buildings({ head, p }, mat, group, rest) {
       for (let j = 0; j < p.xn[b]; j++, x++, o++) {
         const y = h + p.xh[x]
         pos.set([fu + p.xu[x], fv + p.xv[x], base + y, y], o * 4)
-        tag.set(mark, o * 4)
+        tag.set(high, o * 4)
         peak = Math.max(peak, y)
       }
       if (p.tn[b]) for (const end = t + p.tn[b] * 3; t < end; t++) ix[k++] = s + n + p.tri[t]
@@ -231,7 +232,7 @@ export function trees({ head, p, height }, many) {
     at.set([u, height(u, v), -v, (i * 0.6180339) % 1], i * 4)
   }
   const where = new THREE.InstancedBufferAttribute(at, 4)
-  return [new THREE.IcosahedronGeometry(1, 0), new THREE.OctahedronGeometry(1, 0)].map((s) => {
+  return [new THREE.IcosahedronGeometry(1, 1), new THREE.OctahedronGeometry(1, 0)].map((s) => {
     const geo = new THREE.InstancedBufferGeometry()
     geo.setAttribute('position', s.getAttribute('position'))
     geo.setAttribute('normal', s.getAttribute('normal'))

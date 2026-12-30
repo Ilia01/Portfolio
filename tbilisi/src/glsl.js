@@ -34,7 +34,7 @@ vec3 air(vec3 c, vec3 p){
   vec2 o = bend(vec2(p.x, -p.z)) - uMid.xy;
   float r = length(o), t = r / (cutAt(p) + r) * 4.;
   float w = max(abs(dFdx(r)), abs(dFdy(r))) / 1900., d = abs(fract(t + .5) - .5);
-  return mix(c, vec3(3.2, 3.1, 2.9), smoothstep(w * 1.7, w * .5, d) * uRings * step(.5, t));
+  return mix(c, vec3(3.2, 3.1, 2.9), smoothstep(w * 1.7, w * .5, d) * uRings * step(.5, t) * step(t, 3.5));
 }
 vec4 show(vec3 c){
   c = c * (1. + c * .16) / (1. + c * .78) * 1.12;

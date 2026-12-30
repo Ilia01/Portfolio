@@ -27,7 +27,14 @@ nav > * { display: grid; place-items: center; min-height: 40px; color: inherit; 
 nav > *:hover, #tools button:hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px }
 #note { position: absolute; right: 4vw; top: 70px; width: min(420px, 90vw); padding: 16px 18px; background: #131f5c; color: #fff; font-size: 16px; pointer-events: auto; z-index: 3 }
 [hidden] { display: none !important }
-.close #ends, .close nav, .close #tools, .close #tell { background: #e3e9f1; box-shadow: 0 0 0 12px #e3e9f1 }
+/* down in the streets only what you need there stays */
+.close :is(nav, #tools p, #when), .close:not(.shutting) #tell { opacity: 0; visibility: hidden }
+.close #ends { background: #e3e9f1; box-shadow: 0 0 0 12px #e3e9f1 }
+.close #tools { display: flex; gap: 8px }
+.close #tools p { display: none }
+.close #tools button { background: #e3e9f1; padding: 0 16px }
+.close #tools [aria-pressed=true] { background: #131f5c; color: #fff; box-shadow: none }
+.close #tell { background: #131f5c; color: #fff; padding: 10px 14px }
 :focus-visible { outline: 3px solid #ffc21a; outline-offset: 3px }
 #tools { position: absolute; right: 4vw; bottom: 22px; display: grid; gap: 4px; justify-items: end }
 #tools p { display: flex; gap: 20px }

@@ -108,6 +108,7 @@ export async function openDetails(world, city) {
   const seat = cabins.getAttribute('at')
   seat.setUsage(THREE.DynamicDrawUsage)
   return {
+    areas: d.areas,
     wires: ropes,
     update(now, distance) {
       fine.visible = distance < 5200
