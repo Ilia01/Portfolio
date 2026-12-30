@@ -99,8 +99,19 @@ and that blind is the real page. He lands on the real input.
 - With reduced motion there's no film, the page just shows the final picture.
 - Sound is on. Browsers keep a page quiet until the first click, tap or key, so it joins in then (`speaker.ts`). Once
   someone turns it off it stays off, on every page.
-
 - A column is one thing on the page. If it does several things one after another they share the column.
+
+### The desk
+
+Everything round the sheet is his furniture, drawn with his brush. The plan is in `design/studio.md`.
+
+- The paper comes off a roller, and the scenes are paper tabs clipped to it.
+- The picture hangs from two cords (`hung.tsx`). Another scene rolls it up and lets it down with the new one on it.
+- The crank plays the sheet and turns as fast as the speed says.
+- The red pencil marks the row that is shown. It can be picked up anywhere on the frame numbers and put down
+  somewhere else in the window.
+- While a bar is dragged he hangs on the end of it (`helper.tsx`), except under a finger, where nobody would see him.
+- Lines only get redrawn while someone is on them. Numbers, code and the dots never move.
 
 ## The shoot
 
@@ -165,8 +176,9 @@ again afterwards, the page has the first recording built in.
 
 ## Rebuilding assets
 
-- `design/ink/make.ts` writes the border and line SVGs with the same brush that draws the character. Shoti's navy
-  parts are in there too, with `-navy` on the end.
+- `design/ink/make.ts` writes the border and line SVGs with the same brush that draws the character, and `sheet.ts`
+  the furniture. Shoti's navy parts have `-navy` on the end.
+- `design/letters` makes the `Brush` font and the big words on canvas. It has a README of its own.
 - `design/film-sound/sound.py` makes the soundtrack from `events.json`, the film's cue list.
 - `design/film-sound/sprite.py` makes the single sounds. The order has to match `NAMES` in `lib/sack/score.ts`.
 - `design/film-sound/props.py` makes the props and what he does with them, out of recordings. Same rule, `PROPS`.
@@ -181,4 +193,4 @@ again afterwards, the page has the first recording built in.
 Chromium at 1440, 1920, 820, 390 and 320 px wide, and a phone in landscape. Keyboard, skip, paste, bad links,
 playback, editing, replay and reduced motion. Shoti also without JavaScript and with the sound file missing.
 
-Still to test: Safari, Firefox, real phones, and recording an outside site from the page itself.
+Still to test: Safari, Firefox and real phones.

@@ -403,12 +403,21 @@
   .ez-sheet ul > li:nth-child(n) > .ez-film {
     margin-left: 0;
   }
+  /* ten across, or two rows of five */
   .ez-film ol li {
-    width: min(72px, (100vw - 2 * var(--edge) - 84px) / 5);
+    width: min(72px, (100vw - 2 * var(--edge) - 84px) / 10);
   }
   .ez-film a {
     font-size: 10px;
     white-space: normal;
+  }
+}
+@media (max-width: 720px) {
+  .ez-film ol {
+    max-width: 374px;
+  }
+  .ez-film ol li {
+    width: min(72px, (100vw - 2 * var(--edge) - 84px) / 5);
   }
 }
 @media (max-width: 520px) {

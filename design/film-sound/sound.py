@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Soundtrack synthesiser for the flour-sack film.
+"""Makes the soundtrack of the flour sack film.
 
     python sound.py events.json out.wav
 
-Everything is synthesised (numpy/scipy), seeded and deterministic.
+Every sound is made here with numpy and scipy, and comes out the same each time.
 48 kHz stereo 24-bit PCM, about -18.5 LUFS integrated, true peak <= -1 dBTP.
 All timing is read from events.json (time = f / 24).
 """
@@ -163,7 +163,7 @@ def boing(midi, rng, dur=0.9, depth=2.2, big=False, rise=0.0):
 
 
 # voices
-# Each voice returns mono (n,) or stereo (n,2); the dispatcher normalises
+# Each voice returns mono (n,) or stereo (n,2); premix() evens out
 # its peak, applies v * type gain, pans and sends to the room.
 def v_thud(e, rng):
     v = e["v"]
@@ -945,7 +945,7 @@ def premix(ev, only=None, solo=None, room=True):
         fn, gdb, snd = VOICES[typ]
         rng = np.random.default_rng([SEED, idx, int(round(e["f"] * 100))])
         f = float(e["f"])
-        # editorial decisions
+        # some sounds step aside for others
         if typ == "fall" and any(0 <= sf - (f + e.get("n", 0)) <= 3 for sf in slams):
             report.append(f"dropped fall @f{f:g} (kept silent before the slam)")
             continue

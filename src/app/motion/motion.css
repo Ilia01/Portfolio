@@ -1403,6 +1403,35 @@ body:has(.ms)::after {
     padding-inline: 7px;
   }
 }
+@media (max-width: 360px) {
+  .op-top,
+  .ez-top,
+  .ms-top {
+    font-size: 13px;
+  }
+  .op-top nav,
+  .ms-top nav,
+  .ez-top nav {
+    gap: 10px;
+  }
+  .op-top a,
+  .ez-top a {
+    white-space: nowrap;
+  }
+}
+/* a phone on its side: the note makes room for the sound */
+@media (max-height: 460px) and (orientation: landscape) {
+  .op-controls > * {
+    font-size: 19px;
+  }
+  .op-form p {
+    left: max(220px, calc(var(--x) + 74 * var(--u)));
+    max-width: 440px;
+    padding: 8px 14px 8px 12px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+}
 /* landscape phones are too short for a pinned preview */
 @media (max-width: 899px) and (max-height: 520px) {
   .ms-view {

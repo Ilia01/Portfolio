@@ -217,7 +217,7 @@ export const Column = memo(function Column({
                 role="slider"
                 tabIndex={selected ? 0 : -1}
                 aria-orientation="vertical"
-                aria-label={`${m.name}: ${which === "start" ? "starts at" : "ends at"}`}
+                aria-label={`${m.name.replace(/[,.:;]+$/, "")}: ${which === "start" ? "starts at" : "ends at"}`}
                 aria-valuemin={0}
                 aria-valuemax={max}
                 aria-valuenow={now}

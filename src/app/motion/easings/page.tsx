@@ -14,6 +14,7 @@ import type { Mode } from "@/lib/sack/ease/stage";
 import { curveIn } from "@/lib/sack/ease/svg";
 import { Top } from "@/components/motion/top";
 import "../motion.css";
+import { card } from "../card";
 import { archivo } from "../type";
 import "./easings.css";
 
@@ -22,6 +23,10 @@ export const metadata: Metadata = {
   description:
     "Every GSAP easing performed by a flour sack at exactly the timing of the curve, with the code for GSAP and for CSS.",
   alternates: { canonical: "https://motion.iliagoginashvili.com/easings" },
+  ...card(
+    "Easings, acted out",
+    "Every GSAP easing, performed by a flour sack.",
+  ),
 };
 
 const CSS = Object.fromEntries(
@@ -68,7 +73,7 @@ const ACTING: Record<string, Record<Mode, string>> = {
   },
   back: {
     in: "He takes a few steps back the wrong way, then runs from A through B and out of the picture.",
-    out: "He runs in fast, can't stop at B, teeters a little way past it and steps back.",
+    out: "He runs in fast, can’t stop at B, teeters a little way past it and steps back.",
     inOut:
       "He steps back first, runs, overshoots B, teeters and steps back to it.",
   },

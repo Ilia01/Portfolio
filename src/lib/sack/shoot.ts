@@ -264,7 +264,7 @@ export class Shoot {
     };
   }
 
-  /* ---------- getting about ---------- */
+  /* getting about */
 
   /** Runs along the field to a place, leaning into it and skidding to a stop. */
   run(
@@ -476,7 +476,7 @@ export class Shoot {
     };
   }
 
-  /* ---------- the steps ---------- */
+  /* the steps */
 
   begin(host: string, from: number) {
     this.on = true;
@@ -827,7 +827,7 @@ export class Shoot {
     return this.on;
   }
 
-  /* ---------- line ---------- */
+  /* line */
 
   lineX(i: number, n: number) {
     const { R, board } = this,
@@ -867,24 +867,24 @@ export class Shoot {
     });
   }
 
-  /* ---------- camera ---------- */
+  /* camera */
 
   wait(n: number): Clip {
     const p = { ...this.raw };
     return { len: n, pose: () => p };
   }
 
-  /* ---------- open ---------- */
+  /* open */
 
-  /* ---------- watch ---------- */
+  /* watch */
 
-  /* ---------- scroll ---------- */
+  /* scroll */
 
-  /* ---------- timing ---------- */
+  /* timing */
 
   tick = 0;
 
-  /* ---------- done ---------- */
+  /* done */
 
   wordsUp() {
     this.floor.words.forEach((w, i) => {
@@ -1091,9 +1091,9 @@ export class Shoot {
     return this.hide;
   }
 
-  /* ---------- waiting ---------- */
+  /* waiting */
 
-  /* ---------- one still for each step ---------- */
+  /* one still for each step */
 
   /** Puts everything where it is once a step has been acted out. */
   settle() {
@@ -1246,7 +1246,7 @@ export class Shoot {
     this.settle();
   }
 
-  /* ---------- drawing ---------- */
+  /* drawing */
 
   private ticked = 0;
   counting() {

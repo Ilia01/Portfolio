@@ -93,7 +93,7 @@
   background-image: var(--under-3);
 }
 .ms-undo {
-  color: var(--red);
+  color: #b01f12;
   background-image: var(--under-red-1);
 }
 
