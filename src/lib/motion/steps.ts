@@ -20,6 +20,8 @@ export type Why =
 /** What the form tells the character. */
 export type Told =
   | { t: "typed" | "press" }
+  /** called off before it was done */
+  | { t: "drop" }
   | { t: "sent"; host: string }
   | { t: "step"; step: Step; progress: number }
   /** a small picture of the page, scrolled to y */
