@@ -1,27 +1,37 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import {
-  mkdir,
-  readdir,
-  readFile,
-  stat,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { del, get, head, list, put } from "@vercel/blob";
+import { AwsClient } from "aws4fetch";
 
-/** Where recordings are kept so their links work. Blob storage on Vercel, a folder everywhere else. */
+/**
+ * Where recordings are kept so their links work: a private S3 bucket (Backblaze B2), or a folder when it runs on my
+ * machine. The bucket has a rule of its own that deletes files after 30 days.
+ */
 
-export const DAYS = 30;
+const DAYS = 30;
 const MOST = 15e6;
 const old = (at: Date) => Date.now() - at.getTime() > DAYS * 864e5;
 
+const { MOTION_BUCKET, MOTION_BUCKET_KEY, MOTION_BUCKET_SECRET } = process.env;
 const folder = process.env.VERCEL ? undefined : process.env.MOTION_SHELF;
-const blob = !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
-export const open = blob || !!folder;
+/** MOTION_BUCKET is a full address, https://s3.<region>.backblazeb2.com/<bucket> */
+const bucket =
+  MOTION_BUCKET && MOTION_BUCKET_KEY && MOTION_BUCKET_SECRET
+    ? new AwsClient({
+        accessKeyId: MOTION_BUCKET_KEY,
+        secretAccessKey: MOTION_BUCKET_SECRET,
+        service: "s3",
+        region: new URL(MOTION_BUCKET).hostname.split(".")[1] ?? "us-east-1",
+        retries: 2,
+      })
+    : undefined;
 
-const name = (id: string) => `sheets/${id}`;
+const ask = (id: string, init?: RequestInit) =>
+  bucket!.fetch(`${MOTION_BUCKET}/${id}`, {
+    ...init,
+    signal: AbortSignal.timeout(20_000),
+  });
 const file = (id: string) => path.join(folder!, id);
 
 /** gsap.com-Jx0c… The site is only there for whoever reads the link, the rest can't be guessed. */
@@ -33,59 +43,47 @@ const newId = (url: string) =>
       0,
       60,
     )}-${randomBytes(12).toString("base64url").replace(/[-_]/g, "0")}`;
-export const isId = (id: string) =>
-  /^[a-z0-9.-]{1,60}-[A-Za-z0-9]{16}$/.test(id);
+const isId = (id: string) => /^[a-z0-9.-]{1,60}-[A-Za-z0-9]{16}$/.test(id);
 
-export async function keep(url: string, bytes: Uint8Array) {
-  if (!open || bytes.length > MOST) return;
+/** Keeps a packed recording and answers with its id, or nothing when there's nowhere to keep it. */
+export async function keep(url: string, bytes: Uint8Array<ArrayBuffer>) {
+  if (!(bucket || folder) || bytes.length > MOST) return;
   const id = newId(url);
-  if (blob)
-    await put(name(id), Buffer.from(bytes), {
-      access: "private",
-      contentType: "application/octet-stream",
-      addRandomSuffix: false,
+  if (bucket) {
+    const r = await ask(id, {
+      method: "PUT",
+      body: bytes,
+      headers: { "content-type": "application/octet-stream" },
     });
-  else {
+    if (!r.ok) throw new Error(`the bucket said ${r.status}`);
+  } else {
     await mkdir(folder!, { recursive: true });
     await writeFile(file(id), bytes);
   }
   return id;
 }
 
+/** From the bucket, unless it isn't there or its time is up. */
+async function fetched(id: string, method: "GET" | "HEAD") {
+  const r = await ask(id, { method });
+  if (r.status === 404) return;
+  if (!r.ok) throw new Error(`the bucket said ${r.status}`);
+  return old(new Date(r.headers.get("last-modified")!)) ? undefined : r;
+}
+
 /** Whether a link still has something behind it. */
 export async function has(id: string) {
-  if (!open || !isId(id)) return false;
-  try {
-    const at = blob
-      ? (await head(name(id))).uploadedAt
-      : (await stat(file(id))).mtime;
-    return !old(at);
-  } catch {
-    return false;
-  }
+  if (!isId(id)) return false;
+  if (bucket) return !!(await fetched(id, "HEAD"));
+  if (!folder) return false;
+  return stat(file(id)).then(
+    (f) => !old(f.mtime),
+    () => false,
+  );
 }
 
 export async function take(id: string): Promise<BodyInit | undefined> {
-  if (!(await has(id))) return;
-  if (!blob) return new Uint8Array(await readFile(file(id)));
-  const r = await get(name(id), { access: "private" });
-  return r?.stream ?? undefined;
-}
-
-let swept = 0;
-/** Throws out what's past its time. Listing costs, so at most once a day. */
-export async function sweep() {
-  if (!open || Date.now() - swept < 864e5) return;
-  swept = Date.now();
-  if (blob) {
-    let cursor: string | undefined;
-    do {
-      const page = await list({ prefix: "sheets/", cursor });
-      const gone = page.blobs.filter((b) => old(b.uploadedAt));
-      if (gone.length) await del(gone.map((b) => b.url));
-      cursor = page.cursor;
-    } while (cursor);
-  } else
-    for (const f of await readdir(folder!).catch(() => []))
-      if (old((await stat(file(f))).mtime)) await unlink(file(f));
+  if (!isId(id)) return;
+  if (bucket) return (await fetched(id, "GET"))?.body ?? undefined;
+  if (await has(id)) return new Uint8Array(await readFile(file(id)));
 }

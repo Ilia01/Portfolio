@@ -1,6 +1,5 @@
-import { after } from "next/server";
 import { pack } from "@/lib/motion/pack";
-import { keep, sweep } from "@/lib/motion/shelf";
+import { keep } from "@/lib/motion/shelf";
 import type { Step, Why } from "@/lib/motion/steps";
 import { Failed, recordLink } from "../../../../motion-worker/live";
 
@@ -123,7 +122,6 @@ export async function POST(request: Request) {
     },
     cancel: () => gone.abort(),
   });
-  after(() => sweep().catch((e) => console.error("sweep:", e.message)));
   return new Response(body, {
     headers: {
       "content-type": "application/x-ndjson; charset=utf-8",

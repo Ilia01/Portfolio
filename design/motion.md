@@ -42,14 +42,15 @@ one. Steps and reasons are listed in `src/lib/motion/steps.ts`, what the page sa
 
 ### Links to recordings
 
-Every finished recording is packed into one file (`pack.ts`, about 0.3 to 3 MB) and put on a shelf (`shelf.ts`): Vercel
-Blob when `BLOB_READ_WRITE_TOKEN` is there, or the folder in `MOTION_SHELF` when it runs on my machine. Without either
-the page works the same, there's just no link to copy.
+Every finished recording is packed into one file (`pack.ts`, about 0.3 to 3 MB) and put on a shelf (`shelf.ts`): a
+private Backblaze B2 bucket through its S3 interface, or the folder in `MOTION_SHELF` when it runs on my machine. Without
+either the page works the same, there's just no link to copy. Any other S3 bucket works too.
 
+- `MOTION_BUCKET` is the bucket's full address (`https://s3.<region>.backblazeb2.com/<bucket>`), `MOTION_BUCKET_KEY` and
+  `MOTION_BUCKET_SECRET` an application key that can read and write that one bucket.
+- The bucket needs a lifecycle rule: hide after 30 days, delete a day later. The page also refuses anything older.
 - `/r/<site>-<16 random characters>` opens it. The pages aren't indexed and the files aren't public.
-- After 30 days the link stops working, and the file goes the next time somebody records something.
 - What was changed on the sheet travels after the `#` (`hash.ts`), so it isn't stored and never reaches the server.
-- The free plan allows 2,000 writes and lists a month. A recording needs one, plus one for the daily clean-up.
 
 The page is at `motion.iliagoginashvili.com`, `next.config.ts` sends that host to `/motion`.
 

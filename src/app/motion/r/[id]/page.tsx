@@ -19,7 +19,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function Recording({ params }: Props) {
   const { id } = await params;
-  if (!(await has(id))) notFound();
+  // when the storage doesn't answer the sheet itself says so
+  if (!(await has(id).catch(() => true))) notFound();
   return (
     <div className={`ms ${archivo.variable}`}>
       <header className="ms-top">
