@@ -402,8 +402,12 @@ async function record(
         y += step
       )
         ys.push(Math.round(Math.min(y, H)));
+      // going down once more to see what follows the scroll takes a while, so some of the time is kept for that
+      const forStops = budget - (follow ? Math.min(11000, budget * 0.33) : 0);
+      let one = 0;
       for (const [k, y] of ys.entries()) {
-        if (y <= 0 || Date.now() - t0 > budget) break;
+        const began = Date.now();
+        if (y <= 0 || began - t0 + one * 0.6 > forStops) break;
         onStep(
           { at: "scroll", n: k + 1, of: ys.length },
           0.3 + (0.55 * k) / ys.length,
@@ -436,6 +440,7 @@ async function record(
         f = await run(stay * hz, quiet * hz);
         await look(y);
         await shoot(y, f0 + Math.round(skip * hz), f - 1, { scan, end });
+        one = Date.now() - began;
       }
       // Nothing to scroll: some pages take the wheel and move themselves.
       if (H <= 40 && ys.length === 0) {
@@ -454,7 +459,7 @@ async function record(
           // it doesn't listen, or it has come to its end
           if ((await p.evaluate(() => __moved())) - before < 3) break;
           await look(0);
-          await shoot(0, f0, f - 1);
+          await shoot(0, f0, f - 1, { wheel: k + 1 });
         }
       }
       if (follow && H > 40 && Date.now() - t0 < budget) {

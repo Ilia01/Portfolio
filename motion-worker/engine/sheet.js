@@ -569,6 +569,7 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
     };
     scenes.push({
       y: Math.round(sc.y),
+      wheel: sc.wheel,
       by: scroll ? "scroll" : undefined,
       from: scroll ? Math.round(t0 * rec.pace) : undefined,
       pace: scroll ? rec.pace : undefined,

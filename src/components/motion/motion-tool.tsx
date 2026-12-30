@@ -60,9 +60,11 @@ const say = (s: Scene, t: number) =>
 const nameOf = (s: Scene) =>
   s.by === "scroll"
     ? `${s.from} to ${Math.round(s.from! + s.length * s.pace!)} px`
-    : s.y === 0
-      ? "Top"
-      : `${s.y} px`;
+    : s.wheel
+      ? `${["One", "Two", "Three"][s.wheel - 1]} down`
+      : s.y === 0
+        ? "Top"
+        : `${s.y} px`;
 /** The numbers down the side: frames, or px in a scene the scroll drives. */
 const rowName = (s: Scene, f: number) =>
   s.by === "scroll"

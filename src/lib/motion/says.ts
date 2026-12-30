@@ -7,7 +7,7 @@ export function stepSays(s: Step): string {
         ? "One person is ahead of you."
         : `${s.place} people are ahead of you.`;
     case "camera":
-      return "Getting the camera out. This takes about half a minute.";
+      return "Getting the camera out. This takes up to a minute.";
     case "open":
       return "Opening the page.";
     case "watch":

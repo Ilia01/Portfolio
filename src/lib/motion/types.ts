@@ -127,6 +127,8 @@ export type Motion = {
 
 export type Scene = {
   y: number;
+  /** how many turns of the wheel in, on a page that doesn't scroll but takes the wheel itself */
+  wheel?: number;
   /** set when the scroll drives it. Then a second stands for `pace` px, counted from `from` px down the page */
   by?: "scroll";
   from?: number;
