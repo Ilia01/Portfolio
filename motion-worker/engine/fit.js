@@ -1,4 +1,4 @@
-// Turns a sampled track into: start, duration, from, to, easing.
+// Finds the easing behind one movement: start, duration, from, to and the curve in between.
 const P = Math.PI,
   inout = (f) => (x) => (x < 0.5 ? f(2 * x) / 2 : 1 - f(2 - 2 * x) / 2),
   out = (f) => (x) => 1 - f(1 - x);
@@ -35,7 +35,7 @@ const NAMED = {
   ...fam("circ", (x) => 1 - Math.sqrt(Math.max(0, 1 - x * x))),
   ...fam("back", backIn(1.70158)),
   ...fam("bounce", (x) => 1 - bo(1 - x)),
-  "elastic.out": elOut(1, 0.3),
+  ...fam("elastic", (x) => 1 - elOut(1, 0.3)(1 - x)),
 };
 const bez = (a, b, c, d) => (x) => {
   if (x <= 0) return 0;
@@ -196,24 +196,15 @@ function segments(T, hz, gap = 5) {
   }
   return S;
 }
-function fit(seg, hz) {
+/** `noise` is how far off the samples themselves can be, as a part of the whole movement: colours come in whole steps. */
+function fit(seg, hz, noise = 0) {
   const { v } = seg,
     n = v.length,
     from = v[0],
     to = v[n - 1],
     range = Math.max(...v) - Math.min(...v);
   if (Math.abs(to - from) < range * 0.05)
-    return {
-      kind: "returns",
-      start: seg.t0,
-      dur: (n - 1) / hz,
-      from,
-      to,
-      peak: v.reduce(
-        (a, b) => (Math.abs(b - from) > Math.abs(a - from) ? b : a),
-        from,
-      ),
-    };
+    return { kind: "returns", start: seg.t0, dur: (n - 1) / hz, from, to };
   const p = v.map((x) => (x - from) / (to - from)),
     D = (n - 1) / hz,
     idx =
@@ -222,7 +213,7 @@ function fit(seg, hz) {
         : p.map((_, i) => i);
   // last frame that is still measurably short of its final value: the motion ends after it
   let q1 = n - 1;
-  while (q1 > 0 && Math.abs(1 - p[q1]) < 3e-5) q1--;
+  while (q1 > 0 && Math.abs(1 - p[q1]) < 3e-5 + noise * 1.5) q1--;
   const E1 = q1 / hz;
   // every other sample is enough while searching
   const some = idx.length > 40 ? idx.filter((_, i) => i % 2 === 0) : idx;
@@ -231,7 +222,7 @@ function fit(seg, hz) {
       d < D * 0.5 ||
       d > D * 1.9 ||
       s < -0.5 * D ||
-      s > 0.04 + D * 0.05 ||
+      s > Math.max(0.04, 1.2 / hz) + D * 0.05 ||
       s + d < E1
     )
       return 9;
@@ -274,7 +265,6 @@ function fit(seg, hz) {
     }
     L.push({
       spec: { t: "named", n: k },
-      ease: k,
       rms: b[0],
       start: b[1][0],
       dur: b[1][1],
@@ -283,7 +273,7 @@ function fit(seg, hz) {
   }
   L.sort((a, b) => a.rms - b.rms);
   let best = L[0];
-  if (best.rms > 0.0008) {
+  if (best.rms > 0.0008 + noise) {
     // no named ease matches: free cubic-bezier, then back/elastic with parameters, then a spring
     const c = [];
     const clip = ([a, , cc]) => a < 0 || a > 1 || cc < 0 || cc > 1;
@@ -319,10 +309,6 @@ function fit(seg, hz) {
       if (c.some((q) => q.rms < 2e-5)) break;
       c.push({
         spec: { t: "bezier", p: r[1].slice(2).map((q) => +q.toFixed(3)) },
-        ease: `cubic-bezier(${r[1]
-          .slice(2)
-          .map((q) => +q.toFixed(2))
-          .join(", ")})`,
         rms: r[0],
         start: r[1][0],
         dur: r[1][1],
@@ -342,7 +328,6 @@ function fit(seg, hz) {
         );
         c.push({
           spec: { t: "back", m: nme, s: +r[1][2].toFixed(3) },
-          ease: `back.${nme}(${r[1][2].toFixed(2)})`,
           rms: r[0],
           start: r[1][0],
           dur: r[1][1],
@@ -365,7 +350,6 @@ function fit(seg, hz) {
             a: +r[1][2].toFixed(3),
             p: +r[1][3].toFixed(3),
           },
-          ease: `elastic.out(${r[1][2].toFixed(2)}, ${r[1][3].toFixed(2)})`,
           rms: r[0],
           start: r[1][0],
           dur: r[1][1],
@@ -391,7 +375,6 @@ function fit(seg, hz) {
           Z = r[1][1];
         c.push({
           spec: { t: "spring", w: +r[1][0].toFixed(3), z: +Z.toFixed(3) },
-          ease: `spring(stiffness ${(W * W).toFixed(0)}, damping ${(2 * Z * W).toFixed(1)})`,
           rms: r[0],
           start: r[1][2],
           dur: D,
@@ -400,9 +383,10 @@ function fit(seg, hz) {
       }
     }
     c.sort((a, b) => a.rms - b.rms);
-    if (c[0].rms < best.rms * 0.7) best = c[0];
+    if (c[0].rms < best.rms * 0.7 && c[0].rms < best.rms - noise * 0.3)
+      best = c[0];
   }
-  if (best.rms > 0.01)
+  if (best.rms > 0.01 + noise)
     return {
       kind: "unexplained",
       start: seg.t0,
@@ -411,190 +395,163 @@ function fit(seg, hz) {
       to,
       rms: best.rms,
     }; // never present a bad fit as an answer
+  best = tidy(best, (E, s, d) => err(E, s, d), hz, noise);
   return {
     kind: "tween",
     start: seg.t0 + best.start,
     dur: best.dur,
     from,
     to,
-    ease: best.ease,
     spec: best.spec,
     rms: best.rms,
     E: best.E,
-    alt: L.slice(0, 3).map((l) => [l.ease, +l.rms.toFixed(4)]),
   };
 }
-const sig = (v) => {
-  const f = v[0],
-    d = v[v.length - 1] - f;
-  if (!d) return null;
-  const n = v.length;
-  let k = n + ":";
-  for (let i = 1; i < 12; i++)
-    k += ((v[Math.round((i * (n - 1)) / 12)] - f) / d).toFixed(3) + ",";
-  return k;
-};
-/** Places where one move may end and the next begin: turning points and sudden changes of speed. */
-function corners(v, most = 8) {
-  const range = Math.max(...v) - Math.min(...v),
-    d = v.slice(1).map((x, i) => x - v[i]),
-    C = [];
-  for (let i = 3; i < v.length - 4; i++) {
-    const before = (d[i - 2] + d[i - 3]) / 2,
-      after = (d[i + 1] + d[i + 2]) / 2,
-      bend = Math.abs(after - before),
-      // how much the speed was already changing on either side
-      usual =
-        Math.abs(d[i - 2] - d[i - 3]) + Math.abs(d[i + 2] - d[i + 1]) + 1e-9;
-    const turn = d[i - 1] * d[i] <= 0 && before * after < 0;
-    if (turn || bend > usual * 2.5)
-      C.push({ i, w: bend / range + (turn ? 0.02 : 0) });
-  }
-  const kept = [];
-  for (const c of C.sort((a, b) => b.w - a.w))
-    if (kept.length < most && kept.every((k) => Math.abs(k - c.i) > 3))
-      kept.push(c.i);
-  return kept.sort((a, b) => a - b);
-}
-/** Reads a movement that no single easing fits as the fewest moves, one after another, that do fit. */
-function split(seg, hz, budget) {
-  const { v, t0 } = seg,
-    at = [0, ...corners(v), v.length - 1],
-    n = at.length;
-  if (n < 3 || budget.fits < (n * (n - 1)) / 2) return null;
-  const best = Array(n).fill(null);
-  best[0] = [];
-  for (let b = 1; b < n; b++)
-    for (let a = 0; a < b; a++) {
-      if (!best[a] || at[b] - at[a] < 4 || (a === 0 && b === n - 1)) continue;
-      if (best[b] && best[b].length <= best[a].length + 1) continue;
-      const part = { t0: t0 + at[a] / hz, v: v.slice(at[a], at[b] + 1) };
-      budget.fits--;
-      const r = fit(part, hz);
-      if (r.kind === "tween") best[b] = [...best[a], [part, r]];
+/** The ones CSS has words for, and the ones everybody copies from the same few pages. */
+const KNOWN = [
+  [0.25, 0.1, 0.25, 1],
+  [0, 0, 0.58, 1],
+  [0.42, 0, 1, 1],
+  [0.42, 0, 0.58, 1],
+  [0.4, 0, 0.2, 1],
+  [0.16, 1, 0.3, 1],
+  [0.22, 1, 0.36, 1],
+  [0.76, 0, 0.24, 1],
+];
+/** What someone would have typed: 0.8 and not 0.8013, back.out(1.7) and not 1.6978. Only where it fits as well. */
+function tidy(b, err, hz, noise) {
+  const near = (v, steps) =>
+    steps.map((q) => +(Math.round(v / q) * q).toFixed(4));
+  // the start may shift by a frame, that's as well as it can be seen anyway
+  const settle = (E, s, d) => {
+    let best = [9, s];
+    for (let k = -8; k <= 8; k++) {
+      const q = s + k / 8 / hz,
+        e = err(E, q, d);
+      if (e < best[0]) best = [e, q];
     }
-  const got = best[n - 1],
-    long = got && got.map(([p]) => (p.v.length - 1) / hz);
-  // many tiny pieces fit anything, and explain nothing
-  if (!got || Math.max(...long) < 0.15 || v.length / hz / got.length < 0.1)
-    return null;
-  return got;
-}
-/**
- * `only` keeps it to the elements with these numbers. After `ms` it stops looking for easings, and the rest is
- * played back from its samples.
- */
-function analyse(rec, only, ms = Infinity) {
-  const t0 = Date.now();
-  const out = [],
-    budget = { fits: 900 },
-    cache = new Map();
-  for (const [k, T] of Object.entries(rec.tracks)) {
-    const [i, prop] = k.split("|");
-    if (only && !only.has(+i)) continue;
-    const base = { el: rec.els[i].name, text: rec.els[i].text, i: +i, prop },
-      S = segments(T, rec.hz),
-      known = new Map(),
-      loops = [];
-    for (let a = 0; a < S.length; a++) {
-      const s = S[a];
-      if (s.jump) {
-        out.push({
-          ...base,
-          kind: "jump",
-          start: s.t0,
-          from: s.v[0],
-          to: s.v[1],
-        });
-        continue;
-      }
-      const key = sig(s.v);
-      let r = known.get(s) || (key && cache.get(key));
-      if (r)
-        r = {
-          ...r,
-          start: s.t0 + r.lead,
-          from: s.v[0],
-          to: s.v[s.v.length - 1],
-        };
-      else {
-        r =
-          Date.now() - t0 > ms
-            ? {
-                kind: "unexplained",
-                start: s.t0,
-                dur: (s.v.length - 1) / rec.hz,
-                from: s.v[0],
-                to: s.v[s.v.length - 1],
-              }
-            : fit(s, rec.hz);
-        const parts =
-          r.kind !== "tween" &&
-          Date.now() - t0 < ms &&
-          split(s, rec.hz, budget);
-        if (parts) {
-          S.splice(a--, 1, ...parts.map(([part]) => part));
-          for (const [part, q] of parts)
-            known.set(part, { ...q, lead: q.start - part.t0 });
-          continue;
-        }
-        if (key) cache.set(key, { ...r, lead: r.start - s.t0 });
-      }
-      const L = loops.find(
-        (l) =>
-          Math.abs(l.dur - r.dur) < 0.03 &&
-          l.ease === r.ease &&
-          Math.abs(l.from - r.from) < l.span * 0.02 &&
-          Math.abs(l.to - r.to) < l.span * 0.02,
-      );
-      if (L) {
-        L.repeats = (L.repeats || 1) + 1;
-        continue;
-      }
-      const o = { ...base, ...r, span: Math.max(...s.v) - Math.min(...s.v) };
-      delete o.lead;
-      loops.push(o);
-      out.push(o);
+    return best;
+  };
+  const enough = (e) => e < b.rms * 1.4 + 4e-4 + noise * 0.2;
+  const t = b.spec.t;
+  const other =
+    t === "bezier"
+      ? [
+          ...KNOWN.map((p) => ({ t, p })),
+          ...[0.05, 0.01].map((q) => ({
+            t,
+            p: b.spec.p.map((v) => near(v, [q])[0]),
+          })),
+        ]
+      : t === "back"
+        ? [0.5, 0.1].map((q) => ({ ...b.spec, s: near(b.spec.s, [q])[0] }))
+        : t === "elastic"
+          ? [0.1, 0.05].map((q) => ({
+              t,
+              a: Math.max(1, near(b.spec.a, [q])[0]),
+              p: near(b.spec.p, [q])[0] || q,
+            }))
+          : [];
+  for (const spec of other) {
+    const E = curve(spec);
+    // clearly another curve
+    if (KNOWN.includes(spec.p) && err(E, b.start, b.dur) > 0.05 + b.rms)
+      continue;
+    const r = nm(
+      ([s, d]) => err(E, s, d),
+      [b.start, b.dur],
+      [1 / hz, b.dur * 0.02],
+      60,
+    );
+    if (enough(r[0])) {
+      b = { ...b, spec, E, rms: r[0], start: r[1][0], dur: r[1][1] };
+      break;
     }
   }
-  const by = new Map();
-  for (const o of out)
-    if (o.kind === "tween") {
-      const k = o.i;
-      by.has(k) ? by.get(k).push(o) : by.set(k, [o]);
+  if (t !== "spring")
+    for (const d of near(b.dur, [0.5, 0.1, 0.05, 0.01])) {
+      if (!d || Math.abs(d - b.dur) > Math.max(1.5 / hz, b.dur * 0.02))
+        continue;
+      const [e, s] = settle(b.E, b.start, d);
+      if (enough(e)) {
+        b = { ...b, dur: d, start: s, rms: e };
+        break;
+      }
     }
-  for (const g of by.values())
-    for (const o of g)
-      for (const q of g)
-        if (
-          q !== o &&
-          Math.abs(q.start - o.start) < 2 / rec.hz &&
-          q.dur > o.dur * 1.01 &&
-          q.dur < o.dur * 1.35
-        ) {
-          let e = 0;
-          for (let x = 0; x <= 1.0001; x += 0.02) {
-            const t = x * q.dur;
-            e = Math.max(
-              e,
-              Math.abs(q.E(x) - (t >= o.dur ? 1 : o.E(t / o.dur))),
-            );
-          }
-          if (e < 0.012)
-            Object.assign(o, {
-              start: q.start,
-              dur: q.dur,
-              ease: q.ease,
-              spec: q.spec,
-              E: q.E,
-            });
-        }
-  return out.sort((a, b) => a.start - b.start);
+  return b;
+}
+/** The function behind a description of an easing. The page has the same one in src/lib/motion/ease.ts */
+function curve(e) {
+  if (e.t === "named") return NAMED[e.n];
+  if (e.t === "bezier") return bez(...e.p);
+  if (e.t === "back")
+    return e.m === "out"
+      ? out(backIn(e.s))
+      : e.m === "inOut"
+        ? inout(backIn(e.s))
+        : backIn(e.s);
+  if (e.t === "elastic") return elOut(e.a, e.p);
+  if (e.t === "spring") return spring(e.w, e.z);
+  // GSAP counts the resting places, so steps(8) changes 8 times and holds the last one too
+  if (e.t === "steps")
+    return (x) => Math.min(e.n, Math.floor(x * (e.n + 1) + 1e-6)) / e.n;
+  return through(e.p);
+}
+/** A smooth line through points x0, y0, x1, y1… */
+function through(p) {
+  const n = p.length / 2,
+    X = (i) => p[2 * i],
+    Y = (i) => p[2 * i + 1],
+    m = [...Array(n)].map((_, i) => {
+      const a = Math.max(0, i - 1),
+        b = Math.min(n - 1, i + 1);
+      return (Y(b) - Y(a)) / (X(b) - X(a));
+    });
+  return (x) => {
+    if (x <= X(0)) return Y(0);
+    if (x >= X(n - 1)) return Y(n - 1);
+    let i = 0;
+    while (x > X(i + 1)) i++;
+    const h = X(i + 1) - X(i),
+      t = (x - X(i)) / h,
+      t2 = t * t,
+      t3 = t2 * t;
+    return (
+      (2 * t3 - 3 * t2 + 1) * Y(i) +
+      (t3 - 2 * t2 + t) * h * m[i] +
+      (3 * t2 - 2 * t3) * Y(i + 1) +
+      (t3 - t2) * h * m[i + 1]
+    );
+  };
+}
+/** A curve that has no name, as few points as it takes to stay within `close` of it. */
+function trace(v, close = 0.004, most = 22) {
+  const n = v.length - 1,
+    keep = [0, n],
+    at = () => keep.flatMap((i) => [+(i / n).toFixed(4), +v[i].toFixed(4)]);
+  for (;;) {
+    const f = through(at());
+    let worst = 0,
+      w = -1;
+    for (let i = 1; i < n; i++) {
+      const e = Math.abs(f(i / n) - v[i]);
+      if (e > worst && !keep.includes(i)) {
+        worst = e;
+        w = i;
+      }
+    }
+    if (worst <= close || keep.length >= most || w < 0) return at();
+    keep.push(w);
+    keep.sort((a, b) => a - b);
+  }
 }
 module.exports = {
-  analyse,
   fit,
   segments,
+  dense,
+  curve,
+  trace,
+  through,
   NAMED,
   bez,
   spring,

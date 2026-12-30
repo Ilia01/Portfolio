@@ -1,0 +1,87 @@
+<!doctype html><meta charset="utf8" /><style>
+  body {
+    margin: 0;
+    font: 16px sans-serif;
+  }
+  [data-id],
+  i {
+    display: block;
+  }
+  .t {
+    width: 60px;
+    height: 22px;
+    background: #345;
+    margin: 4px;
+  }
+  section {
+    height: 900px;
+    position: relative;
+    box-sizing: border-box;
+    padding: 40px;
+  }
+  b {
+    display: block;
+    width: 200px;
+    height: 90px;
+    margin: 14px 0;
+    background: #a63;
+  }
+  i {
+    width: 30px;
+    height: 18px;
+    background: #373;
+    display: inline-block;
+    margin: 2px;
+  }
+  [data-id="seen"] {
+    opacity: 0;
+    transform: translateY(40px);
+    transition:
+      opacity 0.6s cubic-bezier(0.25, 0.1, 0.25, 1),
+      transform 0.6s cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+  [data-id="seen"].in {
+    opacity: 1;
+    transform: none;
+  }
+</style>
+<body>
+  <section id="top"></section>
+  <section data-id="sec1" id="sec1">
+    <div class="t" data-id="par"></div>
+    <div class="t" data-id="scrub"></div>
+    <div class="t" data-id="lag"></div>
+  </section>
+  <section data-id="sec2" id="sec2" class="cards">
+    <div class="t" data-id="reveal" style="margin-top: 300px"></div>
+    <div class="list"></div>
+    <div class="stack"></div>
+    <div class="t" data-id="seen" style="margin-top: 120px"></div>
+  </section>
+  <section data-id="sec3" id="sec3" style="overflow: hidden">
+    <div
+      data-id="track"
+      style="width: 2600px; height: 300px; background: #ccd"
+    ></div>
+  </section>
+  <section></section>
+</body>
+<script>
+  const T = document.getElementById("top");
+  for (const i of "fade grow yoyo spin beat blur clip poly colour skew flip steps wide odd".split(
+    " ",
+  ))
+    T.insertAdjacentHTML("beforeend", `<div class=t data-id="${i}"></div>`);
+  for (const [c, n] of [
+    ["mid", 7],
+    ["back", 5],
+    ["far", 4],
+  ])
+    T.insertAdjacentHTML(
+      "beforeend",
+      `<div class=row-${c}>${`<i class=${c}></i>`.repeat(n)}</div>`,
+    );
+  document.querySelector(".stack").innerHTML = "<b class=card></b>".repeat(4);
+  document.querySelector(".list").innerHTML = "<i class=item></i>".repeat(5);
+</script>
+<script src="hard.bundle.js"></script>

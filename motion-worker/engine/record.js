@@ -30,7 +30,11 @@ async function open(browsers, options) {
     }
   }
 }
-// Records a page as a list of scenes: the load, then one per scroll stop.
+/** How far one step of the slow scroll goes, and how many of its pixels count as a second on the sheet. */
+const PACE = 450;
+const FILTERS =
+  /^(blur|brightness|contrast|grayscale|saturate|sepia|invert|hue-rotate)$/;
+// Records a page as a list of scenes: the load, one per scroll stop, then whatever follows the scroll.
 async function record(
   url,
   {
@@ -40,6 +44,8 @@ async function record(
     hz = 120,
     stops = true,
     maxStops = 6,
+    // look for what follows the scroll, in at most this many places
+    follow = 3,
     layers = false,
     maxLayers = 36,
     // seconds to watch after each scroll, and how long nothing may move before moving on
@@ -126,11 +132,26 @@ async function record(
         [n, still, 1000 / hz, keep, Math.round(hz / 24)],
       );
     const scenes = [];
-    const shoot = async (y, f0, f1) => {
-      const sc = { y, f0, f1, width, height, layers: [], images: {} };
+    // draws 3D once, for the picture
+    const develop = async () => {
+      await p.evaluate(async () => {
+        __clock.draw(true);
+        __clock.step(0);
+        await __clock.breathe(30);
+        __clock.draw(false);
+      });
+    };
+    const shoot = async (y, f0, f1, more) => {
+      const sc = { y, f0, f1, width, height, layers: [], images: {}, ...more };
       scenes.push(sc);
       if (!layers) return;
-      sc.layers = await p.evaluate(pick, { f0, f1, max: maxLayers });
+      sc.layers = await p.evaluate(pick, {
+        f0,
+        f1,
+        max: maxLayers,
+        swept: sc.by === "scroll" ? sc.only : undefined,
+      });
+      delete sc.only;
       if (keep) {
         sc.drawings = await p.evaluate(
           (ids) => __takeDrawings(ids),
@@ -160,7 +181,7 @@ async function record(
           dy = tall ? -y : past(y, end, height),
           out = dx !== 0 || dy !== 0;
         const k = await p.evaluate(
-          ([i, out]) => {
+          ([i, out, whole]) => {
             const root = document.documentElement,
               e = document.querySelector(`[data-mx="${i}"]`),
               set = (k, v) => e.style.setProperty(k, v, "important");
@@ -170,6 +191,7 @@ async function record(
             // photographed whole: the recording says how much of it shows, and when
             const s = getComputedStyle(e);
             if (s.opacity !== "1") set("opacity", "1");
+            for (const k of whole) set(k, "none");
             if (parseFloat(s.strokeDashoffset)) set("stroke-dashoffset", "0");
             if (!out) return 1;
             const a = e.getBoundingClientRect();
@@ -177,7 +199,14 @@ async function record(
             // the layer may sit inside something scaled
             return (e.getBoundingClientRect().x - a.x) / 100 || 1;
           },
-          [l.i, out],
+          [
+            l.i,
+            out,
+            [
+              l.props.includes("clip") && "clip-path",
+              l.props.some((p) => FILTERS.test(p)) && "filter",
+            ].filter(Boolean),
+          ],
         );
         // the layer slides along, the part of the window that is photographed stays
         const photo = async (left, top, w, h) => {
@@ -241,7 +270,13 @@ async function record(
       });
     };
     onStep({ at: "watch" }, 0.15);
+    const gl = await p.evaluate(() =>
+      [...document.querySelectorAll("canvas")].some(
+        (c) => c.width * c.height > 1e4,
+      ),
+    );
     const look = async (y) => {
+      if (gl) await develop();
       if (!onShot) return;
       const full = await p.screenshot({ type: "jpeg", quality: 80 });
       onShot(await sharp(full).resize(720).jpeg({ quality: 72 }).toBuffer(), y);
@@ -255,6 +290,106 @@ async function record(
     let f = await run((intro - early) * hz);
     await look(0);
     await shoot(0, 0, f - 1);
+    let swept;
+    /** Goes down the page slowly, waiting at every step until things settle, and reads what has changed. */
+    const sweep = async (far) => {
+      const step = Math.min(90, Math.max(45, Math.ceil(far / 90))),
+        n = Math.floor(far / step);
+      const found = await p.evaluate(
+        async ([step, n, late]) => {
+          const go = async (y) => {
+            scrollTo({ top: y, behavior: "instant" });
+            dispatchEvent(new Event("scroll"));
+            await __clock.breathe(12);
+          };
+          const wait = async (ms) => {
+            for (let t = 0; t < ms; t += 100) __clock.step(100);
+            await __clock.breathe(0);
+          };
+          const S = __sweep;
+          S.start();
+          await go(0);
+          await wait(2500);
+          S.restless(true);
+          // whatever still moves up here moves by itself
+          for (let k = 0; k < 3; k++) {
+            await wait(300);
+            S.ignore(S.restless());
+          }
+          const real = __clock.real.now();
+          let k = 0;
+          for (; k <= n; k++) {
+            await go(k * step);
+            await wait(900);
+            S.restless(true);
+            for (let j = 0; j < 8; j++) {
+              await wait(200);
+              const still = S.restless();
+              if (!still.length) break;
+              if (j === 7) S.ignore(still);
+            }
+            S.read(k);
+            if (__clock.real.now() - real > late) break;
+          }
+          return { frames: k, linked: S.done(), pins: S.pins() };
+        },
+        [step, n, Math.max(4000, Math.min(12000, budget - (Date.now() - t0)))],
+      );
+      swept = { step, hz: PACE / step, ...found };
+      const list = Object.entries(found.linked).map(([k, [a, b]]) => ({
+        i: +k.split("|")[0],
+        a: a * step,
+        b: b * step,
+      }));
+      // as few places to stop at as it takes to see all of them at work
+      const each = new Map();
+      for (const l of list) {
+        const e = each.get(l.i);
+        if (e) {
+          e.a = Math.min(e.a, l.a);
+          e.b = Math.max(e.b, l.b);
+        } else each.set(l.i, l);
+      }
+      let left = [...each.values()];
+      for (let k = 0; left.length && k < follow; k++) {
+        const fits = (y) =>
+          left.filter((l) => {
+            const mid = (l.a + l.b) / 2;
+            return Math.abs(mid - y) < height * 0.45;
+          });
+        const best = left
+          .map((l) => Math.round(Math.min((l.a + l.b) / 2, far)))
+          .map((y) => [fits(y).length, y])
+          .sort((a, b) => b[0] - a[0] || a[1] - b[1])[0];
+        const mine = fits(best[1]);
+        if (!mine.length) break;
+        left = left.filter((l) => !mine.includes(l));
+        const y = best[1];
+        await p.evaluate(async (y) => {
+          scrollTo({ top: y, behavior: "instant" });
+          dispatchEvent(new Event("scroll"));
+          await __clock.breathe(30);
+          for (let t = 0; t < 2500; t += 100) __clock.step(100);
+          await __clock.breathe(30);
+        }, y);
+        if (gl) await develop();
+        await shoot(
+          y,
+          Math.floor(Math.min(...mine.map((l) => l.a)) / step),
+          Math.min(
+            found.frames,
+            Math.ceil(Math.max(...mine.map((l) => l.b)) / step),
+          ),
+          { by: "scroll", at: y / step, only: mine.map((l) => l.i) },
+        );
+      }
+      await p.evaluate(async () => {
+        scrollTo({ top: 0, behavior: "instant" });
+        dispatchEvent(new Event("scroll"));
+        await __clock.breathe(30);
+        for (let t = 0; t < 1500; t += 100) __clock.step(100);
+      });
+    };
     if (stops) {
       const H = await p.evaluate(
         () => document.documentElement.scrollHeight - innerHeight,
@@ -262,26 +397,63 @@ async function record(
       const step = Math.max(height * 0.75, 1);
       const ys = [];
       for (let y = step; y < H + step && ys.length < maxStops; y += step)
-        ys.push(Math.min(y, H));
+        ys.push(Math.round(Math.min(y, H)));
       for (const [k, y] of ys.entries()) {
         if (y <= 0 || Date.now() - t0 > budget) break;
         onStep(
           { at: "scroll", n: k + 1, of: ys.length },
           0.3 + (0.55 * k) / ys.length,
         );
+        // Down in small steps, so it shows at which point each animation is set off. Observers only notice when the
+        // browser gets to draw, hence the short breaks.
         const f0 = f - 1;
-        await p.evaluate(async (y) => {
-          scrollTo({ top: y, behavior: "instant" });
-          dispatchEvent(new Event("scroll"));
-          await __clock.breathe(60);
-        }, y);
+        const { end, scan } = await p.evaluate(
+          async ([y, dt]) => {
+            const from = scrollY,
+              scan = [];
+            for (let k = 1; k <= 15; k++) {
+              scrollTo({
+                top: from + ((y - from) * k) / 15,
+                behavior: "instant",
+              });
+              dispatchEvent(new Event("scroll"));
+              await __clock.breathe(18);
+              scan.push([window.__f, Math.round(scrollY)]);
+              for (let j = 0; j < 3; j++) {
+                __clock.step(dt);
+                await __clock.breathe(0);
+                __sample(window.__f++);
+              }
+            }
+            return { end: window.__f, scan: [[scan[0][0] - 1, from], ...scan] };
+          },
+          [y, 1000 / hz],
+        );
         f = await run(stay * hz, quiet * hz);
         await look(y);
-        await shoot(y, f0 + Math.round(skip * hz), f - 1);
+        await shoot(y, f0 + Math.round(skip * hz), f - 1, { scan, end });
+      }
+      if (follow && H > 40 && Date.now() - t0 < budget) {
+        onStep({ at: "follow" }, 0.82);
+        const far = Math.min(H, (ys.at(-1) ?? 0) + height * 1.5);
+        await sweep(far);
       }
     }
     onStep({ at: "timing" }, 0.9);
     const dump = await p.evaluate(() => __dump());
+    // where everything that moved lies on the page, to tell what set it off
+    const who = new Set(
+      [...Object.keys(dump.tracks), ...Object.keys(swept?.linked || {})].map(
+        (k) => +k.split("|")[0],
+      ),
+    );
+    const places =
+      stops && layers
+        ? await p.evaluate(
+            (list) => Object.fromEntries(list.map((i) => [i, __places(i)])),
+            [...who],
+          )
+        : {};
     return {
       url,
       title,
@@ -292,6 +464,14 @@ async function record(
       marks: scenes.map((s) => ({ frame: s.f0, y: s.y })),
       scenes,
       ...dump,
+      swept: swept && {
+        ...swept,
+        tracks: dump.swept,
+        still: dump.sweptStill,
+        els: dump.els,
+      },
+      pace: PACE,
+      places,
     };
   } finally {
     await b.close();

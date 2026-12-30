@@ -1,11 +1,11 @@
 // Runs in the page once a scene has settled. Works out which elements moved, and prepares each one
 // to be photographed alone so the interface can replay it with different timing.
-module.exports.pick = ({ f0, f1, max }) => {
+module.exports.pick = ({ f0, f1, max, swept }) => {
   const moved = new Map();
-  const T = window.__tracks;
+  const T = swept ? window.__swept : window.__tracks;
   for (const k in T) {
     const [i, p] = k.split("|");
-    if (p.startsWith("clip")) continue;
+    if (swept && !swept.includes(+i)) continue;
     const S = T[k];
     let v0,
       lo = Infinity,
@@ -22,15 +22,20 @@ module.exports.pick = ({ f0, f1, max }) => {
       lo = Math.min(lo, v0);
       hi = Math.max(hi, v0);
     }
-    if (
-      hi - lo >
-      (p === "opacity" || p === "dash"
-        ? 0.02
-        : p.startsWith("scale")
-          ? 0.003
-          : 0.4)
-    )
-      (moved.get(+i) || moved.set(+i, []).get(+i)).push(p);
+    const name = p.split(":")[0],
+      enough =
+        /^(opacity|dash|brightness|contrast|saturate|grayscale|sepia|invert)$/.test(
+          name,
+        )
+          ? 0.02
+          : /^(scale|skew)/.test(name)
+            ? 0.003
+            : /^(blur|spacing)$/.test(name)
+              ? 0.1
+              : 0.4;
+    if (hi - lo <= enough) continue;
+    const props = moved.get(+i) || moved.set(+i, []).get(+i);
+    if (!props.includes(name)) props.push(name);
   }
   const W = innerWidth,
     H = innerHeight,
@@ -54,7 +59,7 @@ module.exports.pick = ({ f0, f1, max }) => {
     const end = ["x", "y"].map((p) => at(p, f1, 0)),
       size = ["scaleX", "scaleY"].map((p) => at(p, f1, 1));
     const r = { x: 0, y: 0, r: W, b: H };
-    for (let f = f0; f <= f1; f += 5) {
+    for (let f = f0; f <= f1; f += swept ? 1 : 5) {
       const kx = size[0] / (at("scaleX", f, 1) || 1),
         ky = size[1] / (at("scaleY", f, 1) || 1),
         x = ox + at("x", f, 0) - end[0],
@@ -177,6 +182,8 @@ module.exports.pick = ({ f0, f1, max }) => {
       tag: e.tagName.toLowerCase(),
       cls: e.getAttribute("class") || "",
       path: cssPath(e),
+      up: window.__els[i].up,
+      ways: window.__ways(e),
       svg: e instanceof SVGElement,
     });
   }

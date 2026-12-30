@@ -157,6 +157,29 @@
         } else ct.set.call(a, o.at);
       }
   };
+  // 3D is drawn by the processor here, half a second for some frames, and nobody looks while things are being
+  // measured. So nothing gets drawn until a picture is taken.
+  let drawing = false;
+  for (const C of [
+    window.WebGLRenderingContext,
+    window.WebGL2RenderingContext,
+    window.ANGLEInstancedArrays,
+  ])
+    for (const k of [
+      "drawArrays",
+      "drawElements",
+      "drawArraysInstanced",
+      "drawElementsInstanced",
+      "drawRangeElements",
+      "drawArraysInstancedANGLE",
+      "drawElementsInstancedANGLE",
+    ]) {
+      const f = C?.prototype[k];
+      if (f)
+        C.prototype[k] = function (...a) {
+          if (drawing) return f.apply(this, a);
+        };
+    }
   let holding = true;
   (function hold() {
     if (!holding) return;
@@ -194,6 +217,11 @@
       for (const f of q.values()) run(f, t);
       seek(0);
     },
+    draw(on) {
+      drawing = on;
+    },
+    /** What the browser itself is animating right now. */
+    targets: () => [...own.keys()].map((a) => a.effect?.target),
     breathe: (ms) => new Promise((r) => R.st(r, ms)),
   };
 })();

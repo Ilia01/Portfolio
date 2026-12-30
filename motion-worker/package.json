@@ -5,8 +5,8 @@
   "description": "Opens a page on a controlled clock and measures how it moves. Uses the browser and sharp installed for the site.",
   "main": "live.js",
   "scripts": {
-    "build:fixture": "esbuild test/entry.js --bundle --outfile=test/bundle.js --log-level=error",
-    "test": "npm run build:fixture && node test/score.js && node test/guard.js && node test/ease.js && node test/acting.js"
+    "build:fixture": "esbuild test/entry.js --bundle --outfile=test/bundle.js --log-level=error && esbuild test/hard.js --bundle --minify --outfile=test/hard.bundle.js --log-level=error",
+    "test": "npm run build:fixture && node test/score.js && node test/hard-score.js && node test/guard.js && node test/ease.js && node test/acting.js"
   },
   "devDependencies": {
     "animejs": "^5.1.0",

@@ -1,13 +1,6 @@
 const { record } = require("../engine/record");
-const {
-  analyse,
-  NAMED: N,
-  bez,
-  spring,
-  elOut,
-  backIn,
-  out,
-} = require("../engine/fit");
+const { NAMED: N, bez, spring, elOut, backIn, out } = require("../engine/fit"),
+  { analyse } = require("../engine/analyse");
 const http = require("http"),
   fs = require("fs"),
   path = require("path");
@@ -80,7 +73,7 @@ const chains = {
   for (const [k, [st, d, E]] of Object.entries(truth)) {
     const [el, prop] = k.split("|");
     const c = A.filter(
-      (a) => a.el === el && a.prop === prop && a.kind !== "jump",
+      (a) => el === rec.els[a.i].name && a.prop === prop && a.kind !== "jump",
     );
     const a = c[0];
     if (!a) {
@@ -113,13 +106,13 @@ const chains = {
       "(" + d + ")",
       " curve off by",
       m.padEnd(6),
-      a.ease || a.kind,
+      JSON.stringify(a.spec) || a.kind,
       c.length > 1 ? `[${c.length} segs]` : "",
     );
   }
   for (const [k, moves] of Object.entries(chains)) {
     const [el, prop] = k.split("|"),
-      got = A.filter((a) => a.el === el && a.prop === prop),
+      got = A.filter((a) => rec.els[a.i].name === el && a.prop === prop),
       off = moves.some(([st, d, E], i) => {
         const a = got[i];
         if (
@@ -140,7 +133,7 @@ const chains = {
       got
         .map(
           (a) =>
-            `${a.start.toFixed(3)} +${a.dur.toFixed(3)} ${a.ease || a.kind}`,
+            `${a.start.toFixed(3)} +${a.dur.toFixed(3)} ${JSON.stringify(a.spec) || a.kind}`,
         )
         .join(", then "),
     );
