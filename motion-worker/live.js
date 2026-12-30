@@ -46,7 +46,7 @@ async function recordLink(
     onShot,
     onFile,
     signal,
-    budget = 34000,
+    budget = 40000,
     limit = 66000,
     trust = [],
     upstream = process.env.MOTION_UPSTREAM_PROXY &&

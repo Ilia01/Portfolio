@@ -4,25 +4,55 @@ Paste a link, get the page's animations written out as an exposure sheet, change
 
 ## How the recorder works
 
-`motion-worker` opens the page in Chromium with the clock replaced. Time moves 1/120 s per step, and after
-every step it reads the position, scale, rotation, opacity and clip of each element. The fitter then works out
-start, duration and easing from those samples, so it doesn't matter which library made the animation.
+`motion-worker` opens the page in Chromium with the clock replaced. Time moves 1/120 s per step. Whatever moved lately or
+was just touched by a script is read on every step (`sampler.js`), the rest takes turns. It reads position, scale,
+rotation, skew, 3D, opacity, clip-path, filters, colours, corners, letter spacing and how much of a line is drawn.
+Because it reads the page and not the code, it doesn't matter which library made the animation. WebGL isn't drawn while
+it measures, only for the pictures.
 
-When no single easing fits a movement, it gets cut at its corners and each part is tried on its own. That's how a
-hop comes out as `power2.out` then `power2.in`, and a landing as a squash and an `elastic.out`.
+`analyse.js` turns the samples into movements and `fit.js` finds the easing:
 
-`npm test` in `motion-worker` runs 21 animations with known timing (GSAP, Motion, anime.js, CSS, WAAPI), two
-chains of moves with no pause between them, and checks that the recorder can't reach private addresses. On those 21:
+- When no single easing fits, the movement gets cut at its corners and each part is tried on its own. That's how a hop
+  comes out as `power2.out` then `power2.in`.
+- Things that repeat are found by comparing the samples with themselves a bit later: repeat, yoyo and the wait between.
+- What explains one property of an element is tried on its others first. It's also how a fade that got cut off at 1 by
+  an elastic ease is recognised.
+- A curve with no name is kept as a path, a movement that ends where it began as keyframes.
+- Results are rounded to what somebody would have typed, if that fits just as well.
 
-- start is at most 12 ms off
-- duration is at most 19 ms off
-- the easing curve is at most 0.8% off
+`sheet.js` puts them together: properties that move together, staggers with the order they start in, and a selector that
+finds those elements and no others.
+
+### Scroll
+
+The page is scrolled in small steps, so it's known within 45 px where each animation was set off. `triggers.js` then looks
+for the simplest ScrollTrigger start that means that place ("top 80%" of the element, of its section, and so on).
+
+After that it goes down the page once more, slowly, and waits at every step until everything rests. Whatever is somewhere
+else at every step follows the scroll. Those get scenes of their own, where the rows are pixels: 450 px stand for a
+second, so everything that works on time works on them too. Things that lag behind the scroll moved after each jump
+before, and how long that took is the `scrub`.
+
+A page with nothing to scroll gets the wheel instead, up to three times.
+
+### Tests
+
+`npm test` in `motion-worker`, about two minutes:
+
+- `score.js` has 21 animations with known timing (GSAP, Motion, anime.js, CSS, WAAPI) and two chains of moves. Start is
+  at most 12 ms off, duration at most 19 ms, the curve at most 0.8%.
+- `hard-score.js` has 26 of the things real sites do: loops, clip-paths, blur, 3D, staggers from the middle, pinned
+  sections, scrub with a lag. What it says has to match what I typed in `hard.js`, down to "top 80%".
+- `round-trip.js` copies the code from that sheet, runs only that on the same page and records it again. Both recordings
+  have to move the same on every frame. Once for GSAP, once for CSS.
+- `guard.js` checks that the recorder can't reach private addresses.
 
 Known limits:
 
-- small movements with a long tail can read 8–14% short on real pages
-- WebGL and video aren't measured, and canvas only with the `drawings` option below
+- video isn't measured, and canvas only with the `drawings` option below
 - hover, click and drag animations aren't recorded
+- colours, corners and letter spacing are in the code but the preview doesn't show them
+- when several elements could have set something off, the trigger is a guess, the place on the page isn't
 
 ### Live recording
 
@@ -31,8 +61,8 @@ Known limits:
 pictures of the page while it scrolls, the pictures for the sheet, then the sheet itself or the reason there isn't
 one. Steps and reasons are listed in `src/lib/motion/steps.ts`, what the page says for each is in `says.ts`.
 
-- A recording gets 60 s. Scrolling stops after 24 s and fitting after 14 s, whatever has been measured by then is
-  shown. A heavy page on one CPU takes about 40 s. The function itself may run for 300 s, because there can be a line.
+- A recording gets 66 s. Looking around stops after 40 s, with 11 s of that kept for what follows the scroll, and fitting
+  after 14 s. Whatever has been measured by then is shown. A heavy page takes about 45 s. The function itself may run for 300 s, because there can be a line.
 - One recording at a time per running copy of the function, up to three people wait their turn, after that it says it's
   busy.
 - `playwright-core` and `@sparticuz/chromium` have to be on the same Chromium version (153 now). Update both together.
