@@ -154,6 +154,9 @@ async function visit(
     });
     if (prepare) await prepare(ctx);
     const p = await ctx.newPage();
+    // how much of the page there was, how much of it was looked at, and what there was no time for
+    const seen = { width, height, page: height, to: height },
+      short = [];
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
     p.on("dialog", (d) => d.dismiss().catch(() => {}));
@@ -738,7 +741,11 @@ async function visit(
           const S = __sweep;
           S.start();
           await go(0);
+          // whoever hears about the scroll late still has to catch up, and would look like it moves by itself
+          await __clock.frames(3);
           await wait(2500);
+          await __clock.frames(2);
+          await wait(1200);
           S.restless(true);
           // whatever still moves up here moves by itself
           for (let k = 0; k < 3; k++) {
@@ -837,7 +844,7 @@ async function visit(
       }, ms);
     const hands = async () => {
       const late = () => Date.now() - t0 > budget;
-      if (late()) return;
+      if (late()) return void (touch.some(Boolean) && short.push("mouse"));
       const list = await p.evaluate(find, { max: 6 });
       if (!list.length) return;
       // somebody else's page: nothing may be sent, and nobody goes anywhere
@@ -854,7 +861,10 @@ async function visit(
       let n = 0;
       for (const [k, how] of list.entries()) {
         if (!left[how]) continue;
-        if (late()) break;
+        if (late()) {
+          short.push("mouse");
+          break;
+        }
         await p.mouse.move(0, 0);
         const spot = await p.evaluate(aim, k);
         if (!spot) continue;
@@ -937,6 +947,7 @@ async function visit(
       const H = await p.evaluate(
         () => document.documentElement.scrollHeight - innerHeight,
       );
+      seen.page = Math.max(height, H + height);
       const step = Math.max(height * 0.75, 1);
       const ys = [];
       for (
@@ -950,7 +961,12 @@ async function visit(
       let one = 0;
       for (const [k, y] of ys.entries()) {
         const began = Date.now();
-        if (y <= 0 || began - t0 + one * 0.6 > forStops) break;
+        if (y <= 0) break;
+        if (began - t0 + one * 0.6 > forStops) {
+          short.push("scroll");
+          break;
+        }
+        seen.to = Math.min(seen.page, y + height);
         onStep(
           { at: "scroll", n: k + 1, of: ys.length },
           0.3 + (0.55 * k) / ys.length,
@@ -1012,7 +1028,8 @@ async function visit(
           await shoot(0, f0, f - 1, { wheel: k + 1 });
         }
       }
-      if (follow && H > 40 && Date.now() - t0 < budget) {
+      if (follow && H > 40 && Date.now() - t0 >= budget) short.push("follow");
+      else if (follow && H > 40) {
         onStep({ at: "follow" }, 0.82);
         const far = Math.min(H, (ys.at(-1) ?? 0) + height * 1.5);
         await sweep(far);
@@ -1092,6 +1109,8 @@ async function visit(
       },
       pace: PACE,
       places,
+      kept: !!keep,
+      seen: short.length ? { ...seen, short } : seen,
     };
   } finally {
     await b.close();

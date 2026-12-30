@@ -82,10 +82,11 @@ function split(seg, hz, budget, noise) {
   if (n < 3 || budget.fits < (n * (n - 1)) / 2) return null;
   const best = Array(n).fill(null);
   best[0] = [];
+  const worst = (list) => Math.max(...list.map((r) => r.rms ?? 0));
   for (let b = 1; b < n; b++)
     for (let a = 0; a < b; a++) {
       if (!best[a] || at[b] - at[a] < 4 || (a === 0 && b === n - 1)) continue;
-      if (best[b] && best[b].length <= best[a].length + 1) continue;
+      if (best[b] && best[b].length < best[a].length + 1) continue;
       const part = {
         t0: t0 + at[a] / hz,
         t1: t0 + at[b] / hz,
@@ -93,7 +94,15 @@ function split(seg, hz, budget, noise) {
       };
       budget.fits--;
       const r = fit(part, hz, noise);
-      if (r.kind === "tween") best[b] = [...best[a], r];
+      if (r.kind !== "tween") continue;
+      const got = [...best[a], r];
+      // as few as possible, and out of those the ones that are closest
+      if (
+        !best[b] ||
+        got.length < best[b].length ||
+        worst(got) < worst(best[b])
+      )
+        best[b] = got;
     }
   const got = best[n - 1];
   // many tiny pieces fit anything, and explain nothing
@@ -124,16 +133,49 @@ function round(v) {
     }
     return sum / m;
   };
+  // a spring that dies out repeats itself as well, once it hardly moves
+  let end = n;
+  while (end > 1 && v[end - 1] === v[end - 2]) end--;
+  const lasts = (L) => {
+    const one = v.slice(Math.max(0, end - Math.ceil(L)), end);
+    return Math.max(...one) - Math.min(...one) > range * 0.7;
+  };
   const most = Math.floor(n / 1.45);
+  // a round that isn't a whole number of samples long, on a steep part, looks different every time
+  const between = (L) => {
+    const q = Math.floor(L),
+      e = L - q;
+    let sum = 0;
+    for (let i = 0; i < n - q - 1; i++)
+      sum += Math.abs(v[i + q] + (v[i + q + 1] - v[i + q]) * e - v[i]);
+    return sum / (n - q - 1) / range;
+  };
   for (let L = 10; L <= most; L++) {
-    if (off(L) > 0.012) continue;
+    const o = off(L);
+    if (o > 0.012) {
+      if (o > 0.05 || L > 120) continue;
+      let good = null,
+        least = 0.012;
+      for (let k = -0.5; k <= 1; k += 0.1)
+        if (between(L + k) < least) [good, least] = [L + k, between(L + k)];
+      if (!good) continue;
+      const one = v.slice(0, Math.ceil(good));
+      if (
+        Math.max(...one) - Math.min(...one) < range * 0.9 ||
+        !lasts(good) ||
+        n / good < 2.6
+      )
+        return null;
+      return good;
+    }
     // the best of the ones around it, then finer over as many rounds as there are
     let best = L;
     for (let q = L + 1; q < L + 6 && q <= most; q++)
       if (off(q) < off(best)) best = q;
     // still for that long, not going round
     const one = v.slice(0, best);
-    if (Math.max(...one) - Math.min(...one) < range * 0.9) return null;
+    if (Math.max(...one) - Math.min(...one) < range * 0.9 || !lasts(best))
+      return null;
     const times = Math.floor((n * 0.8) / best);
     if (times < 2) return best;
     let far = best * times;
@@ -626,6 +668,17 @@ function analyse(rec, only, ms = Infinity) {
             from: origin(twin),
             to: value(start + dur),
           });
+          // it may only be the first part of this one, and then the rest gets its own turn
+          const over = Math.round((start + dur - s.t0) * hz),
+            rest = s.v.slice(Math.max(0, over));
+          if (
+            over > 0 &&
+            rest.length > 4 &&
+            Math.max(...rest) - Math.min(...rest) > tiny(prop)
+          ) {
+            S[k--] = { ...s, t0: s.t0 + over / hz, v: rest };
+            continue;
+          }
           while (S[k + 1] && S[k + 1].t0 < start + dur - 1 / hz) k++;
           continue;
         }

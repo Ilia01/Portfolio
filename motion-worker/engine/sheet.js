@@ -297,7 +297,16 @@ function look(l, el) {
 
 /** Merges what one element does at the same time along the same curve. */
 function together(list, t0, els) {
-  const M = [];
+  const M = [],
+    rounds = new Map();
+  for (const a of list)
+    if ((a.loop?.moves ?? 1) > 1)
+      rounds.set(a.loop.id, [
+        ...(rounds.get(a.loop.id) ?? []),
+        [a.start.toFixed(2), a.dur.toFixed(2), a.spec],
+      ]);
+  // of a round with several moves either all of them go together with another one's, or none
+  const round = (l) => JSON.stringify((l && rounds.get(l.id)) ?? "");
   for (const a of list) {
     const key = JSON.stringify(a.spec || a.kind),
       start = a.start - t0;
@@ -307,6 +316,7 @@ function together(list, t0, els) {
         m.kind === a.kind &&
         m.key === key &&
         !m.loop === !a.loop &&
+        round(m.loop) === round(a.loop) &&
         !(a.prop in m.props) &&
         Math.abs(m.start - start) < 0.02 &&
         Math.abs(m.dur - a.dur) < 0.02,
@@ -423,10 +433,26 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
       t1 = sc.f1 / hz,
       by = new Map([...sc.layers, ...(sc.things ?? [])].map((l) => [l.i, l]));
     const at = (k, f) => valueAt(src.tracks[k], f);
-    const inside = (scroll ? byScroll : byTime).filter(
+    // a canvas kept drawing by drawing has its place in every one of them
+    const placed = new Set(rec.kept ? sc.drawings?.map((d) => d.i) : []);
+    let inside = (scroll ? byScroll : byTime).filter(
       (a) =>
-        by.has(a.i) && a.start >= t0 - 0.03 - (scroll ? 1 : 0) && a.start < t1,
+        by.has(a.i) &&
+        a.start >= t0 - 0.03 - (scroll ? 1 : 0) &&
+        a.start < t1 &&
+        !(placed.has(a.i) && /^(css\.|width$|height$)/.test(a.prop)),
     );
+    // whatever begins long after the mouse did its part, with nothing in between, the page did on its own
+    if (sc.by === "hover" || sc.by === "click") {
+      let reach = t0;
+      inside = inside
+        .sort((a, b) => a.start - b.start)
+        .filter((a) => {
+          if (a.start > reach + 1) return false;
+          reach = Math.max(reach, a.loop ? t1 : a.start + (a.dur || 0));
+          return true;
+        });
+    }
     const M = together(
       inside.filter((a) => a.kind !== "jump"),
       t0,
@@ -473,7 +499,8 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
         if (pinned) m.on.pin = true;
       }
     else if (sc.scan) {
-      const groups = [];
+      const groups = [],
+        rounds = new Map();
       // a stagger was set off once, by its first
       for (const run of staggers(M, by).sort(
         (a, b) => a[0].start - b[0].start,
@@ -535,6 +562,12 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
             .filter(([d]) => d >= 0)
             .sort((a, b) => a[0] - b[0])[0];
           g = near?.[1] ?? groups.at(-1);
+        }
+        // the second half of a round goes with the first, however long after it began
+        const round = run[0].loop?.id;
+        if (round) {
+          g = rounds.get(round) ?? g;
+          rounds.set(round, g);
         }
         if (!g) continue;
         for (const m of run) {
@@ -827,6 +860,7 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
   return {
     url: rec.url,
     title: rec.title,
+    seen: rec.seen,
     scenes: scenes.filter((s) => s.motions.length),
   };
 }
