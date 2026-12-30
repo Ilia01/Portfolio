@@ -51,7 +51,9 @@ async function record(
     drawings,
     drawingScale = 0.75,
     prepare,
-    onProgress = () => {},
+    // called with what it's doing now, and with a small picture of the page after each part
+    onStep = () => {},
+    onShot,
     sandbox = false,
     // ways to start the browser, best first
     browsers = [{}],
@@ -90,7 +92,7 @@ async function record(
     await p.addInitScript(src("sampler.js"));
     if (drawings) await p.addInitScript(src("drawings.js"));
     const keep = drawings && { select: drawings, scale: drawingScale };
-    onProgress("Opening the page", 0.05);
+    onStep({ at: "open" }, 0.05);
     await p.goto(url, { waitUntil: "load", timeout: 25000 });
     await p.waitForTimeout(400);
     const title = await p.title();
@@ -238,8 +240,20 @@ async function record(
           .forEach((e) => e.removeAttribute("data-mx"));
       });
     };
-    onProgress("Watching it load", 0.15);
-    let f = await run(intro * hz);
+    onStep({ at: "watch" }, 0.15);
+    const look = async (y) => {
+      if (!onShot) return;
+      const full = await p.screenshot({ type: "jpeg", quality: 80 });
+      onShot(await sharp(full).resize(720).jpeg({ quality: 72 }).toBuffer(), y);
+    };
+    // an early look, so there's something to see while it loads
+    const early = onShot ? Math.min(intro, 1.2) : 0;
+    if (early) {
+      await run(early * hz);
+      await look(0);
+    }
+    let f = await run((intro - early) * hz);
+    await look(0);
     await shoot(0, 0, f - 1);
     if (stops) {
       const H = await p.evaluate(
@@ -251,8 +265,8 @@ async function record(
         ys.push(Math.min(y, H));
       for (const [k, y] of ys.entries()) {
         if (y <= 0 || Date.now() - t0 > budget) break;
-        onProgress(
-          `Scrolling down, ${k + 1} of ${ys.length}`,
+        onStep(
+          { at: "scroll", n: k + 1, of: ys.length },
           0.3 + (0.55 * k) / ys.length,
         );
         const f0 = f - 1;
@@ -262,10 +276,11 @@ async function record(
           await __clock.breathe(60);
         }, y);
         f = await run(stay * hz, quiet * hz);
+        await look(y);
         await shoot(y, f0 + Math.round(skip * hz), f - 1);
       }
     }
-    onProgress("Working out the timing", 0.9);
+    onStep({ at: "timing" }, 0.9);
     const dump = await p.evaluate(() => __dump());
     return {
       url,

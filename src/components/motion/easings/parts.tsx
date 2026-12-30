@@ -1,27 +1,8 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import type { Css } from "@/lib/motion/css";
 import { curveIn, stroke } from "@/lib/sack/ease/svg";
-import { score } from "@/lib/sack/score";
-
-export function Sound() {
-  const state = useSyncExternalStore(score.listen, score.state, () => "off");
-  return (
-    <button
-      type="button"
-      className="ez-sound"
-      aria-pressed={state === "on"}
-      onClick={() => score.toggle()}
-    >
-      {state === "on"
-        ? "Sound is on"
-        : state === "loading"
-          ? "Loading sound"
-          : "Turn the sound on"}
-    </button>
-  );
-}
 
 /** True below the width where the stage is turned on its end. */
 export function useTall(el: React.RefObject<HTMLElement | null>) {

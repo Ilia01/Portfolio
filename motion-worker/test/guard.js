@@ -4,7 +4,7 @@ const http = require("http"),
   fs = require("fs"),
   assert = require("assert");
 const { isPublic, vet, startGuard } = require("../guard");
-const { recordLink, Told } = require("../live");
+const { recordLink, Failed } = require("../live");
 const { chromium } = require("playwright-core");
 const listen = (s) =>
   new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
@@ -94,12 +94,14 @@ const listen = (s) =>
   assert(g.refused.length >= 4);
 
   const files = new Map();
-  const told = [];
+  const told = [],
+    shots = [];
   const go = (link) =>
     recordLink(link, {
       trust,
       upstream: undefined,
-      onProgress: (m) => told.push(m),
+      onStep: (s) => told.push(s.at),
+      onShot: (jpeg, y) => shots.push([jpeg.length, y]),
       onFile: (name, bytes) => files.set(name, bytes),
     });
   for (const u of [
@@ -111,11 +113,14 @@ const listen = (s) =>
     "http://a:b@1.1.1.1/",
     "nope",
   ])
-    await assert.rejects(go(u), Told, u);
+    await assert.rejects(go(u), Failed, u);
   assert.equal(told.length, 0, "a refused link got as far as the browser");
   const sheet = await go(`http://127.0.0.1:${pp}/`);
   const [scene] = sheet.scenes;
   assert(scene.motions.length > 5);
+  assert.deepEqual([...new Set(told)].slice(0, 3), ["camera", "open", "watch"]);
+  assert.equal(told.at(-1), "timing");
+  assert(shots.length >= 2 && shots.every(([n]) => n > 1000 && n < 200000));
   for (const src of [scene.plate, ...scene.layers.map((l) => l.img)])
     assert(files.has(src.replace(/^file:/, "")), src);
   assert.equal(hits, 0, "something private was reached");

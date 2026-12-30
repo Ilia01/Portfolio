@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { Archivo } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Own } from "@/components/motion/easings/own";
-import { Sound } from "@/components/motion/easings/parts";
+import { PageSound } from "@/components/motion/page-sound";
 import { Race } from "@/components/motion/easings/race";
 import { Strip } from "@/components/motion/easings/strip";
 import { Title } from "@/components/motion/easings/title";
@@ -13,14 +12,8 @@ import { FAMILIES, MODES, nameOf } from "@/lib/sack/ease";
 import type { Mode } from "@/lib/sack/ease/stage";
 import { curveIn } from "@/lib/sack/ease/svg";
 import "../motion.css";
+import { archivo } from "../type";
 import "./easings.css";
-
-const archivo = Archivo({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Easings, acted out",
@@ -254,7 +247,7 @@ export default function EasingsPage() {
               Each one plays when you scroll to it. Under it is the code for
               GSAP and for CSS.
             </p>
-            <Sound />
+            <PageSound className="ez-sound" />
           </div>
         </section>
 
