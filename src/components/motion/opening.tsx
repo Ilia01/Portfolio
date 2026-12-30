@@ -11,8 +11,9 @@ import {
   type Ref,
 } from "react";
 import { score } from "@/lib/sack/score";
-import type { Sheet } from "@/lib/motion/types";
-import { LinkForm, type FormHandle, type Told } from "./link-form";
+import type { Recorded } from "@/lib/motion/record";
+import type { Told } from "@/lib/motion/steps";
+import { LinkForm, type FormHandle } from "./link-form";
 import type { Phase, Show } from "./show";
 
 export type OpeningHandle = { replay: () => void };
@@ -25,7 +26,7 @@ export function Opening({
   onSheet,
 }: {
   ref?: Ref<OpeningHandle>;
-  onSheet: (s: Sheet) => Promise<void>;
+  onSheet: (s: Recorded) => Promise<void>;
 }) {
   const host = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -110,14 +111,14 @@ export function Opening({
     if (!k) return;
     if (e.t === "typed") k.typed();
     else if (e.t === "press") k.press();
-    else if (e.t === "wait") k.wait();
+    else if (e.t === "sent") k.wait();
     else if (e.t === "fail") k.fail();
-    else if (e.t === "progress") k.progress = Math.max(k.progress, e.to);
+    else if (e.t === "step") k.progress = Math.max(k.progress, e.progress);
   }, []);
 
   /** Waits for the jump out of frame before the flour covers the page. */
   const done = useCallback(
-    (s: Sheet): Promise<void> => {
+    (s: Recorded): Promise<void> => {
       const k = show.current?.keeper;
       if (!k || !show.current?.awake) return onSheet(s).then(() => k?.return());
       return new Promise<void>((over) =>

@@ -1,82 +1,115 @@
+import { hang } from "./pack";
+import type { Step, Why } from "./steps";
 import type { Sheet } from "./types";
 
 type Line = {
-  message?: string;
+  step?: Step;
   progress?: number;
+  shot?: string;
+  y?: number;
   file?: string;
   data?: string;
   sheet?: Sheet;
-  error?: string;
+  why?: Why;
+  id?: string;
 };
+/** Lets go of the pictures of the recording that's on the page now */
+let last = () => {};
 
-/** Object URLs of the recording that's on the page now */
-let shown: string[] = [];
+export class Failed extends Error {
+  constructor(readonly why: Why) {
+    super(why);
+  }
+}
+const bytes = (b64: string) =>
+  Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
-/** Something the visitor should read, as it is. */
-export class Refusal extends Error {}
+export type Recorded = {
+  sheet: Sheet;
+  /** what its link ends in, once it's been kept */
+  id: Promise<string | undefined>;
+  settle: () => void;
+};
 
 /** Sends a link to the recorder and follows it until the sheet is ready. */
 export async function recordPage(
   url: string,
   {
     signal,
-    onProgress,
+    onStep,
+    onShot,
   }: {
     signal: AbortSignal;
-    onProgress: (message: string, progress: number) => void;
+    onStep: (step: Step, progress: number) => void;
+    onShot: (image: ImageBitmap, y: number) => void;
   },
-): Promise<{ sheet: Sheet; settle: () => void }> {
-  const r = await fetch("/api/motion", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ url }),
-    signal,
-  });
-  if (!r.ok || !r.body) {
-    const why = (await r.json().catch(() => ({}))) as Line;
-    throw new Refusal(why.error ?? "The recorder didn’t accept that link.");
-  }
-  const files = new Map<string, string>();
-  const drop = () => files.forEach((u) => URL.revokeObjectURL(u));
+): Promise<Recorded> {
+  let r: Response;
   try {
-    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-    let rest = "";
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const lines = (rest + value).split("\n");
-      rest = lines.pop()!;
-      for (const l of lines) {
-        const line = JSON.parse(l, (_, v) =>
-          typeof v === "string" && v.startsWith("file:")
-            ? (files.get(v.slice(5)) ?? v)
-            : v,
-        ) as Line;
-        if (line.error) throw new Refusal(line.error);
-        if (line.file && line.data) {
-          const bytes = Uint8Array.from(atob(line.data), (c) =>
-            c.charCodeAt(0),
-          );
-          files.set(
-            line.file,
-            URL.createObjectURL(new Blob([bytes], { type: "image/webp" })),
-          );
-        }
-        if (line.message) onProgress(line.message, line.progress ?? 0.05);
-        if (line.sheet)
-          return {
-            sheet: line.sheet,
-            // the last recording's pictures can go once this one is up
-            settle: () => {
-              shown.forEach((u) => URL.revokeObjectURL(u));
-              shown = [...files.values()];
-            },
-          };
-      }
-    }
-    throw new Refusal("The recorder stopped halfway. Try that link once more.");
+    r = await fetch("/api/motion", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url }),
+      signal,
+    });
   } catch (e) {
-    drop();
-    throw e;
+    if (signal.aborted) throw e;
+    throw new Failed("offline");
+  }
+  if (!r.ok || !r.body) {
+    const { why } = (await r.json().catch(() => ({}))) as Line;
+    throw new Failed(why ?? "broke");
+  }
+  const files = new Map<string, Uint8Array<ArrayBuffer>>(),
+    lines = read(r.body);
+  for (;;) {
+    let line: Line | undefined;
+    try {
+      line = (await lines.next()).value;
+    } catch (e) {
+      if (signal.aborted) throw e;
+      throw new Failed("offline");
+    }
+    if (!line) throw new Failed("broke");
+    if (line.why) throw new Failed(line.why);
+    if (line.step) onStep(line.step, line.progress ?? 0.05);
+    if (line.shot)
+      createImageBitmap(
+        new Blob([bytes(line.shot)], { type: "image/jpeg" }),
+      ).then(
+        (image) => onShot(image, line.y ?? 0),
+        () => {},
+      );
+    if (line.file && line.data) files.set(line.file, bytes(line.data));
+    if (line.sheet) {
+      if (!line.sheet.scenes.length) throw new Failed("still");
+      const { sheet, drop } = hang(line.sheet, files);
+      return {
+        sheet,
+        id: lines.next().then(
+          (l) => l.value?.id,
+          () => undefined,
+        ),
+        // the last recording's pictures can go once this one is up
+        settle: () => {
+          last();
+          last = drop;
+        },
+      };
+    }
+  }
+}
+
+async function* read(body: ReadableStream<Uint8Array>): AsyncGenerator<Line> {
+  const reader = body
+    .pipeThrough(new TextDecoderStream() as TransformStream<Uint8Array, string>)
+    .getReader();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const lines = (rest + value).split("\n");
+    rest = lines.pop()!;
+    for (const l of lines) yield JSON.parse(l) as Line;
   }
 }
