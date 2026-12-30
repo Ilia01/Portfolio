@@ -1,0 +1,38 @@
+import type { Metadata } from "next";
+import { Archivo } from "next/font/google";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { MotionTool } from "@/components/motion/motion-tool";
+import type { Sheet } from "@/lib/motion/types";
+import "./motion.css";
+
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-archivo",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Motion sheet",
+  description:
+    "Paste a link to see how a page is animated, frame by frame. You can change the timing and copy the GSAP code.",
+  alternates: { canonical: "/motion" },
+};
+
+const sample = async (slug: string): Promise<Sheet> =>
+  JSON.parse(
+    await readFile(
+      path.join(process.cwd(), "public/motion", slug, "sheet.json"),
+      "utf8",
+    ),
+  );
+
+export default async function MotionPage() {
+  const first = await sample("services");
+  return (
+    <div className={`ms ${archivo.variable}`}>
+      <MotionTool first={first} />
+    </div>
+  );
+}

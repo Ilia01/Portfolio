@@ -1,0 +1,694 @@
+"use client";
+
+import Link from "next/link";
+import { score, type SoundName } from "@/lib/sack/score";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FPS, withEdit } from "@/lib/motion/play";
+import type { Edit, Edits, Motion, Scene, Sheet } from "@/lib/motion/types";
+import { Acting, Drawings, toMove, type ActingHandle } from "./acting";
+import { Column, progressAt, xFor } from "./column";
+import { FlourWipe, type WipeHandle } from "./flour-wipe";
+import { Goodbye } from "./goodbye";
+import { Inspector } from "./inspector";
+import { Legend } from "./legend";
+import { Opening, type OpeningHandle } from "./opening";
+import { Stage, type StageHandle } from "./stage";
+
+const SAMPLES = [
+  { slug: "services", label: "Furniture Catalog Rescue" },
+  { slug: "portfolio", label: "My portfolio" },
+];
+const SPEEDS = [1, 0.5, 0.25];
+
+/** So nothing pops in once the flour clears. */
+const pictures = (s: Scene) =>
+  Promise.all(
+    [s.plate, ...s.layers.map((l) => l.img)].map((src) => {
+      const i = new Image();
+      i.src = src;
+      return i.decode().catch(() => {});
+    }),
+  );
+
+/** Opens on the motion that travels furthest: it makes the clearest trail. */
+const furthest = (s: Scene) =>
+  s.motions.reduce<[Motion | undefined, number]>(
+    (best, m) => {
+      if (m.kind !== "tween") return best;
+      const p = m.members[0].props;
+      const d = (k: "x" | "y" | "rotate") =>
+        Math.abs((p[k]?.[1] ?? 0) - (p[k]?.[0] ?? 0));
+      const score = d("x") * 2 + d("y") + d("rotate") * 4;
+      return score > best[1] ? [m, score] : best;
+    },
+    [s.motions[0], -1],
+  )[0]?.id ?? "";
+
+/** height of one frame on the sheet, in pixels */
+const row = 20;
+
+export function MotionTool({ first }: { first: Sheet }) {
+  const [sheet, setSheet] = useState(first);
+  const [sample, setSample] = useState("services");
+  const [index, setIndex] = useState(0);
+  const [edits, setEdits] = useState<Edits>({});
+  const scene = sheet.scenes[index];
+  const [selectedId, setSelected] = useState(() => furthest(scene));
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [trails, setTrails] = useState(true);
+  const [narrow, setNarrow] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [room, setRoom] = useState(0);
+
+  const colW = narrow
+    ? 74
+    : Math.min(150, Math.max(92, Math.floor(room / scene.motions.length)));
+  const motions = useMemo(
+    () => scene.motions.map((m) => withEdit(m, edits)),
+    [scene, edits],
+  );
+  const longest = Math.max(
+    scene.length,
+    ...motions
+      .filter((m) => m.kind === "tween")
+      .map(
+        (m) => m.start + m.dur + (m.step ?? 0) * (m.members.length - 1) + 0.1,
+      ),
+  );
+  const rows = Math.ceil(longest * FPS);
+  const at = Math.max(
+    0,
+    motions.findIndex((m) => m.id === selectedId),
+  );
+  const selected = motions[at];
+  const move = useMemo(
+    () =>
+      toMove(
+        selected,
+        scene.layers.find((l) => l.id === selected.members[0].layer),
+      ),
+    [selected, scene],
+  );
+
+  const stage = useRef<StageHandle>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLDivElement>(null);
+  const clock = useRef<HTMLOutputElement>(null);
+  const marks = useRef<HTMLDivElement>(null);
+  const heads = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLDivElement>(null);
+  const desk = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const acting = useRef<ActingHandle>(null);
+  const opening = useRef<OpeningHandle>(null);
+  const flour = useRef<WipeHandle>(null);
+  const flourAll = useRef<WipeHandle>(null);
+  const started = useRef(false);
+  /** shown: time on screen. target: where the scrollbar says it should be. */
+  const T = useRef({
+    shown: 0,
+    target: 0,
+    playing: false,
+    follow: true,
+    last: 0,
+    raf: 0,
+    scrollBy: 0,
+    heard: 0,
+    wait: 0,
+  });
+  const live = useRef({ motions, rows, speed, scene, colW });
+  live.current = { motions, rows, speed, scene, colW };
+
+  const paint = useCallback(() => {
+    const t = T.current.shown;
+    const { motions, scene, colW } = live.current;
+    stage.current?.seek(t);
+    acting.current?.seek(t);
+    // with sound on, each motion plays a note when it starts
+    const s = T.current;
+    if (s.playing && score.on)
+      motions.forEach((m, i) => {
+        if (m.kind === "tween" && m.start >= s.heard && m.start < t)
+          score.hit(
+            `note${i % 6}` as SoundName,
+            0.55,
+            (i / motions.length) * 1.2 - 0.9,
+          );
+      });
+    s.heard = t;
+    if (line.current)
+      line.current.style.transform = `translateY(${t * FPS * row}px)`;
+    if (clock.current) clock.current.textContent = `${t.toFixed(2)} s`;
+    const kids = marks.current?.children;
+    if (kids)
+      motions.forEach((m, i) => {
+        const k = kids[i] as HTMLElement | undefined;
+        if (k)
+          k.style.transform = `translateX(${
+            i * colW +
+            xFor(
+              progressAt(
+                m,
+                scene.layers.find((l) => l.id === m.members[0].layer),
+                t,
+              ),
+              colW,
+            )
+          }px)`;
+      });
+  }, []);
+
+  /** Scroll position picks the frame: the row at the reading height is the one shown. */
+  const readScroll = useCallback(() => {
+    const el = body.current;
+    if (!el) return 0;
+    const reading =
+      window.innerHeight * (window.innerWidth < 900 ? 0.66 : 0.52);
+    const max = live.current.rows / FPS;
+    return Math.min(
+      max,
+      Math.max(0, (reading - el.getBoundingClientRect().top) / (FPS * row)),
+    );
+  }, []);
+
+  const tick = useCallback(
+    (now: number) => {
+      const s = T.current;
+      const dt = Math.min(0.05, (now - s.last) / 1000);
+      s.last = now;
+      if (s.playing && now >= s.wait) {
+        const max = live.current.rows / FPS;
+        s.shown = Math.min(max, s.shown + dt * live.current.speed);
+        if (s.follow && body.current) {
+          const gap = s.shown - readScroll();
+          if (gap > 0) {
+            s.scrollBy = performance.now();
+            window.scrollBy({ top: gap * FPS * row, behavior: "instant" });
+          }
+        }
+        if (s.shown >= max) {
+          s.playing = false;
+          s.target = s.shown;
+          setPlaying(false);
+        }
+      } else if (!s.playing) {
+        const d = s.target - s.shown;
+        s.shown =
+          Math.abs(d) < 0.002 ? s.target : s.shown + d * Math.min(1, dt * 16);
+      }
+      paint();
+      s.raf =
+        s.playing || s.shown !== s.target ? requestAnimationFrame(tick) : 0;
+    },
+    [paint, readScroll],
+  );
+
+  const wake = useCallback(() => {
+    const s = T.current;
+    if (!s.raf) {
+      s.last = performance.now();
+      s.raf = requestAnimationFrame(tick);
+    }
+  }, [tick]);
+
+  const stop = useCallback(() => {
+    const s = T.current;
+    if (!s.playing) return;
+    s.playing = false;
+    s.target = s.shown;
+    setPlaying(false);
+  }, []);
+
+  const play = useCallback(
+    (follow = true) => {
+      const s = T.current;
+      const max = live.current.rows / FPS;
+      if (s.shown >= max - 0.02 || !follow) s.shown = 0;
+      s.wait = 0;
+      if (follow && desk.current && s.shown === 0) {
+        // scroll the preview into its pinned position before the clock starts
+        const off = desk.current.getBoundingClientRect().top;
+        if (Math.abs(off) > 2) {
+          s.wait = performance.now() + 460;
+          s.scrollBy = s.wait;
+          window.scrollBy({ top: off, behavior: "smooth" });
+        }
+      }
+      s.playing = true;
+      s.follow = follow;
+      setPlaying(true);
+      wake();
+    },
+    [wake],
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 899px)");
+    const set = () => setNarrow(mq.matches);
+    set();
+    mq.addEventListener("change", set);
+    return () => mq.removeEventListener("change", set);
+  }, []);
+
+  // On phones the column heads stick just below the pinned preview, whatever its height.
+  useEffect(() => {
+    const ro = new ResizeObserver(() => {
+      desk.current?.style.setProperty(
+        "--view-h",
+        `${view.current?.offsetHeight ?? 0}px`,
+      );
+      setRoom(scroller.current?.clientWidth ?? 0);
+    });
+    // the edit bar on phones belongs to the desk, and leaves with it
+    const near = new IntersectionObserver(
+      ([e]) => desk.current?.toggleAttribute("data-near", e.isIntersecting),
+      { rootMargin: "-35% 0px -35% 0px" },
+    );
+    if (desk.current) near.observe(desk.current);
+    if (view.current) ro.observe(view.current);
+    if (scroller.current) ro.observe(scroller.current);
+    return () => {
+      ro.disconnect();
+      near.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const s = T.current;
+    const onScroll = () => {
+      if (performance.now() - s.scrollBy < 120) return;
+      if (s.playing && !s.follow) return;
+      if (s.playing) stop();
+      s.target = readScroll();
+      wake();
+    };
+    // scrolling or touching stops playback
+    const onHand = () => {
+      if (s.playing && s.follow) {
+        s.scrollBy = 0;
+        stop();
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const box = desk.current?.getBoundingClientRect();
+      if (
+        !box ||
+        box.top > window.innerHeight * 0.7 ||
+        box.bottom < window.innerHeight * 0.3
+      )
+        return;
+      if (
+        e.code !== "Space" ||
+        (e.target as HTMLElement).closest(
+          "input,select,button,a,pre,[role=slider]",
+        )
+      )
+        return;
+      e.preventDefault();
+      if (s.playing) stop();
+      else play();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", onHand, { passive: true });
+    window.addEventListener("touchmove", onHand, { passive: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onHand);
+      window.removeEventListener("touchmove", onHand);
+      window.removeEventListener("keydown", onKey);
+      cancelAnimationFrame(s.raf);
+      s.raf = 0;
+    };
+  }, [play, readScroll, stop, wake]);
+
+  // Each new scene plays once on its own, when it can be seen. With reduced motion it rests on its last frame.
+  useEffect(() => {
+    const s = T.current;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      s.shown = s.target = live.current.rows / FPS;
+      paint();
+      return;
+    }
+    s.shown = s.heard = 0;
+    paint();
+    let id: ReturnType<typeof setTimeout>;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        io.disconnect();
+        id = setTimeout(
+          () => {
+            if (!s.playing) play(false);
+          },
+          started.current ? 350 : 500,
+        );
+        started.current = true;
+      },
+      { threshold: 0.35 },
+    );
+    if (view.current) io.observe(view.current);
+    return () => {
+      io.disconnect();
+      clearTimeout(id);
+    };
+  }, [scene, paint, play]);
+
+  useEffect(paint, [paint, motions, colW]);
+
+  const edit = useCallback(
+    (id: string, e: Edit) =>
+      setEdits((all) => ({ ...all, [id]: { ...all[id], ...e } })),
+    [],
+  );
+  const reset = (id: string) =>
+    setEdits((all) =>
+      Object.fromEntries(Object.entries(all).filter(([k]) => k !== id)),
+    );
+
+  const load = useCallback((s: Sheet, slug: string) => {
+    T.current.playing = false;
+    setPlaying(false);
+    setSheet(s);
+    setSample(slug);
+    setIndex(0);
+    setEdits({});
+    setSelected(furthest(s.scenes[0]));
+  }, []);
+  /** A new recording arrives in a cloud of flour, already scrolled into place. */
+  const arrive = useCallback(
+    (s: Sheet) =>
+      new Promise<void>((covered) => {
+        flourAll.current?.run(async () => {
+          covered();
+          load(s, "");
+          document
+            .getElementById("sheet")
+            ?.scrollIntoView({ behavior: "instant", block: "start" });
+          await pictures(s.scenes[0]);
+        }, [0.86, 0.02]);
+      }),
+    [load],
+  );
+  const openSample = async (slug: string) => {
+    if (slug === sample) return;
+    const r = await fetch(`/motion/${slug}/sheet.json`);
+    if (!r.ok) return;
+    const s = (await r.json()) as Sheet;
+    flour.current?.run(() => {
+      load(s, slug);
+      return pictures(s.scenes[0]);
+    });
+  };
+  const pickScene = (i: number) => {
+    if (i === index) return;
+    stop();
+    flour.current?.run(() => {
+      setIndex(i);
+      setSelected(furthest(sheet.scenes[i]));
+      return pictures(sheet.scenes[i]);
+    });
+  };
+
+  const selectAt = (i: number) => {
+    const n = (i + motions.length) % motions.length;
+    setSelected(motions[n].id);
+    const el = scroller.current;
+    if (el) {
+      const x = n * colW;
+      if (x < el.scrollLeft) el.scrollLeft = x;
+      else if (x + colW > el.scrollLeft + el.clientWidth)
+        el.scrollLeft = x + colW - el.clientWidth;
+    }
+  };
+
+  const host = sheet.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+  return (
+    <>
+      <main>
+        <Opening ref={opening} onSheet={arrive} />
+
+        <section className="ms-slate" id="sheet" aria-labelledby="ms-host">
+          <h2
+            id="ms-host"
+            style={{ "--n": host.length } as React.CSSProperties}
+          >
+            {host.split(".").map((part, i) => (
+              <span key={i}>
+                {i ? "." : ""}
+                {part}
+              </span>
+            ))}
+          </h2>
+          <div className="ms-cell">
+            <span>Recordings</span>
+            <div role="group" aria-label="Recordings">
+              {SAMPLES.map((s) => (
+                <button
+                  key={s.slug}
+                  type="button"
+                  aria-pressed={sample === s.slug}
+                  onClick={() => openSample(s.slug)}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="ms-cell ms-scenes">
+            <span>Scrolled to</span>
+            <div role="group" aria-label="Scrolled to">
+              {sheet.scenes.map((s, i) => (
+                <button
+                  key={s.y}
+                  type="button"
+                  aria-pressed={i === index}
+                  onClick={() => pickScene(i)}
+                >
+                  {s.y === 0 ? "Top" : `${s.y} px`}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <div className="ms-desk" ref={desk}>
+          <div className="ms-view" ref={view}>
+            <Acting
+              ref={acting}
+              move={move}
+              label={`The flour sack acting out “${selected.name}” with its timing and easing`}
+            />
+            <div className="ms-screen">
+              <Stage
+                ref={stage}
+                scene={scene}
+                edits={edits}
+                selected={selected}
+                trails={trails}
+                label={`${host}, rebuilt from the recording`}
+              />
+              <FlourWipe ref={flour} />
+            </div>
+            <div className="ms-controls">
+              <button
+                type="button"
+                className="ms-play"
+                onClick={() => (playing ? stop() : play())}
+              >
+                {playing ? "Stop" : "Play"}
+              </button>
+              <output ref={clock} aria-label="Time">
+                0.00 s
+              </output>
+              <div role="group" aria-label="Speed">
+                {SPEEDS.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={speed === v}
+                    onClick={() => setSpeed(v)}
+                  >
+                    {v === 1 ? "1×" : v === 0.5 ? "½×" : "¼×"}
+                  </button>
+                ))}
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={trails}
+                  onChange={(e) => setTrails(e.target.checked)}
+                />{" "}
+                Trail
+              </label>
+            </div>
+            <div className="ms-panel" data-open={open || undefined}>
+              <button
+                type="button"
+                className="ms-toggle"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+              >
+                <b>{selected.name}</b>
+                <span>{open ? "Close" : "Edit"}</span>
+              </button>
+              <Inspector
+                key={selected.id}
+                motion={selected}
+                original={scene.motions[at]}
+                all={motions}
+                onEdit={(e) => edit(selected.id, e)}
+                onReset={() => reset(selected.id)}
+              />
+            </div>
+          </div>
+
+          <section className="ms-sheet" aria-label="Exposure sheet">
+            <div className="ms-heads">
+              <div className="ms-gutter">Frame</div>
+              <div className="ms-heads-clip">
+                <div
+                  ref={heads}
+                  role="listbox"
+                  aria-label="Motions"
+                  aria-orientation="horizontal"
+                  tabIndex={0}
+                  aria-activedescendant={`ms-h-${at}`}
+                  onKeyDown={(e) => {
+                    const d =
+                      e.key === "ArrowRight"
+                        ? 1
+                        : e.key === "ArrowLeft"
+                          ? -1
+                          : 0;
+                    if (d) {
+                      e.preventDefault();
+                      selectAt(at + d);
+                    }
+                  }}
+                >
+                  {motions.map((m, i) => (
+                    <div
+                      key={m.id}
+                      id={`ms-h-${i}`}
+                      role="option"
+                      aria-selected={i === at}
+                      data-edited={!!edits[m.id] || undefined}
+                      style={{ width: colW }}
+                      onClick={() => setSelected(m.id)}
+                      title={m.name}
+                    >
+                      <span>{m.name}</span>
+                      {m.members.length > 1 && (
+                        <small>×{m.members.length}</small>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div
+              className="ms-body-wrap"
+              ref={body}
+              style={{ height: rows * row }}
+            >
+              <div className="ms-gutter ms-frames" aria-hidden="true">
+                {Array.from({ length: rows }, (_, f) => (
+                  <i key={f} data-second={f % FPS === 0 || undefined}>
+                    {f % FPS === 0 ? `${f / FPS} s` : f % 2 === 0 ? f : ""}
+                  </i>
+                ))}
+                <Drawings move={move} rows={rows} row={row} />
+              </div>
+              <div
+                className="ms-scroll"
+                ref={scroller}
+                onScroll={(e) => {
+                  const x = -e.currentTarget.scrollLeft;
+                  if (heads.current)
+                    heads.current.style.transform = `translateX(${x}px)`;
+                  if (rail.current)
+                    rail.current.style.transform = `translateX(${x}px)`;
+                }}
+              >
+                <div
+                  className="ms-cols"
+                  style={{ width: Math.max(1, motions.length) * colW }}
+                >
+                  {motions.map((m, i) => (
+                    <Column
+                      key={m.id}
+                      motion={m}
+                      original={scene.motions[i]}
+                      layer={scene.layers.find(
+                        (l) => l.id === m.members[0].layer,
+                      )}
+                      width={colW}
+                      row={row}
+                      rows={rows}
+                      selected={i === at}
+                      onSelect={() => setSelected(m.id)}
+                      onEdit={(e) => edit(m.id, e)}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="ms-line" ref={line} aria-hidden="true">
+                <div className="ms-line-clip">
+                  <div ref={rail}>
+                    <div ref={marks}>
+                      {motions.map((m) => (
+                        <b key={m.id} />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section className="ms-notes" aria-labelledby="ms-reading">
+          <h2 id="ms-reading">How to read this</h2>
+          <Legend />
+          <div>
+            <p>
+              <b>The rows</b> Each row is one frame, 24 to the second, and each
+              column is one thing on the page that moves. Animators used to plan
+              their films on paper like this. They called it an exposure sheet.
+              Scroll down it and the page moves along with you.
+            </p>
+            <p>
+              <b>The dots</b> A dot on the left hasn’t started yet, and one on
+              the right has arrived. If there’s a big gap between two dots, that
+              part was moving fast. Where they bunch up, it was slowing down.
+              You can drag a column to start it earlier or later, or pull on one
+              end to change how long it takes.
+            </p>
+            <p>
+              <b>Where the numbers come from</b> I open the page in a browser
+              where I control the clock, move time forward a tiny step at a
+              time, and measure where everything is. That way it doesn’t matter
+              what the animation was built with. On my test animations the
+              timing came out within 20 milliseconds. On real pages, small slow
+              movements can still come out a bit short. Canvas and video don’t
+              work, and neither does anything that waits for a hover or a click.
+            </p>
+          </div>
+        </section>
+      </main>
+      <footer className="ms-foot">
+        <Goodbye />
+        <button type="button" onClick={() => opening.current?.replay()}>
+          Watch the film again
+        </button>
+        <Link href="/">Back to my portfolio</Link>
+      </footer>
+      <FlourWipe ref={flourAll} className="ms-flour-all" />
+    </>
+  );
+}
