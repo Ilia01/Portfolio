@@ -819,7 +819,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                         onClick={() => i !== laneAt && setSelected(m.id)}
                         title={m.name}
                       >
-                        <span>{m.name}</span>
+                        <span>{m.name.replace(/\//g, "/\u200b")}</span>
                         {m.members.length > 1 && (
                           <small>×{m.members.length}</small>
                         )}
