@@ -376,11 +376,11 @@ export class Player {
     x.fillStyle = PAL.ink;
     brush(x, line, 2.2, 31, { drift: 0.5, from: 0.9, to: 0.9 });
     const size = stage.tall ? 40 : 46;
-    x.font = `800 ${size}px Sheet`;
+    x.font = `800 ${size}px Brush, Sheet`;
     x.textAlign = "center";
     if (this.opt.label) {
       const [at] = this.rail(0);
-      x.font = `800 ${stage.tall ? 30 : 34}px Sheet`;
+      x.font = `800 ${stage.tall ? 30 : 34}px Brush, Sheet`;
       x.textAlign = "right";
       x.fillText(
         this.opt.label,
@@ -388,7 +388,7 @@ export class Player {
         stage.tall ? stage.w - 12 : at[0] - 78 * stage.sc,
         stage.tall ? stage.ground + 66 : stage.ground - 8,
       );
-      x.font = `800 ${size}px Sheet`;
+      x.font = `800 ${size}px Brush, Sheet`;
       x.textAlign = "center";
     }
     (["A", "B"] as const).forEach((name, i) => {

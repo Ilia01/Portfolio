@@ -508,10 +508,10 @@ export class Screen {
 function address(c: Ctx, host: string) {
   if (!host) return;
   let size = 78;
-  c.font = `800 ${size}px Sheet, sans-serif`;
+  c.font = `800 ${size}px Brush, Sheet, sans-serif`;
   const wide = c.measureText(host).width;
   if (wide > SW - 120) size *= (SW - 120) / wide;
-  c.font = `800 ${size}px Sheet, sans-serif`;
+  c.font = `800 ${size}px Brush, Sheet, sans-serif`;
   c.save();
   c.translate(SW / 2, SH / 2);
   c.rotate(-0.035);
@@ -647,7 +647,7 @@ function countdown(
     8 + seed,
     { from: 1, to: 1 },
   );
-  c.font = "800 250px Sheet, sans-serif";
+  c.font = "800 250px Brush, Sheet, sans-serif";
   c.textAlign = "center";
   c.fillStyle = PAL.cloth;
   c.fillText(String(num), cx + 5, cy + 92);

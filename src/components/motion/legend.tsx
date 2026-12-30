@@ -129,7 +129,7 @@ export function Legend() {
       ([e]) => {
         seen = e.isIntersecting;
         if (seen) {
-          document.fonts.load("800 20px Sheet").then(() => {
+          document.fonts.load("800 20px Brush, Sheet").then(() => {
             build();
             scroll();
             ask();

@@ -10,13 +10,13 @@ const js = buildSync({
   bundle: true,
   write: false,
 }).outputFiles[0].text;
-const font = readFileSync(`${root}src/app/motion/sheet.woff2`, "base64");
+const font = readFileSync(`${root}src/app/motion/brush.woff2`, "base64");
 const browser = await chromium.launch(
   process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {},
 );
 const page = await browser.newPage();
 await page.setContent(
-  `<style>@font-face{font-family:Sheet;font-weight:800;src:url(data:font/woff2;base64,${font})}</style>`,
+  `<style>@font-face{font-family:Brush;font-weight:800;src:url(data:font/woff2;base64,${font})}</style>`,
 );
 await page.addScriptTag({ content: js });
 const put = (name, url) =>

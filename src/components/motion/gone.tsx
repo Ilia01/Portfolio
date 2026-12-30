@@ -53,7 +53,7 @@ export function Gone({ kind }: { kind: GoneKind }) {
     const build = async () => {
       const [{ GoneScene }] = await Promise.all([
         import("@/lib/sack/gone"),
-        document.fonts.load("800 60px Sheet"),
+        document.fonts.load("800 60px Brush, Sheet"),
       ]);
       if (off) return;
       scene = new GoneScene(c, kind, still, (n, v, p) => score.hit(n, v, p));

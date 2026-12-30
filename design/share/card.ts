@@ -16,7 +16,7 @@ const leap: LeapSpec = {
 };
 
 async function draw() {
-  await document.fonts.load("800 100px Sheet");
+  await document.fonts.load("800 100px Brush");
   const c = document.createElement("canvas"),
     board = new Board(c, frame, 1),
     poses = leapPoses(leap),
@@ -24,7 +24,7 @@ async function draw() {
     { x } = board;
   board.fill("#dceadb");
   x.fillStyle = PAL.ink;
-  x.font = "800 240px Sheet";
+  x.font = "800 240px Brush";
   x.fillText("Motion sheet", 42, 206);
   brush(
     x,

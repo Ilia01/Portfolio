@@ -242,8 +242,10 @@ function paint(name: string, g: Glyph, set: number): Painted {
   r();
   const rings = g.rings.map((ring, i) => redraw(ring, seed + i * 53, ends)),
     cut: P[][] = [];
-  // about one letter in six runs dry, at one end
-  if (ends.length && r() < (g.sets > 1 ? 0.2 : 0.08)) {
+  // now and then a letter runs dry, at one end. Small letters never do in the first set: words begin
+  // with it, so the same streak would turn up again and again
+  const dry = g.sets === 1 ? 0.08 : set ? 0.3 : /^[a-z]$/.test(name) ? 0 : 0.2;
+  if (ends.length && r() < dry) {
     const e = ends[Math.floor(r() * ends.length)],
       count = r() < 0.5 ? 3 : 2;
     let off = (r() - 0.5) * 0.4;

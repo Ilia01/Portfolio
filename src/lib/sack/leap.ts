@@ -171,7 +171,7 @@ export class LeapFigure {
       );
       x.globalAlpha = 1;
       if (r < R && a > 0.4) {
-        x.font = `800 ${size}px Sheet`;
+        x.font = `800 ${size}px Brush, Sheet`;
         x.textAlign = "right";
         x.fillText(String(r + 1), col - 12, y + row * 0.5 + size * 0.36);
       }

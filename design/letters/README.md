@@ -1,8 +1,8 @@
 # Letters
 
 `src/app/motion/brush.woff2` is Sheet lettered by hand: the same heavy condensed letters, gone over the way he would
-paint them. Edges bow and swell a little, the ends of strokes sit slightly askew, corners fill with ink, and about one
-letter in six runs dry at one end. It is a real font, so headlines stay text.
+paint them. Edges bow and swell a little, the ends of strokes sit slightly askew, corners fill with ink, and now and
+then one runs dry at one end. It is a real font, so headlines stay text.
 
 Every glyph takes exactly the room it takes in Sheet (advances, kerning, ligatures, figures of one width), so swapping
 the two moves nothing.
@@ -36,13 +36,22 @@ venv/bin/python design/letters/check.py
 
   ```css
   @keyframes boil {
-    0% { font-feature-settings: "tnum", "ss01"; }
-    33% { font-feature-settings: "tnum", "ss02"; }
-    66% { font-feature-settings: "tnum", "ss03"; }
+    0% {
+      font-feature-settings: "tnum", "ss01";
+    }
+    33% {
+      font-feature-settings: "tnum", "ss02";
+    }
+    66% {
+      font-feature-settings: "tnum", "ss03";
+    }
   }
-  .word { animation: boil 0.25s steps(1) infinite; }
+  .word {
+    animation: boil 0.25s steps(1) infinite;
+  }
   ```
 
   `font-feature-settings` replaces what is inherited, so `"tnum"` has to be repeated. With `"calt" 0` the three are the
   plain sets.
+
 - The streaks are 8 to 15 units wide. Under about 24px they are thinner than a quarter of a pixel and don't show.
