@@ -23,7 +23,7 @@ export function Race() {
   const went = useRef(false);
   const tall = useTall(box);
   const n = Math.round(dur * FPS);
-  const h = lanes.length * PITCH + 70;
+  const h = lanes.length * PITCH + 110;
 
   const acts = useMemo(() => {
     const fns = lanes.map((name) => easeFn({ t: "named", n: name }));
@@ -47,7 +47,7 @@ export function Race() {
       const stage: Stage = {
         w: tall ? 900 : 1600,
         h,
-        ground: 132 + i * PITCH,
+        ground: 172 + i * PITCH,
         sc: tall ? 0.86 : 0.98,
         xl: tall ? 110 : 260,
         xr: tall ? 800 : 1400,

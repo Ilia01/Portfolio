@@ -315,6 +315,7 @@ export class Keeper {
     const s = this.shoot;
     if (e.t === "typed") this.typed();
     else if (e.t === "press") this.press();
+    else if (e.t === "drop") this.drop();
     else if (e.t === "sent") {
       this.act = undefined;
       this.mood = "idle";
@@ -340,6 +341,18 @@ export class Keeper {
       s.fail(e.why);
       s.finish(() => this.back());
     }
+  }
+  /** Called off in the middle: he clears the stage and comes back to the button. */
+  private drop() {
+    const s = this.shoot;
+    if (!s.on || s.ending) return;
+    this.progress = 0;
+    if (s.still) return this.return();
+    s.steps = [];
+    s.todo = s.todo.filter((b) => b.must);
+    s.ending = true;
+    s.play(s.strike());
+    s.finish(() => this.back());
   }
   /** He has the page to himself again. */
   private back() {

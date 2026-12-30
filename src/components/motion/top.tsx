@@ -15,7 +15,7 @@ export function Top({
     <header className={className}>
       <nav aria-label="Motion sheet">
         {here === "sheet" ? (
-          <strong>Motion sheet</strong>
+          <strong aria-current="page">Motion sheet</strong>
         ) : (
           <Link href="/motion">
             <strong>Motion sheet</strong>

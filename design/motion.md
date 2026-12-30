@@ -121,6 +121,24 @@ step. The plan is in `design/motion-acts.md`.
   use it.
 - The sounds and where they land are in `design/film-sound/shoot-cues.md`.
 
+### The example
+
+"See an example" records my portfolio in front of you, in about 15 s. Nothing is sent: `lib/motion/example.ts` says what
+the recorder said that time (camera, open, watch, one scroll, timing) and puts the two pictures together from the
+plate and layers in `public/motion/portfolio`. The form passes it on like a real recording, so he does what he always
+does. Typing or pasting a link calls it off and he clears the stage. "Go straight to the sheet" skips to the end. With
+reduced motion it's a plain link to the sheet.
+
+The times in `example.ts` are set so each step comes just before he's done with the last one. If a take gets longer,
+move them, or he'll skip ahead in a puff of flour.
+
+## Between pages
+
+`app/motion/layout.tsx` keeps one canvas on the page across all of `/motion` (`components/motion/blind.tsx`). A click
+on a link to another page there pulls a blind down with him on the cord (`lib/sack/blind.ts`), 8 frames. The page
+changes once it's covered, and the blind goes up when the new one is there, or after 1.5 s whatever happens. New tabs,
+back and forward, links on the same page and reduced motion don't get one.
+
 ## Shoti (`/motion/shoti`)
 
 The first example: how shoti bread is made, in four scenes, with the flour sack doing the work. Scrolling changes
@@ -147,7 +165,8 @@ again afterwards, the page has the first recording built in.
 
 ## Rebuilding assets
 
-- `design/ink/make.ts` writes the border and line SVGs with the same brush that draws the character.
+- `design/ink/make.ts` writes the border and line SVGs with the same brush that draws the character. Shoti's navy
+  parts are in there too, with `-navy` on the end.
 - `design/film-sound/sound.py` makes the soundtrack from `events.json`, the film's cue list.
 - `design/film-sound/sprite.py` makes the single sounds. The order has to match `NAMES` in `lib/sack/score.ts`.
 - `design/film-sound/props.py` makes the props and what he does with them, out of recordings. Same rule, `PROPS`.

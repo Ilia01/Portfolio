@@ -86,13 +86,12 @@ body:has(.ms)::after {
 }
 .ms-top button {
   margin-left: auto;
-  cursor: pointer;
 }
-.ms-top a,
-.ms-top button {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-thickness: 1px;
+.ms-top button,
+.op-top > button {
+  font: 800 19px/1 var(--display);
+  white-space: nowrap;
+  cursor: pointer;
 }
 .ms-top > * {
   white-space: nowrap;
@@ -134,7 +133,18 @@ body:has(.ms)::after {
   inset: 0 0 auto;
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
   padding: 14px var(--edge);
+}
+.op-top > button {
+  margin-right: auto;
+  margin-left: 10px;
+}
+@media (max-width: 480px) {
+  .op-top:has(button) > a {
+    display: none;
+  }
 }
 .op-top strong {
   font-weight: 700;
@@ -201,11 +211,17 @@ body:has(.ms)::after {
   background: linear-gradient(90deg, var(--slip) 79.17%, var(--ink) 0);
   outline: calc(6 * var(--u)) solid var(--ink);
 }
+/* a slip tucked in under the field. What the recorder is doing gets written on it */
 .op-form p {
   position: absolute;
-  left: calc(var(--x) + 60 * var(--u));
-  top: calc(var(--y) + 696 * var(--u));
-  max-width: min(calc(1100 * var(--u)), 660px);
+  left: calc(var(--x) + 74 * var(--u));
+  top: calc(var(--y) + 679 * var(--u));
+  max-width: min(calc(1100 * var(--u)), 640px);
+  padding: 13px 20px 13px 17px;
+  border: 1px solid transparent;
+  border-image: var(--note) 12 fill / 8px / 3px;
+  rotate: -0.7deg;
+  transform-origin: 0 0;
   font-size: clamp(15px, calc(25 * var(--u)), 21px);
   line-height: 1.4;
   font-weight: 600;
@@ -219,8 +235,16 @@ body:has(.ms)::after {
   inset: auto 0 0;
   display: flex;
   justify-content: space-between;
+  align-items: flex-end;
   gap: 12px;
   padding: 0 calc(var(--edge) - 8px) 12px;
+}
+/* the clapper's stick comes up over the bottom edge, higher to the right. These stay clear of it */
+.op-controls > :first-child {
+  margin-bottom: calc(1.3vw + 2px);
+}
+.op-controls > .op-end {
+  margin-bottom: calc(5.3vw - 2px);
 }
 .op-controls > * {
   padding: 9px 8px;
@@ -302,8 +326,8 @@ body:has(.ms)::after {
     font-size: calc(52 * var(--u));
   }
   .op-form p {
-    left: calc(var(--x) + 40 * var(--u));
-    top: calc(var(--y) + 1042 * var(--u));
+    left: calc(var(--x) + 48 * var(--u));
+    top: calc(var(--y) + 1017 * var(--u));
     max-width: min(calc(820 * var(--u)), 560px);
     font-size: clamp(15px, calc(38 * var(--u)), 21px);
   }
@@ -340,9 +364,10 @@ body:has(.ms)::after {
 }
 .gone-text a {
   display: inline-block;
-  margin-top: 18px;
-  padding: 9px 0;
+  margin-top: 22px;
+  padding: 12px 30px 12px 18px;
   font: 800 clamp(20px, 3vw, 27px) / 1 var(--display);
+  text-decoration: none;
 }
 
 /* flour transition */

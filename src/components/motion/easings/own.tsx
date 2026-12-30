@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { parseBezier } from "@/lib/motion/css";
 import { easeFn } from "@/lib/motion/ease";
 import { FPS } from "@/lib/sack/kit";
+import { score } from "@/lib/sack/score";
 import { onFoot } from "@/lib/sack/ease";
 import { Run } from "@/lib/sack/ease/run";
 import { stageFor } from "@/lib/sack/ease/stage";
@@ -24,6 +25,18 @@ const fromHash = (): Four | null => {
   }
 };
 
+/** A ring of ink round a point: the edge of a handle. */
+const knob = ([x, y]: [number, number], r: number, width: number, seed = 1) =>
+  stroke(
+    Array.from({ length: 25 }, (_, i) => {
+      const a = (i / 24) * Math.PI * 2 + seed;
+      return [x + Math.cos(a) * r, y + Math.sin(a) * r] as [number, number];
+    }),
+    width,
+    seed,
+    { drift: 0.6, rough: 0.2 },
+  );
+
 /** A curve of the visitor's own: two handles to drag, or a cubic-bezier() pasted in. He runs whatever it says. */
 export function Own() {
   const [p, setP] = useState<Four>(START);
@@ -40,6 +53,19 @@ export function Own() {
   const ask = useRef(false);
   const went = useRef(false);
   const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** which handle is being redrawn, and which of its drawings is up */
+  const [live, setLive] = useState<{ i: 0 | 1; n: number } | null>(null);
+  const boil = useRef<ReturnType<typeof setInterval>>(undefined);
+  const touch = (i: 0 | 1 | null) => {
+    clearInterval(boil.current);
+    setLive(i === null ? null : { i, n: 0 });
+    if (i !== null && !still())
+      boil.current = setInterval(
+        () => setLive((l) => l && { i: l.i, n: (l.n + 1) % 3 }),
+        120,
+      );
+  };
+  useEffect(() => () => clearInterval(boil.current), []);
   const tall = useTall(box);
   const fn = useMemo(() => easeFn({ t: "bezier", p }), [p]);
   const n = Math.round(dur * FPS);
@@ -118,6 +144,7 @@ export function Own() {
   const letGo = () => {
     if (held.current === null) return;
     held.current = null;
+    if (!svg.current?.contains(document.activeElement)) touch(null);
     if (ask.current && !still()) {
       ask.current = false;
       went.current = true;
@@ -222,13 +249,18 @@ export function Own() {
               }
             />
             {knobs.map((k, i) => (
-              <line
+              <path
                 key={i}
                 className="ez-arm"
-                x1={ends[i][0]}
-                y1={ends[i][1]}
-                x2={k[0]}
-                y2={k[1]}
+                d={stroke(
+                  [
+                    ends[i],
+                    [(ends[i][0] + k[0]) / 2, (ends[i][1] + k[1]) / 2],
+                    k,
+                  ],
+                  2.2,
+                  11 + i,
+                )}
               />
             ))}
             <path d={c.d} />
@@ -241,12 +273,9 @@ export function Own() {
               r={7}
             />
             {knobs.map((k, i) => (
-              <circle
+              <g
                 key={i}
                 className="ez-knob"
-                cx={k[0]}
-                cy={k[1]}
-                r={11}
                 tabIndex={0}
                 role="slider"
                 aria-label={`${i ? "Second" : "First"} handle. Arrow keys move it.`}
@@ -255,13 +284,29 @@ export function Own() {
                 aria-valuenow={p[i * 2]}
                 aria-valuetext={`x ${show(p[i * 2])}, y ${show(p[i * 2 + 1])}`}
                 onKeyDown={key(i as 0 | 1)}
+                onFocus={() => touch(i as 0 | 1)}
+                onBlur={() => held.current === null && touch(null)}
                 onPointerDown={(e) => {
                   held.current = i as 0 | 1;
                   svg.current!.setPointerCapture(e.pointerId);
                   e.preventDefault();
-                  (e.currentTarget as SVGCircleElement).focus();
+                  (e.currentTarget as SVGGElement).focus();
+                  touch(i as 0 | 1);
+                  score.touch("tap", 0.3);
                 }}
-              />
+              >
+                {/* room for a finger */}
+                <circle cx={k[0]} cy={k[1]} r={17} fill="none" />
+                <circle cx={k[0]} cy={k[1]} r={11} />
+                <path
+                  d={knob(
+                    k,
+                    live?.i === i ? 12 : 11,
+                    live?.i === i ? 4.6 : 3.4,
+                    live?.i === i ? 40 + live.n * 7 : 5 + i,
+                  )}
+                />
+              </g>
             ))}
           </svg>
           <figcaption>{text(p)}</figcaption>

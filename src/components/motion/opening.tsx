@@ -25,9 +25,12 @@ const HOLD = `(function(d){if(!matchMedia("(prefers-reduced-motion: reduce)").ma
 export function Opening({
   ref,
   onSheet,
+  onExample,
 }: {
   ref?: Ref<OpeningHandle>;
   onSheet: (s: Recorded) => Promise<void>;
+  /** Loads the example's sheet and brings it in. With it, "See an example" shows him recording it first. */
+  onExample?: () => Promise<void>;
 }) {
   const host = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -35,6 +38,9 @@ export function Opening({
   const form = useRef<FormHandle>(null);
   const typedEarly = useRef(false);
   const [phase, setPhase] = useState<Phase | "still">("still");
+  const [busy, setBusy] = useState<"" | "example" | "recording">("");
+  /** nothing moves for this visitor, so the example is a link to the sheet */
+  const [calm, setCalm] = useState(true);
 
   useLayoutEffect(() => {
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -45,6 +51,7 @@ export function Opening({
   useEffect(() => {
     let gone = false;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setCalm(still);
     (async () => {
       try {
         const [{ Show }] = await Promise.all([
@@ -111,21 +118,28 @@ export function Opening({
   const told = useCallback((e: Told) => show.current?.told(e), []);
 
   /** Waits for the jump out of frame before the flour covers the page. */
+  const leave = useCallback((bring: () => Promise<void>): Promise<void> => {
+    const k = show.current?.keeper;
+    if (!k || !show.current?.awake) return bring().then(() => k?.return());
+    return new Promise<void>((over) =>
+      k.leave(() =>
+        bring().then(() => {
+          k.return();
+          over();
+        }),
+      ),
+    );
+  }, []);
   const done = useCallback(
-    (s: Recorded): Promise<void> => {
-      const k = show.current?.keeper;
-      if (!k || !show.current?.awake) return onSheet(s).then(() => k?.return());
-      return new Promise<void>((over) =>
-        k.leave(() =>
-          onSheet(s).then(() => {
-            k.return();
-            over();
-          }),
-        ),
-      );
-    },
-    [onSheet],
+    (s: Recorded) => leave(() => onSheet(s)),
+    [leave, onSheet],
   );
+  /** No shoot, no exit: the sheet comes in now. */
+  const straight = () => {
+    if (!onExample) return;
+    form.current?.stop();
+    void onExample().then(() => show.current?.keeper.return());
+  };
 
   const last = useRef<{ x: number; y: number; word?: unknown }>({ x: 0, y: 0 });
   const move = (e: React.PointerEvent) => {
@@ -187,7 +201,13 @@ export function Opening({
     >
       <script dangerouslySetInnerHTML={{ __html: HOLD }} />
       <canvas ref={canvas} aria-hidden="true" />
-      <Top className="op-top" here="sheet" />
+      <Top className="op-top" here="sheet">
+        {phase === "rest" && !busy && !calm && (
+          <button type="button" className="op-film" onClick={replay}>
+            Watch the film
+          </button>
+        )}
+      </Top>
       <h1 className="op-title">
         <span className="ms-sr">How did they animate that? </span>Paste a{" "}
         <span>link.</span>
@@ -196,6 +216,7 @@ export function Opening({
         ref={form}
         onSheet={done}
         onTold={told}
+        onBusy={setBusy}
         onFocus={() => {
           typedEarly.current = true;
           show.current?.skip();
@@ -212,7 +233,21 @@ export function Opening({
             Skip
           </button>
         )}
-        {phase === "rest" && (
+        {busy === "example" ? (
+          <button type="button" className="op-end" onClick={straight}>
+            Go straight to the sheet
+          </button>
+        ) : phase !== "rest" || busy ? null : onExample && !calm ? (
+          <button
+            type="button"
+            className="op-end"
+            onClick={() =>
+              form.current?.example(() => leave(() => onExample()))
+            }
+          >
+            See an example
+          </button>
+        ) : (
           <a className="op-end" href="#sheet">
             See an example
           </a>

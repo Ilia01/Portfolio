@@ -124,6 +124,15 @@ class Score extends Speaker {
     this.track = undefined;
   }
 
+  private touched = 0;
+  /** For things on the page that answer a hand: quiet, and never two at once. */
+  touch(name: SoundName, volume = 0.3, pan = 0) {
+    const now = performance.now();
+    if (now - this.touched < 280) return;
+    this.touched = now;
+    this.hit(name, volume, pan);
+  }
+
   hit(name: SoundName, volume = 1, pan = 0) {
     const own = (NAMES as readonly string[]).indexOf(name),
       prop = (PROPS as readonly string[]).indexOf(name),

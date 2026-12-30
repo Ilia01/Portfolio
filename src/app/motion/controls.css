@@ -4,6 +4,7 @@
 
 /* a slab of ink */
 .ms-play,
+.gone-text a,
 .ms-foot button,
 .ms [role="group"] button[aria-pressed="true"] {
   border: 1px solid transparent;
@@ -51,6 +52,7 @@
   border-image: var(--wash-1) 14 20 14 14 fill / 9px 13px 9px 9px / 1px;
 }
 .ms-play:active,
+.gone-text a:active,
 .ms-foot button:active,
 .ms [role="group"] button:active,
 .ms-tear:active {
@@ -69,10 +71,12 @@
 .ez-add,
 .ms-cell [role="group"] a,
 .op-controls > *,
-.gone-text a,
+.op-top > button,
+.ez-sound,
 .op-top a,
 .ez-top a,
-.ms-top a {
+.ms-top a,
+.ms-top button {
   text-decoration: none;
   padding-bottom: 5px;
   background: var(--under-1) 0 100% / 100% 7px no-repeat;
@@ -404,6 +408,7 @@
 /* redrawn while it's touched */
 @media (prefers-reduced-motion: no-preference) {
   .ms-play:is(:hover, :focus-visible),
+  .gone-text a:is(:hover, :focus-visible),
   .ms-foot button:is(:hover, :focus-visible) {
     animation: boil-slab 0.36s step-end infinite;
   }
@@ -429,10 +434,12 @@
     .ez-add,
     .ms-cell [role="group"] a,
     .op-controls > *,
-    .gone-text a,
+    .op-top > button,
+    .ez-sound,
     .op-top a,
     .ez-top a,
-    .ms-top a
+    .ms-top a,
+    .ms-top button
   ):is(:hover, :focus-visible) {
     animation: boil-under 0.36s step-end infinite;
   }
@@ -474,4 +481,47 @@
   display: inline-block;
   margin-top: 6px;
   font-size: 13px;
+}
+
+/* the line on top of every page: the page it's on is inked in, the others are links */
+:is(.op-top, .ms-top, .ez-top) nav {
+  align-items: baseline;
+}
+:is(.op-top, .ms-top, .ez-top) [aria-current] {
+  margin: -4px -6px -4px -8px;
+  padding: 4px 14px 4px 8px;
+  border: 1px solid transparent;
+  border-image: var(--dab-2) 14 30 14 16 fill / 9px 16px 9px 9px / 1px;
+  color: var(--slip);
+  font-weight: 700;
+}
+
+/* the sound: a horn, with lines coming out of it while it's on */
+.ms [data-sound]::before {
+  content: "";
+  display: inline-block;
+  width: 1.5em;
+  height: 1.07em;
+  margin: -0.2em 0.3em -0.14em 0;
+  background: var(--horn-off) 0 0 / 100% 100% no-repeat;
+}
+.ms [data-sound="on"]::before {
+  background-image: var(--horn-on-1);
+}
+.ms [data-sound="loading"]::before {
+  opacity: 0.5;
+}
+/* the film again, from the top line */
+.op-film::before {
+  content: "";
+  display: inline-block;
+  width: 25px;
+  height: 18px;
+  margin: -4px 7px -3px 0;
+  background: var(--film) 0 0 / 100% 100% no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ms [data-sound="on"]:is(:hover, :focus-visible)::before {
+    animation: boil-horn 0.36s step-end infinite;
+  }
 }
