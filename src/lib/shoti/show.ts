@@ -3,6 +3,7 @@ import type { gsap as Gsap } from "gsap";
 import { flour as flourWipe } from "../sack/kit";
 import { SCENES } from "./scenes";
 import { fetchPictures, whenPictures } from "./pictures";
+import { Nudge, WAIT } from "./nudge";
 import { FPS, Track, type Scene, type Take, type View } from "./stage";
 
 type Cel = {
@@ -35,6 +36,7 @@ export class Show {
   /** pixels to one stage unit */
   private scale = 1;
   private loaded: () => void;
+  private nudge: Nudge;
 
   constructor(
     private root: HTMLElement,
@@ -42,6 +44,7 @@ export class Show {
     private still: boolean,
     /** told when a scene starts, and with -1 when it is cut short */
     private onScene: (scene: number) => void,
+    hit: ConstructorParameters<typeof Nudge>[2],
   ) {
     Track.easeOf = (name) => gsap.parseEase(name);
     // plain 2D transforms, so that pictures stay sharp while the camera moves in
@@ -51,6 +54,11 @@ export class Show {
     this.stage = root.querySelector<HTMLElement>(".stage")!;
     this.cloud = root.querySelector<HTMLCanvasElement>(".wipe")!;
     this.parts = [...root.querySelectorAll<HTMLElement>(".scene")];
+    this.nudge = new Nudge(
+      root.querySelector<HTMLElement>(".next")!,
+      root.querySelector<HTMLCanvasElement>(".pusher")!,
+      hit,
+    );
     gsap.ticker.add(this.tick);
     window.addEventListener("resize", this.resize);
   }
@@ -137,7 +145,9 @@ export class Show {
   };
 
   private open(n: number) {
+    this.nudge.hide(this.parts[this.now]);
     this.now = n;
+    this.root.dataset.scene = String(n);
     this.parts.forEach(
       (p, i) => (p.style.visibility = i === n ? "visible" : "hidden"),
     );
@@ -253,6 +263,12 @@ export class Show {
         x.restore();
       }
     }
+    // left out when the page itself is being recorded
+    if (this.wanted === this.now && location.hash !== "#plain")
+      this.nudge.show(
+        this.parts[this.now],
+        this.still ? 90 : f - scene.frames - WAIT,
+      );
     // a drawing stays where it was made until the next one is up
     const u = this.scale;
     for (const cel of this.cels) {
@@ -272,7 +288,9 @@ export class Show {
   private resize = () => {
     window.clearTimeout(this.resized);
     this.resized = window.setTimeout(() => {
-      if (this.line && this.now >= 0) this.start(this.line.time());
+      if (!this.line || this.now < 0) return;
+      this.nudge.hide(this.parts[this.now]);
+      this.start(this.line.time());
     }, 150);
   };
 

@@ -65,7 +65,8 @@ and that blind is the real page. He lands on the real input.
 - Red is only for the playhead, progress and edited values.
 - First visit plays the whole film (39.7 s, can be skipped). After that it starts from the blind, about 4.5 s.
 - With reduced motion there's no film, the page just shows the final picture.
-- Sound is off until someone turns it on.
+- Sound is on. Browsers keep a page quiet until the first click, tap or key, so it joins in then (`speaker.ts`). Once
+  someone turns it off it stays off, on every page.
 
 - A column is one thing on the page. If it does several things one after another they share the column.
 
@@ -78,13 +79,15 @@ the scene.
   things are on any frame. He is drawn on twos and stays put between drawings.
 - Each scene has a `camera` element that GSAP moves and enlarges; the shots are worked out for the window, so
   phones get their own framing. Canvases are sized for the closest the camera gets.
+- When a scene is over he pushes the picture up from below, so it's plain there is more (`nudge.ts`). `#plain` leaves
+  that out, for recording.
 - Scene lengths and cues live in `lib/shoti/scenes`. After changing them, rebuild the sound (below) and record again.
 
 To record it, with the site running on port 3000:
 
 ```
 cd motion-worker
-node scripts/sample.js http://localhost:3000/motion/shoti https://motion.iliagoginashvili.com/shoti shoti \
+node scripts/sample.js http://localhost:3000/motion/shoti#plain https://motion.iliagoginashvili.com/shoti shoti \
   '{"intro":9.2,"stay":9.2,"quiet":1.6,"skip":0.2,"drawings":".scene canvas"}'
 ```
 

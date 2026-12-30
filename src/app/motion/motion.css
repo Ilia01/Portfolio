@@ -215,6 +215,17 @@ body:has(.ms)::after {
 .op-end {
   margin-left: auto;
 }
+[data-sound] .finger {
+  display: none;
+}
+@media (pointer: coarse) {
+  [data-sound] .finger {
+    display: inline;
+  }
+  [data-sound] .mouse {
+    display: none;
+  }
+}
 .op-form,
 .op-end {
   transition: opacity 0.18s;

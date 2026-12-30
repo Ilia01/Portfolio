@@ -125,7 +125,9 @@ export class Show {
   }
 
   private sound() {
-    if (this.playing && this.awake && score.on) score.follow(this.at);
+    const cutting = this.wipe && !this.wipe.done;
+    if (this.playing && this.awake && !cutting && score.on)
+      score.follow(this.at);
     else score.stop();
   }
   private sleep() {
@@ -141,7 +143,8 @@ export class Show {
   }
 
   private tick = (now: number) => {
-    const dt = Math.min(0.25, (now - this.last) / 1000);
+    // the first frame can carry a time from just before it was asked for
+    const dt = Math.max(0, Math.min(0.25, (now - this.last) / 1000));
     this.last = now;
     if (this.playing) this.run(dt);
     else {

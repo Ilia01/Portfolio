@@ -119,7 +119,11 @@ const letter =
         if (k > 0 && k < 8)
           over.push([
             cx,
-            y - high * Math.sin(Math.PI * t) ** 0.7 * (0.8 + 0.4 * r()) - 3,
+            // never past the edge of the picture, the line around it needs room too
+            Math.max(
+              9 + 3 * Math.abs(k - 4),
+              y - high * Math.sin(Math.PI * t) ** 0.7 * (0.8 + 0.4 * r()) - 3,
+            ),
           ]);
       }
       solid(x, [...over, ...under.reverse()], {
