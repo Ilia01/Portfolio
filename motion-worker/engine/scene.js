@@ -91,6 +91,12 @@ module.exports.pick = ({ f0, f1, max, swept }) => {
     if (!e.isConnected) continue;
     const s = getComputedStyle(e);
     if (s.visibility === "hidden" || s.display === "none") continue;
+    // a cursor of the site's own only runs after the mouse, and here that's mine
+    if (
+      s.pointerEvents === "none" &&
+      e.closest('[class*="cursor" i],[id*="cursor" i]')
+    )
+      continue;
     // faded out by now, but it was there: the photo is taken at full strength anyway
     if (
       +s.opacity < 0.02 &&
