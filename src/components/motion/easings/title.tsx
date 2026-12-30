@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { inbetween, leap, Trail } from "@/lib/sack/act";
 import { drawPuff, REST, type Pose } from "@/lib/sack/draw";
 import MORE from "@/lib/sack/ease/type.json";
-import { figure, PAL, twos, FPS } from "@/lib/sack/kit";
+import { figure, FPS, grain, PAL, twos } from "@/lib/sack/kit";
 import { score } from "@/lib/sack/score";
 import { Soft, TYPE } from "@/lib/sack/soft";
 
@@ -129,6 +129,7 @@ export function Title() {
         twos(Math.max(0, f)),
         SC,
       );
+      grain(x, true);
       was = p;
     };
     const tick = (now: number) => {

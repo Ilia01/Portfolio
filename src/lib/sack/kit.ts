@@ -44,6 +44,34 @@ export const PAPER = "#dceadb";
 export const RULE = "#a9c9b0";
 export const RED = "#cf2a1c";
 
+/** the sharpest a canvas gets, however big the window is */
+export const ratio = (w: number, h: number) =>
+  Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(5.6e6 / (w * h)));
+
+let tooth: HTMLCanvasElement | undefined;
+/** Paper grain over a finished picture. With drawn, only over what is on the canvas: the page has its own (ink/grain.webp). */
+export function grain(x: Ctx, drawn = false) {
+  if (!tooth) {
+    tooth = document.createElement("canvas");
+    tooth.width = tooth.height = 256;
+    const z = tooth.getContext("2d")!,
+      d = z.createImageData(256, 256),
+      r = rng(7);
+    for (let j = 0; j < d.data.length; j += 4) {
+      const v = r();
+      d.data[j] = d.data[j + 1] = d.data[j + 2] = v > 0.5 ? 255 : 20;
+      d.data[j + 3] = Math.abs(v - 0.5) * 20;
+    }
+    z.putImageData(d, 0, 0);
+  }
+  x.save();
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  if (drawn) x.globalCompositeOperation = "source-atop";
+  x.fillStyle = x.createPattern(tooth, "repeat")!;
+  x.fillRect(0, 0, x.canvas.width, x.canvas.height);
+  x.restore();
+}
+
 /** A canvas drawn in stage units, with spare layers of the same size for anything that needs cutting out. */
 export class Board<L extends Frame = Layout> {
   readonly x: Ctx;
@@ -99,28 +127,8 @@ export class Board<L extends Frame = Layout> {
     this.x.fillStyle = colour;
     this.x.fillRect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
   }
-  private tooth?: CanvasPattern;
-  /** paper grain */
-  grain() {
-    if (!this.tooth) {
-      const g = document.createElement("canvas");
-      g.width = g.height = 256;
-      const z = g.getContext("2d")!,
-        d = z.createImageData(256, 256),
-        r = rng(7);
-      for (let j = 0; j < d.data.length; j += 4) {
-        const v = r();
-        d.data[j] = d.data[j + 1] = d.data[j + 2] = v > 0.5 ? 255 : 20;
-        d.data[j + 3] = Math.abs(v - 0.5) * 20;
-      }
-      z.putImageData(d, 0, 0);
-      this.tooth = this.x.createPattern(g, "repeat")!;
-    }
-    this.x.save();
-    this.x.setTransform(1, 0, 0, 1, 0, 0);
-    this.x.fillStyle = this.tooth;
-    this.x.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    this.x.restore();
+  grain(drawn = false) {
+    grain(this.x, drawn);
   }
 }
 

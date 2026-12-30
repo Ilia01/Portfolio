@@ -160,7 +160,7 @@ the scene.
 - Each scene has a `camera` element that GSAP moves and enlarges; the shots are worked out for the window, so
   phones get their own framing. Canvases are sized for the closest the camera gets.
 - When a scene is over he pushes the picture up from below, so it's plain there is more (`nudge.ts`). `#plain` leaves
-  that out, for recording.
+  that out, and the flour between scenes, for recording.
 - Scene lengths and cues live in `lib/shoti/scenes`. After changing them, rebuild the sound (below) and record again.
 
 To record it, with the site running on port 3000:
@@ -168,7 +168,7 @@ To record it, with the site running on port 3000:
 ```
 cd motion-worker
 node scripts/sample.js http://localhost:3000/motion/shoti#plain https://motion.iliagoginashvili.com/shoti shoti \
-  '{"intro":9.2,"stay":9.2,"quiet":1.6,"skip":0.2,"drawings":".scene canvas"}'
+  '{"intro":9.2,"stay":9.2,"quiet":1.6,"drawings":".scene canvas"}'
 ```
 
 `drawings` keeps every new drawing on those canvases and packs them into one picture per canvas. Build the site
@@ -177,7 +177,7 @@ again afterwards, the page has the first recording built in.
 ## Rebuilding assets
 
 - `design/ink/make.ts` writes the border and line SVGs with the same brush that draws the character, and `sheet.ts`
-  the furniture. Shoti's navy parts have `-navy` on the end.
+  the furniture. `grain.py` is the paper grain, the same one the canvases get. Shoti's navy parts have `-navy` on the end.
 - `design/letters` makes the `Brush` font and the big words on canvas. It has a README of its own.
 - `design/film-sound/sound.py` makes the soundtrack from `events.json`, the film's cue list.
 - `design/film-sound/sprite.py` makes the single sounds. The order has to match `NAMES` in `lib/sack/score.ts`.

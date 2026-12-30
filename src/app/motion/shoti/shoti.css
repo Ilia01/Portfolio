@@ -5,7 +5,14 @@
   font-weight: 800;
   font-display: swap;
 }
+@font-face {
+  font-family: Brush;
+  src: url("../brush.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
 .sh {
+  --display: Brush, Sheet, "Arial Narrow", sans-serif;
   --ink: #1b1a2e;
   --u0: min(100vw / 900, 100svh / 900);
   --u: var(--u0);
@@ -132,7 +139,7 @@ html:has(.sh) {
   bottom: clamp(26px, 3.4vw, 42px);
   left: 50%;
   translate: calc(-50% + 22px) 0;
-  font: 800 clamp(27px, 3.2vw, 46px) / 1 Sheet;
+  font: 800 clamp(27px, 3.2vw, 46px) / 1 var(--display);
   white-space: nowrap;
 }
 .sh .next:hover span {
@@ -166,9 +173,7 @@ html:has(.sh) {
   border: 1px solid transparent;
   border-image: var(--slip-navy-1) 12 fill / 8px / 3px;
   color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
+  font: 800 19px/1 var(--display);
   cursor: pointer;
 }
 .sh .sound::before {
@@ -187,13 +192,13 @@ html:has(.sh) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .sh header a:is(:hover, :focus-visible) {
-    animation: boil-under-navy 0.36s step-end infinite;
+    animation: boil-under-navy 0.25s step-end infinite;
   }
   .sh .sound:is(:hover, :focus-visible) {
-    animation: boil-slip-navy 0.36s step-end infinite;
+    animation: boil-slip-navy 0.25s step-end infinite;
   }
   .sh .sound[data-sound="on"]:is(:hover, :focus-visible)::before {
-    animation: boil-horn-navy 0.36s step-end infinite;
+    animation: boil-horn-navy 0.25s step-end infinite;
   }
 }
 .sh [data-sound] .finger {
@@ -217,9 +222,7 @@ html:has(.sh) {
   right: 0;
   top: calc(50% + var(--u0) * 300);
   text-align: center;
-  font:
-    800 calc(var(--u0) * 62) / 1.02 Sheet,
-    sans-serif;
+  font: 800 calc(var(--u0) * 62) / 1.02 var(--display);
   letter-spacing: -0.01em;
 }
 .sh .caption .line {

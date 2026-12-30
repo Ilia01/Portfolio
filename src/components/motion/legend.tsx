@@ -65,6 +65,7 @@ export function Legend() {
       );
       fig.cursor(f, f);
       fig.him(f);
+      board.grain(true);
       if (row !== last && last >= 0)
         score.hit(
           `note${Math.round(fig.height(f) * 5)}` as SoundName,

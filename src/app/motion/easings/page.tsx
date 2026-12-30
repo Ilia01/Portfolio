@@ -259,15 +259,17 @@ export default function EasingsPage() {
         <section className="ez-intro" aria-labelledby="ez-title">
           <Title />
           <div>
-            <p>
-              Every easing GSAP has a name for, acted out. Between A and B he
-              moves exactly as the curve says, frame for frame. What he does
-              before and after is up to him.
-            </p>
-            <p>
-              Each one plays when you scroll to it. Under it is the code for
-              GSAP and for CSS.
-            </p>
+            <div className="ez-note">
+              <p>
+                Every easing GSAP has a name for, acted out. Between A and B he
+                moves exactly as the curve says, frame for frame. What he does
+                before and after is up to him.
+              </p>
+              <p>
+                Each one plays when you scroll to it. Under it is the code for
+                GSAP and for CSS.
+              </p>
+            </div>
             <PageSound className="ez-sound" />
           </div>
         </section>

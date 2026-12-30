@@ -8,16 +8,16 @@ Then the sheet opens and the place is gone, there's a web page with inked border
 
 His studio, seen from the side, the way the film and the recording already draw it. Every page is a spot in it.
 
-| Page | What it is |
-| --- | --- |
-| Front | The blind he pulls down, with the field and the button he lands on |
-| Recording | The screen, the camera and the heap of film |
-| The sheet | The same screen, hung higher. Under it his bench with the crank, next to it the exposure sheet hanging off a roller, as long as the film is |
-| How to read this | A practice sheet he pinned up, with him leaping next to it |
-| Easings | The rehearsal floor. The reels hang on nails at the top, every easing has a stage |
-| Shoti | The set. Keeps its own colours |
-| Shared link | The sheet, with a note about whose it is |
-| Gone, no such page | A bare nail, a bare screen |
+| Page               | What it is                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Front              | The blind he pulls down, with the field and the button he lands on                                                                          |
+| Recording          | The screen, the camera and the heap of film                                                                                                 |
+| The sheet          | The same screen, hung higher. Under it his bench with the crank, next to it the exposure sheet hanging off a roller, as long as the film is |
+| How to read this   | A practice sheet he pinned up, with him leaping next to it                                                                                  |
+| Easings            | The rehearsal floor. The reels hang on nails at the top, every easing has a stage                                                           |
+| Shoti              | The set. Keeps its own colours                                                                                                              |
+| Shared link        | The sheet, with a note about whose it is                                                                                                    |
+| Gone, no such page | A bare nail, a bare screen                                                                                                                  |
 
 ## Rules
 
@@ -32,9 +32,16 @@ His studio, seen from the side, the way the film and the recording already draw 
 7. Keyboard, screen readers and reduced motion work as before. With reduced motion everything is a still drawing.
 8. Phones get the same objects with less around them.
 
+9. Everything runs on the film's clock: 24 frames a second, a held line redrawn on twos. No fades, no smooth slides. CSS
+   transitions get `steps()`, anything done in code goes through `drawn()`.
+10. The paper grain goes over everything he's in, and every page. A prop gets the same line, shade and wobble he has.
+11. Before something new goes live, put a picture of it next to a frame of the film. If you can tell which is older, it
+    isn't done.
+
 ## What each thing turns into
 
 **Everywhere** (`components/motion/ink`)
+
 - Button: a block of ink with a brushed edge. Gives when pressed. A choice out of several is the same block, filled in
   with a few strokes.
 - Link: a brush stroke under it, drawn again when the mouse gets there.
@@ -45,6 +52,7 @@ His studio, seen from the side, the way the film and the recording already draw 
 - Pointer: a pencil over the sheet.
 
 **The sheet**
+
 - After a recording the screen he filmed stays hanging and turns into the preview. He clears the camera away and pulls
   the sheet down off its roller.
 - The preview hangs on its cords and sways when it's hit. The cord next to it is for the next place on the page: he

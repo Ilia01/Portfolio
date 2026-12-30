@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { FPS } from "@/lib/sack/kit";
+import { FPS, grain } from "@/lib/sack/kit";
 import { Helper, type Hold } from "@/lib/sack/helper";
 import { score } from "@/lib/sack/score";
 
@@ -60,6 +60,7 @@ export function Hand({
       g.clearRect(0, 0, c.width, c.height);
       g.setTransform(r, 0, 0, r, (W / 2) * r, (under ? 10 : H - 10) * r);
       me.draw(g, SC);
+      grain(g, true);
       if (me.gone) {
         cancelAnimationFrame(raf);
         gone.current();

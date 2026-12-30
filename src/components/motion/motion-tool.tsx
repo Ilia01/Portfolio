@@ -183,6 +183,8 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     scrollBy: 0,
     heard: 0,
     wait: 0,
+    /** a scene that hasn't played by itself yet. Scrolling leaves it alone until then */
+    fresh: true,
   });
   const live = useRef({ motions, lanes, rows, speed, scene, colW });
   live.current = { motions, lanes, rows, speed, scene, colW };
@@ -250,7 +252,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
   const tick = useCallback(
     (now: number) => {
       const s = T.current;
-      const dt = Math.min(0.05, (now - s.last) / 1000);
+      const dt = Math.max(0, Math.min(0.05, (now - s.last) / 1000));
       s.last = now;
       if (s.playing && now >= s.wait) {
         const max = live.current.rows / FPS;
@@ -301,6 +303,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       const max = live.current.rows / FPS;
       if (s.shown >= max - 0.02 || !follow) s.shown = 0;
       s.wait = 0;
+      s.fresh = false;
       if (follow && desk.current && s.shown === 0) {
         // scroll the preview into its pinned position before the clock starts
         const off = desk.current.getBoundingClientRect().top;
@@ -357,7 +360,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       if (roll.current)
         roll.current.style.backgroundPositionY = `${(Math.floor(window.scrollY / 9) % 4) * 33.334}%`;
       if (performance.now() - s.scrollBy < 120) return;
-      if (s.playing && !s.follow) return;
+      if (s.fresh || (s.playing && !s.follow)) return;
       if (s.playing) stop();
       s.target = readScroll();
       wake();
@@ -410,7 +413,8 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
       paint();
       return;
     }
-    s.shown = s.heard = 0;
+    s.shown = s.target = s.heard = 0;
+    s.fresh = true;
     paint();
     let id: ReturnType<typeof setTimeout>;
     const io = new IntersectionObserver(
@@ -421,7 +425,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
           () => {
             if (!s.playing) play(false);
           },
-          started.current ? 350 : 500,
+          started.current ? 700 : 500,
         );
         started.current = true;
       },

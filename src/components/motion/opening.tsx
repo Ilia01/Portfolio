@@ -73,8 +73,9 @@ export function Opening({
           s.rest();
           setPhase("rest");
         } else s.play(!!localStorage.getItem(SEEN));
-      } finally {
+      } catch (e) {
         delete document.documentElement.dataset.film;
+        throw e;
       }
     })();
     return () => {
@@ -83,6 +84,11 @@ export function Opening({
       show.current = null;
     };
   }, []);
+
+  // the page's own words stay hidden until the film is on screen
+  useLayoutEffect(() => {
+    if (phase !== "still") delete document.documentElement.dataset.film;
+  }, [phase]);
 
   // a link pasted anywhere on the page goes in the field
   useEffect(() => {

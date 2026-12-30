@@ -3,11 +3,12 @@
 import { useEffect, useRef } from "react";
 import { inbetween, leap, Trail } from "@/lib/sack/act";
 import { drawPuff, REST, type Pose } from "@/lib/sack/draw";
-import { figure, FPS, PAL, twos } from "@/lib/sack/kit";
+import { figure, FPS, grain, PAL, twos } from "@/lib/sack/kit";
 import { score } from "@/lib/sack/score";
 
-const G = 126,
-  X = 70,
+const W = 180,
+  G = 170,
+  X = 90,
   AIR = 13;
 const fall = (f: number): Pose => ({
   ...REST,
@@ -67,7 +68,7 @@ export function Goodbye() {
         c.width = w * r;
         c.height = c.clientHeight * r;
       }
-      const s = c.width / 140,
+      const s = c.width / W,
         start = jump ? 6 + AIR : AIR;
       const p = trail.step(
         f < start
@@ -86,6 +87,7 @@ export function Goodbye() {
           spread: 1.2,
         });
       figure(x, p, was ? [p.x - was.x, p.y - was.y] : [0, 0], twos(f), 1);
+      grain(x, true);
       was = p;
       if (a === 0) score.hit("thud", 0.7, 0.5);
     };

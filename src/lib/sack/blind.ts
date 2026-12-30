@@ -1,12 +1,12 @@
 import { brush, REST, type P, type Pose } from "./draw";
-import { Board, clamp, figure, mix, PAL, twos } from "./kit";
+import { Board, clamp, figure, mix, PAL, ratio, twos } from "./kit";
 import { fit, type Frame } from "./layout";
 import { paper } from "./page";
 import { reach } from "./stance";
 
 /** The blind between two pages. He comes down on its cord, and it goes back up with him on it. */
 
-const { exp, sin, min, sqrt } = Math;
+const { exp, sin, min } = Math;
 /** frames it takes to cover the page, and to be gone again */
 export const COVER = 8;
 export const OPEN = 11;
@@ -22,11 +22,7 @@ export class Blind {
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
       L = fit(w, h);
-    this.b = new Board(
-      canvas,
-      { view: L.view, k: L.k },
-      min(window.devicePixelRatio || 1, 2, sqrt(2.6e6 / (w * h))),
-    );
+    this.b = new Board(canvas, { view: L.view, k: L.k }, ratio(w, h));
     this.sc = L.page.sc * 0.92;
     this.at = mix(L.view.x0, L.view.x1, w > h ? 0.72 : 0.66);
   }
@@ -80,7 +76,7 @@ export class Blind {
     x.restore();
     x.fillStyle = PAL.ink;
     brush(x, hem, 13, 4 + n, { from: 1, to: 1, drift: 1 });
-    if (E > y1 + 60 && !up) return;
+    if (E > y1 + 60 && !up) return b.grain(true);
 
     const top: P = [this.at, E + sag - 4],
       grip: P = [at, top[1] + CORD * (up ? 1.12 : 1)];
@@ -127,5 +123,6 @@ export class Blind {
       // he'd be one long smear at this speed, so the drawing only gets a part of it
       speed: P = [0, clamp(v / sc, -60, 60) * 0.45];
     figure(x, him, speed, n, sc, { most: 1.12, reach: 0.8 });
+    b.grain(true);
   }
 }

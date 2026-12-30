@@ -493,3 +493,20 @@ save(
     true,
   );
 }
+
+// the ruled paper of the front page (paper() in lib/sack/page.ts), six rows of it
+save(
+  dir,
+  "ruled",
+  1600,
+  384,
+  parts(
+    Array.from({ length: 6 }, (_, i) => ({
+      line: across(-20, 1620, 40 + i * 64, 820),
+      width: i ? 1.7 : 3.4,
+      seed: 60 + i,
+      ink: "#a9c9b0",
+      opt: { drift: 0.6 },
+    })),
+  ),
+);

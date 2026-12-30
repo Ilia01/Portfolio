@@ -1,4 +1,4 @@
-import { FPS } from "../kit";
+import { FPS, grain } from "../kit";
 import { score } from "../score";
 import type { Soft } from "../soft";
 import { Player, SHELF, type Act, type Shot } from "./stage";
@@ -73,6 +73,7 @@ export class Run {
   private paint(f: number) {
     this.shown = f;
     this.players.forEach((p, i) => p.draw(Math.min(f, p.act.total), i === 0));
+    grain(this.canvas.getContext("2d")!, true);
     this.onFrame?.(
       this.acts.map((a) => a.shots[Math.min(f, a.total)]),
       f,

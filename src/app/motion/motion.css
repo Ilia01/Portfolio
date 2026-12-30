@@ -27,8 +27,9 @@
   --red: #cf2a1c;
   --gutter: 104px;
   --edge: clamp(16px, 2.4vw, 36px);
+  --grain: url("./ink/grain.webp") 0 0 / 256px;
   --display: Brush, Sheet, "Arial Narrow", sans-serif;
-  background: var(--paper);
+  background: var(--grain), var(--paper);
   color: var(--ink);
   font:
     400 16px/1.5 var(--font-archivo),
@@ -37,6 +38,12 @@
   font-feature-settings: "tnum";
   min-height: 100vh;
   overflow-x: clip;
+}
+/* the canvases have theirs in screen pixels */
+@media (min-resolution: 1.5dppx) {
+  .ms {
+    --grain: url("./ink/grain.webp") 0 0 / 128px;
+  }
 }
 html:has(.ms) {
   scroll-behavior: auto;
@@ -240,8 +247,11 @@ body:has(.ms)::after {
   padding: 0 calc(var(--edge) - 8px) 12px;
 }
 /* the clapper's stick comes up over the bottom edge. These stay clear of it */
-.op-controls > * {
+.op:not([data-phase="film"]) .op-controls > * {
   margin-bottom: calc(2.8vw - 2px);
+}
+[data-film] .op .op-controls > * {
+  margin-bottom: 0;
 }
 .op-controls > * {
   padding: 9px 8px;
@@ -265,10 +275,6 @@ body:has(.ms)::after {
     display: none;
   }
 }
-.op-form,
-.op-end {
-  transition: opacity 0.18s;
-}
 /* while the film runs, the real form waits underneath and can still be reached with the keyboard */
 [data-film] .op {
   background: var(--stock);
@@ -282,12 +288,27 @@ body:has(.ms)::after {
   pointer-events: none;
 }
 .op[data-phase="field"] .op-form p {
-  animation: op-in 0.4s both;
+  animation: op-in 0.25s step-end both;
 }
+/* pushed out from under the field */
 @keyframes op-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+  0% {
+    clip-path: inset(100% -20px -20px);
+  }
+  17% {
+    translate: 0 -62%;
+    clip-path: inset(62% -20px -20px);
+  }
+  34% {
+    translate: 0 -24%;
+    clip-path: inset(24% -20px -20px);
+  }
+  50% {
+    translate: 0 5px;
+  }
+  84%,
+  to {
+    translate: 0 0;
   }
 }
 
@@ -390,12 +411,13 @@ body:has(.ms)::after {
   flex-wrap: wrap;
   align-items: start;
   gap: 12px 34px;
-  padding: 74px var(--edge) 26px;
+  padding: 70px var(--edge) 18px;
   overflow-x: clip;
   background:
     url("./ink/clap-down.svg") 0 30px / 840px 30px repeat-x,
     url("./ink/across.svg") 0 100% / 1600px 8px repeat-x;
-  scroll-margin-top: 0;
+  /* landing here, the stick is just off the top */
+  scroll-margin-top: -30px;
 }
 /* the stick of the clapper. It hangs open until the sheet comes into view */
 .ms-slate::before {
@@ -410,22 +432,59 @@ body:has(.ms)::after {
   rotate: -1.6deg;
 }
 .ms-slate[data-shut]::before {
-  animation: clap 0.42s;
+  animation: clap 0.375s step-end;
 }
 @keyframes clap {
   0% {
-    rotate: -1.6deg;
-    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6);
+    rotate: -1.5deg;
   }
-  45% {
+  11% {
+    rotate: -1.1deg;
+  }
+  22% {
+    rotate: -0.45deg;
+  }
+  33% {
     rotate: 0deg;
   }
-  62% {
+  44% {
+    rotate: -0.4deg;
+  }
+  55% {
     rotate: -0.5deg;
   }
-  80%,
+  66% {
+    rotate: -0.25deg;
+  }
+  77%,
   to {
     rotate: 0deg;
+  }
+}
+/* nothing of the page is in the picture while the film runs. Once he sits, the stick comes up */
+[data-film] .ms-slate::before,
+main:has(.op[data-phase="film"]) .ms-slate::before {
+  visibility: hidden;
+}
+main:has(.op[data-phase="field"]) .ms-slate[data-open]::before {
+  animation: clap-open 0.25s step-end;
+}
+@keyframes clap-open {
+  0% {
+    rotate: 0deg;
+  }
+  17% {
+    rotate: -0.5deg;
+  }
+  34% {
+    rotate: -1.3deg;
+  }
+  50% {
+    rotate: -1.9deg;
+  }
+  67%,
+  to {
+    rotate: -1.6deg;
   }
 }
 .ms-slate h2 {
@@ -685,7 +744,7 @@ body:has(.ms)::after {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ms-cranked:is(:hover, :focus-visible) span {
-    animation: boil-slab 0.36s step-end infinite;
+    animation: boil-slab 0.25s step-end infinite;
   }
 }
 .ms-cranked i,
@@ -1053,15 +1112,15 @@ body:has(.ms)::after {
 }
 .ms-hands {
   position: absolute;
-  z-index: 3;
-  inset: -40px 0 -200px calc(var(--gutter) + var(--edge));
+  z-index: 7;
+  inset: -100px 0 -200px calc(var(--gutter) + var(--edge));
   overflow: clip;
   pointer-events: none;
 }
 .ms-hand {
   position: absolute;
   left: 0;
-  top: 40px;
+  top: 100px;
 }
 .ms-line-clip {
   position: absolute;
@@ -1155,10 +1214,10 @@ body:has(.ms)::after {
 }
 .ms-goodbye {
   position: absolute;
-  right: 9%;
-  bottom: calc(100% - 9px);
-  width: 230px;
-  height: 210px;
+  right: calc(9% - 33px);
+  bottom: calc(100% - 16px);
+  width: 296px;
+  height: 290px;
   cursor: pointer;
 }
 .ms-foot {
@@ -1322,13 +1381,22 @@ body:has(.ms)::after {
     margin-top: 176px;
   }
   .ms-goodbye {
-    width: 170px;
-    height: 155px;
-    right: 4%;
+    width: 219px;
+    height: 214px;
+    right: calc(4% - 24px);
+    bottom: calc(100% - 13px);
   }
   .ms-panel {
     transition:
-      transform 0.25s ease-out,
+      transform 0.25s
+        linear(
+          0 0% 17%,
+          0.4 17% 34%,
+          0.68 34% 50%,
+          0.87 50% 67%,
+          0.97 67% 84%,
+          1 84%
+        ),
       visibility 0.25s;
   }
   .ms-desk:not([data-near]) .ms-panel {
@@ -1442,8 +1510,6 @@ body:has(.ms)::after {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .op-form,
-  .op-end,
   .ms-panel {
     transition: none;
   }

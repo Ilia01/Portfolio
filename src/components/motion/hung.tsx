@@ -8,6 +8,7 @@ import {
   type Ref,
 } from "react";
 import { score } from "@/lib/sack/score";
+import { drawn } from "./ink/drawn";
 
 export type HungHandle = {
   /** rolls the picture up, runs the swap while it's out of sight, and lets it down again */
@@ -41,7 +42,7 @@ export function Hung({
         transform: `rotate(${d * force}deg)`,
         easing: "cubic-bezier(.45,0,.55,1)",
       })),
-      1700,
+      drawn(1700, 2),
     );
   }, []);
 
@@ -68,7 +69,7 @@ export function Hung({
             },
             { transform: up },
           ],
-          { duration: 250, fill: "forwards" },
+          { ...drawn(250), fill: "forwards" },
         )
         .finished.catch(() => {});
       if (id !== run.current) return;
@@ -101,7 +102,7 @@ export function Hung({
           { transform: "translateY(-3px)", offset: 0.93 },
           { transform: "translateY(0)" },
         ],
-        { duration: 560 },
+        drawn(560),
       );
       el.getAnimations().forEach((a) => a !== fall && a.cancel());
       setTimeout(() => {

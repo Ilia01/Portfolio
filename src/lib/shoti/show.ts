@@ -54,8 +54,10 @@ export class Show {
     this.stage = root.querySelector<HTMLElement>(".stage")!;
     this.cloud = root.querySelector<HTMLCanvasElement>(".wipe")!;
     this.parts = [...root.querySelectorAll<HTMLElement>(".scene")];
+    const next = root.querySelector<HTMLElement>(".next")!;
+    next.hidden = this.plain;
     this.nudge = new Nudge(
-      root.querySelector<HTMLElement>(".next")!,
+      next,
       root.querySelector<HTMLCanvasElement>(".pusher")!,
       hit,
     );
@@ -73,11 +75,14 @@ export class Show {
     return { w: W / 2 / u, h: H / 2 / u, clear: 96 / u, tall: H > W * 1.15 };
   }
 
+  /** left out when the page itself is being recorded: the nudge, and the flour between scenes */
+  private plain = location.hash === "#plain";
+
   /** Changes scene: at once on the first call, behind a cloud of flour after that. */
   go(n: number) {
     if (n === this.wanted) return;
     this.wanted = n;
-    if (this.now < 0 || this.still) return this.open(n);
+    if (this.now < 0 || this.still || this.plain) return this.open(n);
     this.onScene(-1);
     const { gsap, wipe } = this;
     const clear = () => {
@@ -263,8 +268,7 @@ export class Show {
         x.restore();
       }
     }
-    // left out when the page itself is being recorded
-    if (this.wanted === this.now && location.hash !== "#plain")
+    if (this.wanted === this.now && !this.plain)
       this.nudge.show(
         this.parts[this.now],
         this.still ? 90 : f - scene.frames - WAIT,

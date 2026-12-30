@@ -173,13 +173,13 @@
 .ms-tick:checked {
   background-image: var(--tick3), var(--box-1);
   background-size: 100% 100%;
-  animation: ticked 0.21s step-end;
+  animation: ticked 0.167s step-end;
 }
 @keyframes ticked {
   0% {
     background-image: var(--tick1), var(--box-2);
   }
-  40% {
+  50% {
     background-image: var(--tick2), var(--box-3);
   }
   100% {
@@ -410,18 +410,18 @@
   .ms-play:is(:hover, :focus-visible),
   .gone-text a:is(:hover, :focus-visible),
   .ms-foot button:is(:hover, :focus-visible) {
-    animation: boil-slab 0.36s step-end infinite;
+    animation: boil-slab 0.25s step-end infinite;
   }
   .ms [role="group"] button:not([aria-pressed="true"]):hover {
-    animation: boil-wash 0.36s step-end infinite;
+    animation: boil-wash 0.25s step-end infinite;
   }
   .ms-num:is(:hover, :focus-within),
   .ms-pick:is(:hover, :focus-visible),
   .ez-paste input:is(:hover, :focus-visible) {
-    animation: boil-slip 0.36s step-end infinite;
+    animation: boil-slip 0.25s step-end infinite;
   }
   .ms-tick:not(:checked):hover {
-    animation: boil-box 0.36s step-end infinite;
+    animation: boil-box 0.25s step-end infinite;
   }
   :is(
     .ms-ink,
@@ -441,10 +441,10 @@
     .ms-top a,
     .ms-top button
   ):is(:hover, :focus-visible) {
-    animation: boil-under 0.36s step-end infinite;
+    animation: boil-under 0.25s step-end infinite;
   }
   .ms-undo:is(:hover, :focus-visible) {
-    animation: boil-under-red 0.36s step-end infinite;
+    animation: boil-under-red 0.25s step-end infinite;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -522,6 +522,6 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .ms [data-sound="on"]:is(:hover, :focus-visible)::before {
-    animation: boil-horn 0.36s step-end infinite;
+    animation: boil-horn 0.25s step-end infinite;
   }
 }

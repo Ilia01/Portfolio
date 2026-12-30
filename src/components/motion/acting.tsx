@@ -22,6 +22,7 @@ import {
 } from "@/lib/sack/perform";
 import { parseName } from "@/lib/sack/ease";
 import { reaction, type Change, type Reacting } from "@/lib/sack/ease/react";
+import { grain } from "@/lib/sack/kit";
 import { score } from "@/lib/sack/score";
 import { progressAt } from "./column";
 
@@ -118,6 +119,7 @@ export function Acting({
     x.clearRect(0, 0, size[0], size[1]);
     if (row) drawRow(x, move, path, f / FPS);
     else drawMove(x, move, path, f / FPS);
+    grain(x, true);
   };
   useImperativeHandle(ref, () => ({ seek }));
 
@@ -184,6 +186,7 @@ export function Acting({
               score.hit(cue.name, (cue.v ?? 1) * 0.6, 0.4);
           shown = f;
           r.draw(c, ratio, f);
+          grain(c.getContext("2d")!, true);
         }
         acting.current = { r, raf: requestAnimationFrame(tick) };
       };

@@ -1526,7 +1526,10 @@ export function out(s: Shoot, gone: () => void): Clip {
     },
     hits: {
       0: () => s.snap(),
-      3: () => s.wordsUp(),
+      // with the camera in front of them they stay down, the flour is on its way
+      3: () => {
+        if (!s.cam) s.wordsUp();
+      },
       8: () => {
         s.floor.push(-9);
         s.say("boing4", 0.9);

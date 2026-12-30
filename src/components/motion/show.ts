@@ -1,6 +1,6 @@
 import { Film } from "@/lib/sack/film";
 import { Keeper } from "@/lib/sack/keeper";
-import { Board, flour, FPS, WIPE } from "@/lib/sack/kit";
+import { Board, flour, FPS, ratio, WIPE } from "@/lib/sack/kit";
 import { fit } from "@/lib/sack/layout";
 import type { P } from "@/lib/sack/draw";
 import { score } from "@/lib/sack/score";
@@ -65,11 +65,8 @@ export class Show {
     );
   }
   private build() {
-    const { clientWidth: w, clientHeight: h } = this.host,
-      ratio =
-        Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3.4e6 / (w * h))) *
-        this.quality;
-    this.board = new Board(this.canvas, fit(w, h), ratio);
+    const { clientWidth: w, clientHeight: h } = this.host;
+    this.board = new Board(this.canvas, fit(w, h), ratio(w, h) * this.quality);
     this.keeper = new Keeper(
       this.board,
       (n, v, p) => score.hit(n, v, p),
@@ -166,7 +163,7 @@ export class Show {
         for (let i = Math.min(3, f - this.drawn); i > 0; i--)
           this.keeper.step();
         this.drawn = f;
-        if (this.keeper.lively || this.changed || f % 3 === 0)
+        if (this.keeper.lively || this.changed || f % 2 === 0)
           this.keeper.draw();
         this.changed = this.keeper.lively;
       }
@@ -194,6 +191,11 @@ export class Show {
       this.drawn = 0;
       this.film = undefined;
       this.set("rest");
+      // sitting there is easy to draw, so it's sharp again
+      if (this.quality < 1) {
+        this.quality = 1;
+        this.rebuild();
+      }
       this.keeper.step();
       this.keeper.draw();
       return;
@@ -211,7 +213,7 @@ export class Show {
     // lower the canvas resolution if drawing is slow
     this.slow += performance.now() - t0;
     if (++this.count === 24) {
-      if (this.slow / 24 > 34 && this.quality > 0.5) {
+      if (this.slow / 24 > 34 && this.quality > 0.6) {
         this.quality *= 0.75;
         const p = this.phase;
         this.build();

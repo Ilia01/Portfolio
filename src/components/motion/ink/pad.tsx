@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { score } from "@/lib/sack/score";
+import { drawn } from "./drawn";
 
 type Page = { label: string; code: string };
 
@@ -67,7 +68,7 @@ export function Pad({
           transformOrigin: "0 0",
         },
       ],
-      780,
+      drawn(780),
     ).onfinish = () => off.remove();
   };
   const copy = async () => {

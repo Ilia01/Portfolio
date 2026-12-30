@@ -5,6 +5,15 @@ import { PAL, type Ctx } from "../kit";
 
 const { cos, sin, PI } = Math;
 
+/** a straight line in short steps, so the brush has somewhere to waver */
+const along = (a: P, b: P): P[] => {
+  const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 9));
+  return Array.from({ length: n + 1 }, (_, i) => [
+    a[0] + ((b[0] - a[0]) * i) / n,
+    a[1] + ((b[1] - a[1]) * i) / n,
+  ]);
+};
+
 export const ink = (
   x: Ctx,
   pts: P[],
@@ -14,7 +23,13 @@ export const ink = (
   colour = PAL.ink,
 ) => {
   x.fillStyle = colour;
-  brush(x, pts.length > 2 ? curve(pts, 8) : pts, w, seed, opt);
+  brush(
+    x,
+    pts.length > 2 ? curve(pts, 8) : along(pts[0], pts[1]),
+    w,
+    seed,
+    opt,
+  );
 };
 const trace = (x: Ctx, l: P[]) => {
   x.beginPath();
@@ -43,9 +58,9 @@ export function block(
   x.fillStyle = PAL.ink;
   pts.forEach((a, i) => {
     const b = pts[(i + 1) % pts.length];
-    brush(x, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b], w, seed + i * 3, {
+    brush(x, along(a, b), w, seed + i * 3, {
       ...even,
-      drift: 0.8,
+      drift: 1.1,
       side: 0.7,
     });
   });

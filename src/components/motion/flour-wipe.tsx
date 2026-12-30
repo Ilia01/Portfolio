@@ -1,7 +1,7 @@
 "use client";
 
 import { useImperativeHandle, useRef, type Ref } from "react";
-import { Board, flour, FPS, WIPE } from "@/lib/sack/kit";
+import { Board, flour, FPS, ratio, WIPE } from "@/lib/sack/kit";
 import { score } from "@/lib/sack/score";
 
 export type WipeHandle = {
@@ -31,7 +31,7 @@ export function FlourWipe({
       const board = new Board(
         c,
         { view: { x0: 0, y0: 0, x1: w / k, y1: h / k }, k },
-        Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.6e6 / (w * h))),
+        ratio(w, h),
       );
       const seed = id * 5,
         X = board.L.view.x1,

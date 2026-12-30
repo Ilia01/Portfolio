@@ -12,6 +12,7 @@ import { clamp, figure, GHOST, PAL, RED, twos, type Ctx } from "../kit";
 import type { SoundName } from "../score";
 import type { Soft } from "../soft";
 import { FLOUR } from "../stamp";
+import { block, ink, lump, ring } from "./props";
 
 /** A strip of the easings page: he gets from A to B with exactly the timing of one easing. */
 
@@ -80,94 +81,108 @@ function tag(
   size: number,
   i: number,
 ) {
-  const w = size * 0.5,
-    h = size * 0.58,
-    lean = i ? 0.07 : -0.06,
+  const w = size * 0.52,
+    h = size * 0.6,
+    lean = i ? 0.09 : -0.07,
     c = Math.cos(lean),
     s = Math.sin(lean),
     at = (u: number, v: number): P => [
       cx + u * w * c - v * h * s,
       cy + u * w * s + v * h * c,
     ],
-    // the corners by the thread are cut off
-    edge: P[] = [
-      at(-0.5, -1),
-      at(0.5, -1),
-      at(1, -0.55),
-      at(1, 1),
-      at(-1, 1),
-      at(-1, -0.55),
-    ];
-  x.fillStyle = PAL.ink;
-  brush(
+    hole = at(0.02, -0.78);
+  block(
     x,
-    [from, [(from[0] + cx) / 2 + 3, (from[1] + cy) / 2], at(0, -0.8)],
-    2,
-    70 + i,
-    {
-      from: 1,
-      to: 1,
-    },
+    // the corners by the thread are cut off, and no two sides are the same length
+    [
+      at(-0.46, -1.16),
+      at(0.5, -1.12),
+      at(1, -0.62),
+      at(0.97, 1),
+      at(-1, 1.05),
+      at(-1.02, -0.56),
+    ],
+    80 + i * 23,
+    { w: 3.4, by: 3.5 },
   );
-  x.fillStyle = PAL.cloth;
-  x.beginPath();
-  edge.forEach((p, k) => (k ? x.lineTo(...p) : x.moveTo(...p)));
-  x.closePath();
-  x.fill();
-  x.fillStyle = PAL.ink;
-  edge.forEach((p, k) =>
-    brush(x, [p, edge[(k + 1) % edge.length]], 2.6, 80 + i * 9 + k, {
-      from: 0.9,
-      to: 0.9,
-    }),
+  ink(x, ring(...hole, size * 0.075, 8), size * 0.07, 76 + i);
+  // through the hole and up round the mark, with a loose end
+  ink(
+    x,
+    [
+      hole,
+      [(from[0] + hole[0]) / 2 + 4, (from[1] + hole[1]) / 2],
+      [from[0] + 3, from[1] + 2],
+      [from[0] - 4, from[1] - 2],
+    ],
+    2.2,
+    70 + i,
+    { from: 0.9, to: 0.7 },
+  );
+  ink(
+    x,
+    [
+      [from[0] - 4, from[1] - 2],
+      [from[0] - 9, from[1] + 5],
+      [from[0] - 8, from[1] + 13],
+    ],
+    2,
+    73 + i,
   );
   x.save();
   x.translate(cx, cy);
   x.rotate(lean);
   x.font = `800 ${size * 0.86}px Brush, Sheet`;
   x.textAlign = "center";
-  x.fillText(name, 0, size * 0.36);
+  x.fillText(name, 0, size * 0.4);
   x.restore();
 }
 
 /** The posts of a race: a plain one to start from, a chequered one to get to. */
 function post(x: Ctx, X: number, ground: number, end: boolean, sc: number) {
   const top = ground - 152 * sc,
-    w = 7 * sc;
-  x.fillStyle = PAL.ink;
+    w = 7 * sc,
+    lean = 3 * sc;
   if (!end) {
-    brush(
+    block(
       x,
       [
-        [X, ground],
-        [X + 1, (ground + top) / 2],
-        [X, top],
+        [X - w * 0.62 + lean, top - 3],
+        [X + w * 0.58 + lean, top + 2],
+        [X + w * 0.66, ground + 3],
+        [X - w * 0.6, ground + 3],
       ],
-      5,
       51,
-      { from: 0.9, to: 0.8 },
+      { w: 3, by: 3 },
     );
     return;
   }
-  for (let k = 0, y = ground; y > top; y -= w * 2, k++) {
-    const o = k % 2 ? 0 : -w * 2;
-    x.fillStyle = PAL.cloth;
-    x.fillRect(X - w * 2, y - w * 2, w * 4, w * 2);
-    x.fillStyle = PAL.ink;
-    x.fillRect(X + o + w * 0.1, y - w * 1.9, w * 1.8, w * 1.8);
-  }
-  for (const side of [-1, 1])
-    brush(
+  block(
+    x,
+    [
+      [X - w * 2, top],
+      [X + w * 2.05, top + 2],
+      [X + w * 2, ground + 3],
+      [X - w * 2.05, ground + 3],
+    ],
+    53,
+    { w: 3.2, by: 4 },
+  );
+  // painted on by hand, one stroke a square
+  for (let k = 0, y = ground - w; y > top + w; y -= w * 2, k++) {
+    const o = k % 2 ? 1 : -1;
+    ink(
       x,
       [
-        [X + side * w * 2, ground],
-        [X + side * w * 2 + 0.6, (ground + top) / 2],
-        [X + side * w * 2, top - 2],
+        [X + o * w * 0.15, y + (k % 3) - 1],
+        [X + o * w * 1, y],
+        [X + o * w * 1.85, y + 1 - (k % 2)],
       ],
-      2.6,
-      53 + side,
-      { from: 0.9, to: 0.9 },
+      w * 1.86,
+      90 + k,
+      { from: 0.94, to: 0.9, rough: 0.09, drift: 0.8 },
     );
+  }
 }
 
 /** The bell over the start. It swings for a second once they're off. */
@@ -180,9 +195,9 @@ export function bell(
   n: number,
 ) {
   const top = ground - 152 * sc,
-    hang: P = [X - 52 * sc, top + 5];
+    hang: P = [X - 72 * sc, top + 4 * sc];
   // the bell is drawn bigger than the posts
-  sc *= 1.3;
+  sc *= 1.5;
   const a = k < 0 ? 0 : 0.6 * Math.sin(k * 1.25) * Math.exp(-k / 9),
     c = Math.cos(a),
     s = Math.sin(a),
@@ -190,55 +205,79 @@ export function bell(
       hang[0] + (u * c - v * s) * sc,
       hang[1] + (u * s + v * c) * sc,
     ],
-    seed = 60 + (k < 0 || k > 30 ? 0 : n);
-  x.fillStyle = PAL.ink;
-  // the arm it hangs from
-  brush(
+    seed = 60 + (k < 0 || k > 30 ? 0 : n),
+    even = { from: 0.9, to: 0.8 };
+  // a bent arm with a strut under it
+  ink(
     x,
     [
-      [X, top + 3],
-      [X - 22 * sc, top],
-      [hang[0] - 4, top + 2],
+      [X + 7, top + 5],
+      [X - 24 * sc, top - 2],
+      [hang[0] - 3 * sc, top - 1],
+      [hang[0] - 7 * sc, top + 5],
     ],
-    4,
+    6,
     58,
-    { from: 0.9, to: 0.8 },
+    even,
   );
-  const shape: P[] = [
-    at(-4, 3),
-    at(-9, 12),
-    at(-12, 27),
-    at(-17, 34),
-    at(17, 34),
-    at(12, 27),
-    at(9, 12),
-    at(4, 3),
-  ];
-  x.fillStyle = PAL.cloth;
-  x.beginPath();
-  shape.forEach((p, i) => (i ? x.lineTo(...p) : x.moveTo(...p)));
-  x.closePath();
-  x.fill();
-  x.fillStyle = PAL.ink;
-  brush(x, [...shape, shape[0]], 2.8, seed, { from: 1, to: 1 });
-  brush(x, [hang, at(0, 3)], 3, seed + 1, { from: 1, to: 1 });
+  ink(
+    x,
+    [
+      [X + 2, top + 22 * sc],
+      [X - 7 * sc, top + 13 * sc],
+      [X - 17 * sc, top + 1],
+    ],
+    3.6,
+    59,
+    even,
+  );
   // the clapper lags behind
   const lag = k < 0 ? 0 : -0.5 * Math.sin(k * 1.25 - 0.9) * Math.exp(-k / 9),
-    tip = at(Math.sin(lag) * 30, 30 + Math.cos(lag) * 12);
-  brush(x, [at(0, 26), tip], 3, seed + 2, { from: 1, to: 1 });
-  x.beginPath();
-  x.arc(tip[0], tip[1], 3.6 * sc, 0, 7);
-  x.fill();
+    tip = at(Math.sin(lag) * 32, 27 + Math.cos(lag) * 11);
+  ink(x, [at(0, 20), tip], 3, seed + 2, { from: 1, to: 1 });
+  lump(x, ring(...tip, 4 * sc, 8), seed + 3, {
+    fill: PAL.ink,
+    shade: PAL.ink,
+    w: 2,
+    by: 0,
+  });
+  ink(x, ring(...at(0, 1), 3.4 * sc, 8), 3, seed + 1, { from: 1, to: 1 });
+  lump(
+    x,
+    [
+      at(-5, 5),
+      at(0, 3.4),
+      at(5, 5),
+      at(8.6, 11),
+      at(10.4, 20),
+      at(13, 27),
+      at(18, 32),
+      at(10, 34.4),
+      at(0, 35),
+      at(-10, 34.4),
+      at(-18, 32),
+      at(-13, 27),
+      at(-10.4, 20),
+      at(-8.6, 11),
+    ],
+    seed,
+    { w: 3.8, by: 5 * sc },
+  );
+  ink(x, [at(-12.4, 27.4), at(0, 29.4), at(12.4, 27.4)], 2.4, seed + 4);
   // and it can be seen ringing
   if (k >= 0 && k < 10 && k % 4 < 2)
     for (const side of [-1, 1])
-      brush(
-        x,
-        [at(side * 24, 10), at(side * 30, 18), at(side * 25, 27)],
-        2.2,
-        seed + 5 + side,
-        { from: 0.6, to: 0.6 },
-      );
+      for (const far of [0, 7])
+        ink(
+          x,
+          [
+            at(side * (23 + far), 10 - far / 2),
+            at(side * (28 + far), 18),
+            at(side * (25 + far), 27 + far / 2),
+          ],
+          3,
+          seed + 5 + side + far,
+        );
 }
 
 /** One frame, as the acting sees it. */
@@ -473,9 +512,9 @@ const ground = (x: Ctx, { w, ground }: Stage) => {
   x.fillStyle = PAL.ink;
   brush(
     x,
-    Array.from({ length: 30 }, (_, i): P => [
-      -20 + (i * (w + 40)) / 29,
-      ground + 4 + Math.sin(i) * 0.8,
+    Array.from({ length: 117 }, (_, i): P => [
+      -20 + (i * (w + 40)) / 116,
+      ground + 4 + Math.sin(i / 4) * 0.8,
     ]),
     4.5,
     5,
