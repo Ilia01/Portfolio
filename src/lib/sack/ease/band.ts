@@ -241,8 +241,8 @@ export const band: Build = (stage, ease, n, mode) => {
       ...(mode === "in"
         ? []
         : [
-            { f: 5, name: "skid" as const, v: 0.3 },
-            { f: 12, name: "skid" as const, v: 0.3 },
+            { f: 5, name: "scrabble" as const, v: 0.7 },
+            { f: 12, name: "scrabble" as const, v: 0.7 },
           ]),
     ],
     puffs: Puff[] = [];

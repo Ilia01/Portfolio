@@ -312,7 +312,7 @@ const rocket: Build = (stage, ease, n, mode) => {
     // out of sight it gives up
     ...(mode === "in"
       ? [
-          { f: lead + n + out + 5, name: "smoke" as const, v: 0.4 },
+          { f: lead + n + out + 5, name: "far" as const },
           { f: lead + n + out + GONE + 2, name: "shrug" as const, v: 0.5 },
         ]
       : []),
@@ -586,7 +586,7 @@ const cannon: Build = (stage, ease, n) => {
     cues: Cue[] = [
       { f: 1, name: "fuse", v: 0.6 },
       { f: lead, name: "cannon" },
-      { f: lead + n + 1, name: "bounce", v: 0.7 },
+      { f: lead + n + 1, name: "whump" },
       { f: lead + n + 12, name: "shrug", v: 0.6 },
     ],
     bumps: Bump[] = [{ f: lead, x: GUN - 120 * u, force: 0.3, side: -1.6 }];

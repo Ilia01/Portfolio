@@ -353,7 +353,8 @@ export const cart: Build = (stage, ease, n, mode, level = 2) => {
     );
     const up = lead + (mode === "in" ? n + 1 : hop) + HOP;
     cues.push({ f: up, name: "land", v: 0.6 });
-    for (const f of SLIPS.slice(0, 2)) cues.push({ f, name: "skid", v: 0.35 });
+    for (const f of SLIPS.slice(0, 2))
+      cues.push({ f, name: "scrabble", v: 0.8 });
     if (mode === "in")
       cues.push(
         { f: lead + n + gone + 6, name: "clank", v: 0.5 },

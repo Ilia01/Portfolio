@@ -90,7 +90,7 @@ function yanked(stage: Stage, ease: Fn, n: number): Act {
           ? after(s.k - n)
           : mixPose(pull(7), flung, io(s.k / 2)),
     cues: [
-      { f: lead - 1, name: "twang", v: 0.7 },
+      { f: lead - 1, name: "snatch" },
       { f: lead + round(n) + 3, name: "flap", v: 0.7 },
     ],
   });
@@ -175,7 +175,7 @@ function patient(stage: Stage, ease: Fn, n: number): Act {
     return mixPose(walk, bored(s.t), w);
   };
   plan.cues = [
-    { f: 3 + round(n * 0.4), name: "click", v: 0.5 },
+    { f: 3 + round(n * 0.4), name: "watch", v: 0.7 },
     { f: 3 + round(n * 0.6), name: "sigh", v: 0.7 },
     { f: 3 + round(n * 0.66), name: "flop", v: 0.6 },
   ];

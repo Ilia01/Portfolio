@@ -150,8 +150,10 @@ export const onFoot: Build = (stage, ease, n) => {
     }
   }
   plan.puffs = puffs;
+  const dash = shots.find((s) => s.k >= 0 && scrambling(s, reach) > 0.5);
   plan.cues = [
     ...(runsIn ? [] : [{ f: lead - 9, name: "step" as const, v: 0.5 }]),
+    ...(dash ? [{ f: dash.F, name: "scrabble" as const, v: 0.8 }] : []),
     ...puffs.slice(0, 1).map((q) => ({ f: q.f, name: "skid" as const })),
     ...(runsOut
       ? [{ f: lead + n + out + GONE + 2, name: "shrug" as const, v: 0.5 }]

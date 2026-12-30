@@ -381,11 +381,12 @@ export class Player {
     if (this.opt.label) {
       const [at] = this.rail(0);
       x.font = `800 ${stage.tall ? 30 : 34}px Sheet`;
-      x.textAlign = stage.tall ? "left" : "right";
+      x.textAlign = "right";
       x.fillText(
         this.opt.label,
-        stage.tall ? 12 : at[0] - 78 * stage.sc,
-        stage.tall ? stage.ground + 70 : stage.ground - 8,
+        // on a phone it goes under the far end, clear of the letters
+        stage.tall ? stage.w - 12 : at[0] - 78 * stage.sc,
+        stage.tall ? stage.ground + 66 : stage.ground - 8,
       );
       x.font = `800 ${size}px Sheet`;
       x.textAlign = "center";

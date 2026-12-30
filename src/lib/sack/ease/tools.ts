@@ -64,7 +64,8 @@ export function peek(
     // in a little too far, then back
     slide = 1 - (1 - t) ** 3 + 0.14 * Math.sin(Math.PI * Math.min(1, i / 9));
   return {
-    x: stage.w + (96 - 80 * slide) * u,
+    // further in on a phone, where there is less of him to see
+    x: stage.w + (96 - (stage.tall ? 104 : 80) * slide) * u,
     pose: {
       h: 104,
       lean: -33,

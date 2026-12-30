@@ -502,11 +502,11 @@ export const pipe: Build = (stage, ease, n, mode) => {
     }
   };
   const cues: Cue[] = [];
-  if (mode === "out") cues.push({ f: 0, name: "wheels", v: 0.8 });
+  if (mode === "out") cues.push({ f: 0, name: "board", v: 0.8 });
   else
     cues.push(
       { f: 13, name: "creak", v: 0.4 },
-      { f: lead + round(n * 0.25), name: "wheels", v: 0.8 },
+      { f: lead + round(n * 0.25), name: "board", v: 0.8 },
     );
   if (mode !== "in") cues.push({ f: lead + n + 5, name: "land", v: 0.6 });
   plan.cues = cues;

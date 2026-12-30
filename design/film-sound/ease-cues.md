@@ -7,18 +7,19 @@ start by the difference. The number in brackets is the volume the cue is played 
 Where a cue falls is worked out from the drawing, in `lib/sack/ease/*.ts`: a landing sounds on the frame his feet
 touch, a twang on the frame he turns round.
 
-## Sounds that don't exist yet
+## The eleven made for this
 
-These are the ones I'd still like. Until they exist the stand-in on the right plays.
+They are at the end of `LIST` in `props.py`, after the 36 that were there, so nothing before them moved.
 
-| Wanted     | What it should be like                                                                                                                                           | Plays now                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `snatch`   | Being pulled off his feet by a move that got much shorter: a short whip of cloth through air, no crack at the end. 4 frames.                                     | `twang` at 0.7                          |
-| `board`    | circ: small hard skateboard wheels on a plywood ramp. A dry roar that rises and falls with the speed, and a click as the wheels cross the lip. About 1 s.        | `wheels`, which is the cart and squeaks |
-| `whump`    | expo.out: a full sack into a heap of flour. Soft, no ring, with a hiss of powder settling after. 8 frames. `pile` is an iron weight on a post, so it isn't used. | `bounce` at 0.7                         |
-| `far`      | expo.in: the firework going off out of sight. A small flat bang from a long way off, with a little echo. 10 frames.                                              | `smoke` at 0.4                          |
-| `scrabble` | Feet going round under him at the start of a dash, and slipping behind the cart: four or five quick soft pats. 8 frames.                                         | `skid` at 0.35                          |
-| `watch`    | A stopwatch button, lighter than `click`, which is a lever. 2 frames.                                                                                            | `click` at 0.5                          |
+| Name                                   | Used for                                                                          | Made from                                                                                                                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snatch`                               | Pulled off his feet when a move is made much shorter                              | A whoosh played fast, under two pieces of cloth                                                                                                                 |
+| `board`                                | circ: the board on the pipe                                                       | The saw-bench motor, band-passed and run up and down in speed, sawing for the grain, wood taps for the joins and one for the lip                                |
+| `whump`                                | expo.out: into the flour                                                          | The soft heavy impact with its top taken off, a step in snow, and powder settling                                                                               |
+| `far`                                  | expo.in: the firework going off out of sight                                      | A firework bang with nothing above 1100 Hz, and two fainter copies after it                                                                                     |
+| `scrabble`                             | Feet going round at the start of a dash, slipping behind the cart and on the band | Six footsteps on carpet, 58 ms apart, played fast                                                                                                               |
+| `watch`                                | Looking at his watch when a move is made much longer                              | The metal click, higher, and a clock tick                                                                                                                       |
+| `blow`, `tick`, `hood`, `cough`, `rub` | Not used on this page                                                             | A breath through a high-pass, one clock tick, two slow cloths and dropped leather, two puffs of cloth with a muffled punch, four scratches on paper slowed down |
 
 ## What plays where
 
@@ -56,30 +57,30 @@ These are the ones I'd still like. Until they exist the stand-in on the right pl
 
 ## Where they fall
 
-| Easing        | Timed part starts | Cues                                                                                                                                     |
-| ------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| none          | 25                | belt 0 (0.6), sigh 41 (0.6)                                                                                                              |
-| sine.in       | 26                | creak 14 (0.5), rope 26, flop 53, skid 54 (0.7)                                                                                          |
-| sine.out      | 16                | boing1 13 (0.6), rope 16, land 44 (0.7)                                                                                                  |
-| sine.inOut    | 26                | creak 14 (0.5), rope 26, land 54 (0.7)                                                                                                   |
-| power2.in     | 22                | skid 11 (0.35), grunt 12 (0.7), skid 18 (0.35), strain 20 (0.6), wheels 27 (0.8), land 54 (0.6), clank 59 (0.5), shrug 67 (0.5)          |
-| power2.out    | 20                | step 20, wheels 21 (0.8), tap 46 (0.5)                                                                                                   |
-| power2.inOut  | 22                | skid 11 (0.35), grunt 12 (0.7), skid 18 (0.35), strain 20 (0.6), wheels 24 (0.8), land 40 (0.6)                                          |
-| expo.in       | 22                | fuse 2 (0.7), rocket 34, smoke 54 (0.4), shrug 63 (0.5)                                                                                  |
-| expo.out      | 26                | fuse 1 (0.6), cannon 26, bounce 51 (0.7), shrug 62 (0.6)                                                                                 |
-| expo.inOut    | 22                | fuse 2 (0.7), rocket 34, sigh 46 (0.5)                                                                                                   |
-| circ.in       | 24                | creak 13 (0.4), wheels 30 (0.8)                                                                                                          |
-| circ.out      | 6                 | wheels 0 (0.8), land 35 (0.6)                                                                                                            |
-| circ.inOut    | 24                | creak 13 (0.4), wheels 30 (0.8), land 53 (0.6)                                                                                           |
-| back.in       | 16                | step 7 (0.5), shrug 58 (0.5)                                                                                                             |
-| back.out      | 7                 | skid 10, step 35 (0.4)                                                                                                                   |
-| back.inOut    | 16                | step 7 (0.5), skid 29, step 44 (0.4)                                                                                                     |
-| bounce.in     | 24                | bounce 24 (0.84), spring 24 (0.5), bounce 26 (0.64), bounce 30 (0.57), bounce 39, spring 39 (0.5)                                        |
-| bounce.out    | 24                | creak 12 (0.4), land 33, land 42 (0.67), land 46 (0.75), land 48 (0.35)                                                                  |
-| bounce.inOut  | 24                | bounce 24 (0.4), bounce 27, spring 27 (0.5), land 45, land 48 (0.2), shrug 61 (0.7)                                                      |
-| elastic.in    | 12                | strain 2 (0.6), rush 23 (0.7), twang 26 (0.12), twang 30 (0.12), twang 33, twang 38 (0.5), bang 44 (0.7)                                 |
-| elastic.out   | 30                | strain 2 (0.6), skid 5 (0.3), skid 12 (0.3), twang 30, rush 30 (0.7), twang 34 (0.24), twang 37 (0.12), twang 41 (0.12), wobble 60 (0.5) |
-| elastic.inOut | 30                | strain 2 (0.6), skid 5 (0.3), skid 12 (0.3), twang 32 (0.3), twang 35 (0.3), rush 36 (0.7), twang 40, twang 45 (0.12), wobble 60 (0.5)   |
+| Easing        | Timed part starts | Cues                                                                                                                                             |
+| ------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| none          | 25                | belt 0 (0.6), sigh 41 (0.6)                                                                                                                      |
+| sine.in       | 26                | creak 14 (0.5), rope 26, flop 53, skid 54 (0.7)                                                                                                  |
+| sine.out      | 16                | boing1 13 (0.6), rope 16, land 44 (0.7)                                                                                                          |
+| sine.inOut    | 26                | creak 14 (0.5), rope 26, land 54 (0.7)                                                                                                           |
+| power2.in     | 22                | scrabble 11 (0.8), grunt 12 (0.7), scrabble 18 (0.8), strain 20 (0.6), wheels 27 (0.8), land 54 (0.6), clank 59 (0.5), shrug 67 (0.5)            |
+| power2.out    | 20                | step 20, wheels 21 (0.8), tap 46 (0.5)                                                                                                           |
+| power2.inOut  | 22                | scrabble 11 (0.8), grunt 12 (0.7), scrabble 18 (0.8), strain 20 (0.6), wheels 24 (0.8), land 40 (0.6)                                            |
+| expo.in       | 22                | fuse 2 (0.7), rocket 34, far 54, shrug 63 (0.5)                                                                                                  |
+| expo.out      | 26                | fuse 1 (0.6), cannon 26, whump 51, shrug 62 (0.6)                                                                                                |
+| expo.inOut    | 22                | fuse 2 (0.7), rocket 34, sigh 46 (0.5)                                                                                                           |
+| circ.in       | 24                | creak 13 (0.4), board 30 (0.8)                                                                                                                   |
+| circ.out      | 6                 | board 0 (0.8), land 35 (0.6)                                                                                                                     |
+| circ.inOut    | 24                | creak 13 (0.4), board 30 (0.8), land 53 (0.6)                                                                                                    |
+| back.in       | 16                | step 7 (0.5), scrabble 33 (0.8), shrug 58 (0.5)                                                                                                  |
+| back.out      | 7                 | scrabble 7 (0.8), skid 10, step 35 (0.4)                                                                                                         |
+| back.inOut    | 16                | step 7 (0.5), scrabble 25 (0.8), skid 29, step 44 (0.4)                                                                                          |
+| bounce.in     | 24                | bounce 24 (0.84), spring 24 (0.5), bounce 26 (0.64), bounce 30 (0.57), bounce 39, spring 39 (0.5)                                                |
+| bounce.out    | 24                | creak 12 (0.4), land 33, land 42 (0.67), land 46 (0.75), land 48 (0.35)                                                                          |
+| bounce.inOut  | 24                | bounce 24 (0.4), bounce 27, spring 27 (0.5), land 45, land 48 (0.2), shrug 61 (0.7)                                                              |
+| elastic.in    | 12                | strain 2 (0.6), rush 23 (0.7), twang 26 (0.12), twang 30 (0.12), twang 33, twang 38 (0.5), bang 44 (0.7)                                         |
+| elastic.out   | 30                | strain 2 (0.6), scrabble 5 (0.7), scrabble 12 (0.7), twang 30, rush 30 (0.7), twang 34 (0.24), twang 37 (0.12), twang 41 (0.12), wobble 60 (0.5) |
+| elastic.inOut | 30                | strain 2 (0.6), scrabble 5 (0.7), scrabble 12 (0.7), twang 32 (0.3), twang 35 (0.3), rush 36 (0.7), twang 40, twang 45 (0.12), wobble 60 (0.5)   |
 
 The other three powers use the same sounds as power2. `wheels` moves with the frame the cart first gets going, which
 is later the higher the power.
