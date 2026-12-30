@@ -23,7 +23,46 @@ const NAMES = [
   "note4",
   "note5",
 ] as const;
-export type SoundName = (typeof NAMES)[number];
+/** The recorded ones: props and what he does with them. Same order as design/film-sound/props.py */
+const PROPS = [
+  "step",
+  "skid",
+  "land",
+  "grunt",
+  "sigh",
+  "yawn",
+  "rope",
+  "unroll",
+  "snapup",
+  "sheet",
+  "drag",
+  "clank",
+  "kick",
+  "screw",
+  "click",
+  "crank",
+  "film",
+  "leader",
+  "ding",
+  "scribble",
+  "paper",
+  "knock",
+  "bang",
+  "spring",
+  "smoke",
+  "plug",
+  "belt",
+  "creak",
+  "wheels",
+  "fuse",
+  "rocket",
+  "cannon",
+  "pile",
+  "twang",
+  "bounce",
+  "shrug",
+] as const;
+export type SoundName = (typeof NAMES)[number] | (typeof PROPS)[number];
 
 class Score {
   on = false;
@@ -32,6 +71,7 @@ class Score {
   private out?: GainNode;
   private film?: AudioBuffer;
   private singles?: AudioBuffer;
+  private props?: AudioBuffer;
   private track?: AudioBufferSourceNode;
   private ears = new Set<() => void>();
 
@@ -68,9 +108,10 @@ class Score {
           await (await fetch(`/motion/film/${name}.mp3`)).arrayBuffer(),
         );
       if (!this.film || !this.singles)
-        [this.film, this.singles] = await Promise.all([
+        [this.film, this.singles, this.props] = await Promise.all([
           get("film"),
           get("sounds"),
+          get("props").catch(() => undefined),
         ]);
       await awake;
       this.on = this.loading;
@@ -107,15 +148,21 @@ class Score {
   }
 
   hit(name: SoundName, volume = 1, pan = 0) {
-    if (!this.on || !this.ctx || !this.out || !this.singles) return;
+    const own = (NAMES as readonly string[]).indexOf(name),
+      sheet = own < 0 ? this.props : this.singles;
+    if (!this.on || !this.ctx || !this.out || !sheet) return;
     const s = this.ctx.createBufferSource(),
       g = this.ctx.createGain(),
       p = this.ctx.createStereoPanner();
-    s.buffer = this.singles;
+    s.buffer = sheet;
     g.gain.value = volume;
     p.pan.value = Math.max(-0.7, Math.min(0.7, pan));
     s.connect(g).connect(p).connect(this.out);
-    s.start(0, NAMES.indexOf(name) * STEP, STEP - 0.05);
+    s.start(
+      0,
+      (own < 0 ? (PROPS as readonly string[]).indexOf(name) : own) * STEP,
+      STEP - 0.05,
+    );
   }
 }
 export const score = new Score();
