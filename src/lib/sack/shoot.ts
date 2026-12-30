@@ -102,6 +102,8 @@ export type Floor = {
 /** Enough to set the same scene up again on a canvas of another size. */
 export type Memo = {
   host: string;
+  /** how far down the page the last picture was */
+  y: number;
   step?: Step;
   shots: CanvasImageSource[];
   failed?: Why;
@@ -162,7 +164,7 @@ export class Shoot {
   todo: Bit[] = [];
   steps: (
     | Step
-    | { pic: CanvasImageSource; y: number; at: number }
+    | { pic: CanvasImageSource; how: "first" | "same" | "next"; at: number }
     | { fail: Why }
     | { leave: () => void }
   )[] = [];
@@ -171,6 +173,7 @@ export class Shoot {
   shownY = -1;
   /** the page rolling on by itself, when he has his hands full */
   rolls?: { f: number };
+  private softFor = 0;
   trail = new Trail();
   last: Pose = REST;
   blend = 1;
@@ -522,8 +525,16 @@ export class Shoot {
   }
   shot(image: CanvasImageSource, y: number) {
     this.shots.push(image);
-    if (this.still) return this.settle();
-    if (this.on) this.steps.push({ pic: image, y, at: this.f });
+    if (this.still) {
+      this.shownY = y;
+      return this.settle();
+    }
+    if (!this.on) return;
+    // what kind of picture it is is settled as it comes in, whatever happens to the queue after
+    const how =
+      this.shownY < 0 ? "first" : y <= this.shownY + 2 ? "same" : "next";
+    this.shownY = y;
+    this.steps.push({ pic: image, how, at: this.f });
   }
   fail(why: Why) {
     if (this.still) {
@@ -558,7 +569,7 @@ export class Shoot {
       this.todo = deadEnd(this, s.fail);
       return;
     }
-    if ("pic" in s) return this.picture(s.pic, s.y, this.f - s.at > 20);
+    if ("pic" in s) return this.picture(s.pic, s.how, this.f - s.at > 20);
     // too far behind to act it all out: a burst of flour, and everything is where it should be
     if (this.steps.filter((q) => "at" in q && q.at !== "line").length >= 2) {
       const skip = this.steps.filter((q): q is Step => "at" in q);
@@ -591,11 +602,14 @@ export class Shoot {
       this.todo.unshift({ make: () => wheelHome(this) });
   }
   /** A picture has come in. The first one drops on to the screen, the rest come up from below. */
-  picture(image: CanvasImageSource, y: number, late: boolean) {
+  picture(
+    image: CanvasImageSource,
+    how: "first" | "same" | "next",
+    late: boolean,
+  ) {
     const S = this.screen,
-      first = this.shownY < 0,
-      same = !first && y <= this.shownY + 2;
-    this.shownY = y;
+      first = how === "first" && S.slide.kind !== "shot",
+      same = how === "same" || (how === "first" && !first);
     if (!S.there) return;
     if (first) {
       this.todo = dropIn(this, image);
@@ -775,6 +789,10 @@ export class Shoot {
         this.say("sheet", 0.7, this.R.screen[0] + this.R.screen[2] / 2);
       }
     }
+    // nothing stays out of focus for long, whether or not he got to the knob
+    if (S.slide.kind === "shot" && S.slide.soft) {
+      if (++this.softFor > 72) S.slide.soft = 0;
+    } else this.softFor = 0;
     if (this.rolls) {
       S.roll = io(++this.rolls.f / 12);
       if (this.rolls.f >= 12) {
@@ -1198,6 +1216,7 @@ export class Shoot {
     return this.on
       ? {
           host: this.host,
+          y: this.shownY,
           step: this.now,
           shots: this.shots,
           failed: this.failed,
@@ -1210,6 +1229,7 @@ export class Shoot {
     this.host = this.screen.host = m.host;
     this.now = m.step;
     this.shots = m.shots.slice();
+    this.shownY = m.y;
     this.progress = progress;
     this.failed = m.failed;
     this.settle();
