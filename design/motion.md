@@ -27,15 +27,29 @@ Known limits:
 ### Live recording
 
 `/api/motion` records a link inside the site's own Vercel function: `@sparticuz/chromium` brings the browser, and
-`motion-worker/live.js` runs it. The answer comes back as one JSON object per line, first the progress, then the
-pictures, then the sheet, so nothing is stored anywhere.
+`motion-worker/live.js` runs it. The answer comes back as one JSON object per line: what it's doing now, small
+pictures of the page while it scrolls, the pictures for the sheet, then the sheet itself or the reason there isn't
+one. Steps and reasons are listed in `src/lib/motion/steps.ts`, what the page says for each is in `says.ts`.
 
-- The function has 60 s. Scrolling stops after 24 s and fitting after 14 s, whatever has been measured by then is
-  shown. A heavy page on one CPU takes about 40 s.
+- A recording gets 60 s. Scrolling stops after 24 s and fitting after 14 s, whatever has been measured by then is
+  shown. A heavy page on one CPU takes about 40 s. The function itself may run for 300 s, because there can be a line.
+- One recording at a time per running copy of the function, up to three people wait their turn, after that it says it's
+  busy.
 - `playwright-core` and `@sparticuz/chromium` have to be on the same Chromium version (153 now). Update both together.
 - Files opened by path have to be listed in `outputFileTracingIncludes` in `next.config.ts`.
 - Every request of the recorded page goes through `guard.js`, which only lets public addresses through. Links are
-  only accepted from the page itself, two at a time and 12 an hour per visitor (per running copy of the function).
+  only accepted from the page itself, 12 an hour per visitor (per running copy of the function).
+
+### Links to recordings
+
+Every finished recording is packed into one file (`pack.ts`, about 0.3 to 3 MB) and put on a shelf (`shelf.ts`): Vercel
+Blob when `BLOB_READ_WRITE_TOKEN` is there, or the folder in `MOTION_SHELF` when it runs on my machine. Without either
+the page works the same, there's just no link to copy.
+
+- `/r/<site>-<16 random characters>` opens it. The pages aren't indexed and the files aren't public.
+- After 30 days the link stops working, and the file goes the next time somebody records something.
+- What was changed on the sheet travels after the `#` (`hash.ts`), so it isn't stored and never reaches the server.
+- The free plan allows 2,000 writes and lists a month. A recording needs one, plus one for the daily clean-up.
 
 The page is at `motion.iliagoginashvili.com`, `next.config.ts` sends that host to `/motion`.
 
@@ -81,7 +95,8 @@ again afterwards, the page has the first recording built in.
 - `design/ink/make.ts` writes the border and line SVGs with the same brush that draws the character.
 - `design/film-sound/sound.py` makes the soundtrack from `events.json`, the film's cue list.
 - `design/film-sound/sprite.py` makes the single sounds. The order has to match `NAMES` in `lib/sack/score.ts`.
-
+- `design/film-sound/props.py` makes the props and what he does with them, out of recordings. Same rule, `PROPS`.
+- `node design/share/card.mjs` draws the picture for shared links.
 - `design/shoti/art.mjs` renders the still pictures. `events.mjs` writes `events.json` from the scenes, and
   `sound.py out.wav out.mp3` makes the soundtrack from it out of the recordings in `clips`. Copy the mp3 to
   `public/motion/shoti/shoti.mp3`. `verify.py out.wav` checks loudness, silences and that every cue is on time.
