@@ -7,14 +7,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type Ref,
 } from "react";
 import { score } from "@/lib/sack/score";
-import type { Sheet } from "@/lib/motion/types";
+import type { Recorded } from "@/lib/motion/record";
 import type { Told } from "@/lib/motion/steps";
 import { LinkForm, type FormHandle } from "./link-form";
 import type { Phase, Show } from "./show";
+import { SoundButton } from "./sound-button";
 
 export type OpeningHandle = { replay: () => void };
 const SEEN = "motion-sheet-seen";
@@ -26,7 +26,7 @@ export function Opening({
   onSheet,
 }: {
   ref?: Ref<OpeningHandle>;
-  onSheet: (s: Sheet) => Promise<void>;
+  onSheet: (s: Recorded) => Promise<void>;
 }) {
   const host = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -110,7 +110,7 @@ export function Opening({
 
   /** Waits for the jump out of frame before the flour covers the page. */
   const done = useCallback(
-    (s: Sheet): Promise<void> => {
+    (s: Recorded): Promise<void> => {
       const k = show.current?.keeper;
       if (!k || !show.current?.awake) return onSheet(s).then(() => k?.return());
       return new Promise<void>((over) =>
@@ -203,7 +203,7 @@ export function Opening({
         }}
       />
       <div className="op-controls">
-        <Sound />
+        <SoundButton of={score} />
         {phase === "film" && (
           <button
             type="button"
@@ -220,22 +220,5 @@ export function Opening({
         )}
       </div>
     </section>
-  );
-}
-
-function Sound() {
-  const state = useSyncExternalStore(score.listen, score.state, () => "off");
-  return (
-    <button
-      type="button"
-      aria-pressed={state === "on"}
-      onClick={() => score.toggle()}
-    >
-      {state === "on"
-        ? "Sound is on"
-        : state === "loading"
-          ? "Loading sound"
-          : "Turn the sound on"}
-    </button>
   );
 }

@@ -1,17 +1,10 @@
 import type { Metadata } from "next";
-import { Archivo } from "next/font/google";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { MotionTool } from "@/components/motion/motion-tool";
 import type { Sheet } from "@/lib/motion/types";
+import { archivo } from "./type";
 import "./motion.css";
-
-const archivo = Archivo({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Motion sheet",

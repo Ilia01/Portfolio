@@ -7,9 +7,9 @@ import {
   useState,
   type Ref,
 } from "react";
-import { recordPage, Refusal } from "@/lib/motion/record";
+import { Failed, recordPage, type Recorded } from "@/lib/motion/record";
+import { stepSays, whySays } from "@/lib/motion/says";
 import type { Told, Why } from "@/lib/motion/steps";
-import type { Sheet } from "@/lib/motion/types";
 
 export type FormHandle = { fill: (text: string) => void };
 
@@ -20,7 +20,7 @@ export function LinkForm({
   onFocus,
 }: {
   ref?: Ref<FormHandle>;
-  onSheet: (s: Sheet) => Promise<void>;
+  onSheet: (r: Recorded) => Promise<void>;
   onTold: (e: Told) => void;
   onFocus: () => void;
 }) {
@@ -39,8 +39,8 @@ export function LinkForm({
     },
   }));
 
-  const refuse = (text: string, why: Why) => {
-    setNote(text);
+  const fail = (why: Why) => {
+    setNote(whySays[why]);
     onTold({ t: "fail", why });
   };
 
@@ -48,51 +48,33 @@ export function LinkForm({
     e.preventDefault();
     if (busy) return;
     const typed = url.trim();
-    let full: string;
+    let full: URL;
     try {
-      full = new URL(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`)
-        .href;
-      if (!new URL(full).hostname.includes(".")) throw 0;
+      full = new URL(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`);
+      if (!full.hostname.includes(".")) throw 0;
     } catch {
-      refuse(
-        typed
-          ? "That doesn’t look like a link. It should be something like example.com."
-          : "There’s no link in there yet.",
-        typed ? "link" : "empty",
-      );
+      fail(typed ? "link" : "empty");
       input.current?.focus({ preventScroll: true });
       return;
     }
     setNote("");
-    setBusy("Sending the link");
-    onTold({ t: "sent", host: new URL(full).hostname });
+    setBusy("Sending the link.");
+    onTold({ t: "sent", host: full.hostname.replace(/^www\./, "") });
     const { signal } = (run.current = new AbortController());
     try {
-      const { sheet, settle } = await recordPage(full, {
+      const recorded = await recordPage(full.href, {
         signal,
-        onProgress: (message, to) => {
-          setBusy(message);
-          onTold({ t: "step", step: { at: "watch" }, progress: to });
+        onStep: (step, progress) => {
+          setBusy(stepSays(step));
+          onTold({ t: "step", step, progress });
         },
+        onShot: (image, y) => onTold({ t: "shot", image, y }),
       });
-      if (!sheet.scenes.length) {
-        refuse(
-          "Nothing on that page moved while I was recording. If it’s a video or drawn on canvas, I can’t read it.",
-          "still",
-        );
-        setBusy("");
-        return;
-      }
-      await onSheet(sheet);
-      settle();
+      await onSheet(recorded);
+      recorded.settle();
     } catch (err) {
       if (signal.aborted) return;
-      refuse(
-        err instanceof Refusal
-          ? err.message
-          : "I couldn’t reach the recorder. Check your connection and try again.",
-        err instanceof Refusal ? "broke" : "offline",
-      );
+      fail(err instanceof Failed ? err.why : "broke");
     }
     setBusy("");
   };
@@ -134,10 +116,9 @@ export function LinkForm({
         </button>
       </div>
       <p id="ms-note" role="status" data-quiet={(!busy && !note) || undefined}>
-        {busy
-          ? `${busy}. This can take half a minute if the page is heavy.`
-          : note ||
-            "Try a site with animation you like. You’ll see how each part of it moves, frame by frame, and you can change the timing and copy the code."}
+        {busy ||
+          note ||
+          "Try a site whose animation you like. You’ll see how each part of it moves, frame by frame, and you can change the timing and copy the code."}
       </p>
     </form>
   );

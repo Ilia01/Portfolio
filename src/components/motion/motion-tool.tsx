@@ -3,6 +3,8 @@
 import { score, type SoundName } from "@/lib/sack/score";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fills, FPS, lanesOf, withEdit } from "@/lib/motion/play";
+import { fromHash, toHash } from "@/lib/motion/hash";
+import type { Recorded } from "@/lib/motion/record";
 import type { Edit, Edits, Motion, Scene, Sheet } from "@/lib/motion/types";
 import { Acting, Drawings, toMove, type ActingHandle } from "./acting";
 import { Column, progressAt, xFor } from "./column";
@@ -11,6 +13,7 @@ import { Goodbye } from "./goodbye";
 import { Inspector } from "./inspector";
 import { Legend } from "./legend";
 import { Opening, type OpeningHandle } from "./opening";
+import { CopyLink } from "./copy-link";
 import { Stage, type StageHandle } from "./stage";
 
 const SAMPLES = [
@@ -48,12 +51,15 @@ const furthest = (s: Scene) =>
     [s.motions[0], -1],
   )[0]?.id ?? "";
 
+const home = "https://motion.iliagoginashvili.com";
 /** height of one frame on the sheet, in pixels */
 const row = 20;
 
-export function MotionTool({ first }: { first: Sheet }) {
+/** kept: the id in the link this sheet was opened from. Without one it's the front page, film and all. */
+export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
   const [sheet, setSheet] = useState(first);
-  const [sample, setSample] = useState("shoti");
+  const [id, setId] = useState(kept);
+  const [sample, setSample] = useState(kept ? "" : "shoti");
   const [index, setIndex] = useState(0);
   const [edits, setEdits] = useState<Edits>({});
   const scene = sheet.scenes[index];
@@ -96,6 +102,15 @@ export function MotionTool({ first }: { first: Sheet }) {
     [selected, scene],
   );
 
+  const recorded = useMemo(
+    () =>
+      toMove(
+        scene.motions[at],
+        scene.layers.find((l) => l.id === selected.members[0].layer),
+      ),
+    [scene, at, selected],
+  );
+
   const stage = useRef<StageHandle>(null);
   const body = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
@@ -111,6 +126,7 @@ export function MotionTool({ first }: { first: Sheet }) {
   const flour = useRef<WipeHandle>(null);
   const flourAll = useRef<WipeHandle>(null);
   const started = useRef(false);
+  const latest = useRef(0);
   /** shown: time on screen. target: where the scrollbar says it should be. */
   const T = useRef({
     shown: 0,
@@ -377,22 +393,40 @@ export function MotionTool({ first }: { first: Sheet }) {
       Object.fromEntries(Object.entries(all).filter(([k]) => k !== id)),
     );
 
+  // a link can bring someone's changes along
+  useEffect(() => {
+    const view = kept && fromHash(window.location.hash);
+    if (!view) return;
+    const i = first.scenes[view.scene] ? view.scene : 0,
+      { motions } = first.scenes[i];
+    setIndex(i);
+    setEdits(view.edits);
+    setSelected(
+      motions.some((m) => m.id === view.motion)
+        ? view.motion!
+        : furthest(first.scenes[i]),
+    );
+  }, [kept, first]);
+
   const load = useCallback((s: Sheet, slug: string) => {
     T.current.playing = false;
     setPlaying(false);
     setSheet(s);
     setSample(slug);
+    setId(undefined);
     setIndex(0);
     setEdits({});
     setSelected(furthest(s.scenes[0]));
   }, []);
   /** A new recording arrives in a cloud of flour, already scrolled into place. */
   const arrive = useCallback(
-    (s: Sheet) =>
+    ({ sheet: s, id }: Recorded) =>
       new Promise<void>((covered) => {
         flourAll.current?.run(async () => {
           covered();
           load(s, "");
+          const mine = ++latest.current;
+          id.then((id) => mine === latest.current && setId(id));
           document
             .getElementById("sheet")
             ?.scrollIntoView({ behavior: "instant", block: "start" });
@@ -406,6 +440,7 @@ export function MotionTool({ first }: { first: Sheet }) {
     const r = await fetch(`/motion/${slug}/sheet.json`);
     if (!r.ok) return;
     const s = (await r.json()) as Sheet;
+    latest.current++;
     flour.current?.run(() => {
       load(s, slug);
       return pictures(s.scenes[0]);
@@ -442,7 +477,7 @@ export function MotionTool({ first }: { first: Sheet }) {
   return (
     <>
       <main>
-        <Opening ref={opening} onSheet={arrive} />
+        {!kept && <Opening ref={opening} onSheet={arrive} />}
 
         <section className="ms-slate" id="sheet" aria-labelledby="ms-host">
           <h2
@@ -456,24 +491,32 @@ export function MotionTool({ first }: { first: Sheet }) {
               </span>
             ))}
           </h2>
-          <div className="ms-cell">
-            <span>Recordings</span>
-            <div role="group" aria-label="Recordings">
-              {SAMPLES.map((s) => (
-                <button
-                  key={s.slug}
-                  type="button"
-                  aria-pressed={sample === s.slug}
-                  onClick={() => openSample(s.slug)}
-                >
-                  {s.label}
-                </button>
-              ))}
-              {sample === "shoti" && (
-                <a href="/motion/shoti">Watch it with sound</a>
-              )}
+          {id && (
+            <CopyLink
+              id={id}
+              hash={() => toHash({ edits, scene: index, motion: selectedId })}
+            />
+          )}
+          {!kept && (
+            <div className="ms-cell">
+              <span>Recordings</span>
+              <div role="group" aria-label="Recordings">
+                {SAMPLES.map((s) => (
+                  <button
+                    key={s.slug}
+                    type="button"
+                    aria-pressed={sample === s.slug}
+                    onClick={() => openSample(s.slug)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+                {sample === "shoti" && (
+                  <a href="/motion/shoti">Watch it with sound</a>
+                )}
+              </div>
             </div>
-          </div>
+          )}
           <div className="ms-cell ms-scenes">
             <span>Scrolled to</span>
             <div role="group" aria-label="Scrolled to">
@@ -496,6 +539,8 @@ export function MotionTool({ first }: { first: Sheet }) {
             <Acting
               ref={acting}
               move={move}
+              original={recorded}
+              id={selected.id}
               label={`The flour sack acting out “${selected.name}” with its timing and easing`}
             />
             <div className="ms-screen">
@@ -738,14 +783,24 @@ export function MotionTool({ first }: { first: Sheet }) {
               canvas only does on my own pages, and I never see anything that
               waits for a hover or a click.
             </p>
+            <p>
+              <b>The easings</b> If a name like power3.out doesn’t tell you
+              much, <a href="/motion/easings">he acts them all out</a> on a page
+              of their own, with the code for GSAP and for CSS.
+            </p>
           </div>
         </section>
       </main>
       <footer className="ms-foot">
         <Goodbye />
-        <button type="button" onClick={() => opening.current?.replay()}>
-          Watch the film again
-        </button>
+        {kept ? (
+          <a href={home}>Record a page yourself</a>
+        ) : (
+          <button type="button" onClick={() => opening.current?.replay()}>
+            Watch the film again
+          </button>
+        )}
+        <a href="/motion/easings">Every easing, acted out</a>
         <a href="https://www.iliagoginashvili.com">Back to my portfolio</a>
       </footer>
       <FlourWipe ref={flourAll} className="ms-flour-all" />

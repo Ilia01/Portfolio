@@ -1,0 +1,338 @@
+/* The easings page. Colours, type and the inked rules come from motion.css. */
+.ez-top {
+  display: flex;
+  justify-content: space-between;
+  padding: 14px var(--edge);
+  font-size: 15px;
+}
+.ez-top a:first-child {
+  font-weight: 700;
+}
+.ez-top a:last-child,
+.ez a:not([class]):not(.ez-top a):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.ez code {
+  font:
+    500 0.92em ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.ez-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 30ch);
+  align-items: end;
+  gap: 0 48px;
+  padding: clamp(20px, 5vw, 70px) var(--edge) 30px;
+}
+.ez-title {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+}
+/* the same word twice: the real one, and the one in the picture that he leans on. 1507 is how wide
+   the picture is against a type size of 420, see title.tsx */
+.ez-intro h1 {
+  font: 800 calc(100cqw * 420 / 1507) / 1 var(--display);
+  padding: calc(100cqw * 12 / 1507) 0 calc(100cqw * 38 / 1507);
+  white-space: nowrap;
+}
+.ez-title canvas {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.ez-title[data-live] h1 {
+  opacity: 0;
+}
+.ez-intro p {
+  font-size: clamp(16px, 1.35vw, 20px);
+  line-height: 1.4;
+  font-weight: 500;
+  margin-bottom: 0.7em;
+}
+.ez-sound {
+  margin: 8px 0 6px -8px;
+  padding: 9px 8px;
+  font: 800 22px/1 var(--display);
+  background: linear-gradient(var(--ink), var(--ink)) 8px calc(100% - 3px) /
+    calc(100% - 16px) 2.5px no-repeat;
+  cursor: pointer;
+}
+.ez-sound:hover {
+  background-color: var(--ink);
+  color: var(--slip);
+}
+
+/* the contact sheet: strips of film laid side by side, one frame to an easing */
+.ez-sheet {
+  padding: 18px var(--edge) 44px;
+  background: url("../ink/across.svg") 0 0 / 1600px 8px repeat-x;
+}
+.ez-sheet ul {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+.ez-sheet ul > li {
+  display: flex;
+  max-width: 100%;
+  background: var(--ink);
+  color: var(--slip);
+}
+.ez-sheet ul > li:nth-child(2) {
+  margin-left: 14px;
+}
+.ez-sheet ul > li:nth-child(3) {
+  margin-left: 4px;
+}
+.ez-sheet ul > li > span {
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  padding: 6px 3px 6px 5px;
+  font: 800 17px/1 var(--display);
+  text-align: center;
+}
+.ez-sheet ul > li > span:empty {
+  padding: 0 4px;
+}
+.ez-sheet ol {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 5px 5px 5px 0;
+  gap: 5px 0;
+}
+.ez-sheet ol li {
+  width: clamp(72px, 7.4vw, 118px);
+  border-left: 3px solid var(--ink);
+  outline: 1px solid #38563f;
+  outline-offset: -1px;
+}
+.ez-sheet a {
+  display: block;
+  padding: 2px 0 5px;
+  font-size: 12px;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+.ez-sheet svg {
+  display: block;
+  width: 62%;
+  margin: 0 auto 2px;
+  fill: var(--slip);
+}
+.ez-sheet a:hover,
+.ez-sheet a:focus-visible {
+  background: var(--slip);
+  color: var(--ink);
+  outline-offset: -3px;
+}
+.ez-sheet a:hover svg,
+.ez-sheet a:focus-visible svg {
+  fill: var(--ink);
+}
+
+/* one strip */
+.ez-strip {
+  position: relative;
+  padding: 26px 0 54px;
+  background: url("../ink/across.svg") 0 0 / 1600px 8px repeat-x;
+  scroll-margin-top: 0;
+}
+.ez-anchor {
+  position: absolute;
+  top: 0;
+}
+.ez-strip h2 {
+  padding: 0 var(--edge);
+  font: 800 clamp(64px, 13.4vw, 215px) / 0.9 var(--display);
+  margin-left: -0.03em;
+}
+/* once he is there, the word is in the picture with him */
+.ez-strip[data-live] h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ez-strip:not([data-live]) .ez-stage,
+.ez-strip:not([data-live]) .ez-set {
+  display: none;
+}
+.ez-stage {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+}
+.ez-under {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) clamp(150px, 15vw, 210px) minmax(
+      0,
+      1fr
+    );
+  gap: 20px clamp(20px, 3.4vw, 56px);
+  padding: 6px var(--edge) 0;
+}
+.ez-say p {
+  max-width: 54ch;
+  margin-bottom: 0.6em;
+}
+.ez-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+  margin: 16px 0 0 -9px;
+}
+.ez-set > .ms-field,
+.ez-set > .ez-more {
+  margin-left: 9px;
+}
+.ez-set > [role="group"] ~ .ms-field {
+  margin-left: 0;
+}
+.ez-set [role="group"] button {
+  min-width: 38px;
+  min-height: 38px;
+  font-size: 23px;
+}
+.ez-set .ms-play {
+  height: 40px;
+  min-width: 96px;
+}
+.ez-under figure {
+  margin: -4px 0 0;
+}
+.ez-curve {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  fill: var(--ink);
+}
+.ez-axis {
+  fill: var(--rule-heavy);
+}
+.ez-dot {
+  fill: var(--red);
+}
+.ez-under figcaption {
+  font: 800 21px/1.1 var(--display);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ez-code {
+  align-self: start;
+  min-height: 150px;
+}
+
+/* the race, and a curve of your own */
+.ez-more {
+  padding: 40px 0 54px;
+  background: url("../ink/across.svg") 0 0 / 1600px 8px repeat-x;
+}
+.ez-more h2 {
+  padding: 0 var(--edge);
+  font: 800 clamp(54px, 9.4vw, 150px) / 0.95 var(--display);
+  margin-left: -0.03em;
+}
+.ez-more > p {
+  max-width: 54ch;
+  padding: 12px var(--edge) 0;
+}
+.ez-race .ez-set {
+  padding: 4px var(--edge) 0;
+  margin-left: -9px;
+}
+.ez-race .ms-ease {
+  flex: 0 1 180px;
+}
+.ez-more .ez-more,
+.ez-set .ez-more {
+  padding: 0;
+  background: none;
+  height: 38px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ez-paste input {
+  width: min(100%, 330px);
+  height: 38px;
+  padding: 0 9px;
+  background: var(--slip);
+  border: 1.5px solid var(--ink);
+  font:
+    500 14px ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+.ez-edit {
+  touch-action: none;
+}
+.ez-arm {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.ez-knob {
+  fill: var(--slip);
+  stroke: var(--ink);
+  stroke-width: 3.5;
+  cursor: grab;
+}
+.ez-knob:focus-visible {
+  outline: none;
+  stroke-width: 6;
+}
+.ez-foot {
+  margin-top: 0;
+}
+
+@media (max-width: 899px) {
+  .ez-intro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ez-intro > div {
+    margin-top: 22px;
+  }
+  .ez-under {
+    grid-template-columns: 132px minmax(0, 1fr);
+  }
+  .ez-say {
+    grid-column: 1 / -1;
+  }
+  .ez-sheet ul > li {
+    margin-left: 0 !important;
+  }
+  .ez-sheet ol li {
+    width: 64px;
+  }
+  .ez-sheet a {
+    font-size: 10.5px;
+  }
+}
+@media (max-width: 520px) {
+  .ez-under {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ez-under figure {
+    width: 150px;
+  }
+  .ez-set [role="group"] button {
+    font-size: 21px;
+  }
+}

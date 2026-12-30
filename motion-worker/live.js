@@ -3,8 +3,13 @@ const { record } = require("./engine/record"),
   { toSheet } = require("./engine/sheet"),
   { startGuard, vet, Refused } = require("./guard");
 
-/** An error whose message can be shown to the visitor. */
-class Told extends Error {}
+/** Couldn't be recorded. why is one of the reasons in src/lib/motion/steps.ts */
+class Failed extends Error {
+  constructor(why) {
+    super(why);
+    this.why = why;
+  }
+}
 
 /** Vercel has no browser installed, so it brings a packed one along. Everywhere else Playwright's own is used. */
 async function browser() {
@@ -26,9 +31,7 @@ function readLink(text) {
     u = new URL(text);
   } catch {}
   if (!u || !/^https?:$/.test(u.protocol) || u.username || u.password)
-    throw new Told(
-      "That doesn’t look like a link. It should be something like example.com.",
-    );
+    throw new Failed("link");
   return u;
 }
 
@@ -39,7 +42,8 @@ function readLink(text) {
 async function recordLink(
   text,
   {
-    onProgress,
+    onStep,
+    onShot,
     onFile,
     signal,
     budget = 24000,
@@ -54,8 +58,10 @@ async function recordLink(
     const port = +(u.port || (u.protocol === "https:" ? 443 : 80));
     await vet(u.hostname, port, { trust, upstream });
   } catch (e) {
-    throw new Told(
-      e instanceof Refused ? e.message : "That page can’t be opened from here.",
+    throw new Failed(
+      e instanceof Refused && /private|ports/.test(e.message)
+        ? "private"
+        : "closed",
     );
   }
   const guard = await startGuard({ trust, upstream });
@@ -68,7 +74,7 @@ async function recordLink(
   const left = () => stop.abort();
   signal?.addEventListener("abort", left, { once: true });
   try {
-    onProgress("Getting the camera out", 0.03);
+    onStep({ at: "camera" }, 0.03);
     const rec = await record(u.href, {
       intro: 3.5,
       layers: true,
@@ -78,7 +84,8 @@ async function recordLink(
       browsers: await browser(),
       proxy: guard.url,
       signal: stop.signal,
-      onProgress,
+      onStep,
+      onShot,
     });
     const save = async (name, bytes) => {
       await onFile(name, bytes);
@@ -88,14 +95,8 @@ async function recordLink(
   } catch (e) {
     const m = String(e?.message);
     console.error("recording failed:", m.split("\n")[0].slice(0, 200));
-    throw new Told(
-      late
-        ? "That page took too long, so I had to stop. A lighter one should work."
-        : guard.refused.length && /ERR_|Timeout/.test(m)
-          ? "That page can’t be opened from here."
-          : /ERR_|Timeout/.test(m)
-            ? "The page didn’t open. The link might be wrong, or the site might be blocking robots."
-            : "Something on that page broke the recording.",
+    throw new Failed(
+      late ? "late" : /ERR_|Timeout/.test(m) ? "closed" : "broke",
     );
   } finally {
     clearTimeout(timer);
@@ -104,4 +105,4 @@ async function recordLink(
   }
 }
 
-module.exports = { recordLink, Told };
+module.exports = { recordLink, Failed };

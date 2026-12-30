@@ -1,4 +1,6 @@
-/** The soundtrack: one file, the four scenes back to back. Nothing is fetched until it is switched on. */
+/** The soundtrack: one file, the four scenes back to back. */
+import { PROPS, STEP } from "../sack/score";
+import { Speaker } from "../sack/speaker";
 import { EVENTS } from "./cues";
 import { FPS } from "./stage";
 
@@ -6,49 +8,21 @@ const FILE = "/motion/shoti/shoti.mp3";
 /** how long a scene's last sound may ring on, in seconds */
 const TAIL = 0.45;
 
-class Sound {
-  on = false;
-  loading = false;
-  private ctx?: AudioContext;
+class Sound extends Speaker {
   private track?: AudioBuffer;
+  private props?: AudioBuffer;
   private playing?: AudioBufferSourceNode;
-  private ears = new Set<() => void>();
 
-  listen = (f: () => void) => {
-    this.ears.add(f);
-    return () => void this.ears.delete(f);
-  };
-  state = () => (this.on ? "on" : this.loading ? "loading" : "off");
-  private tell() {
-    this.ears.forEach((f) => f());
-  }
-
-  /** Call from a click: browsers allow sound only after one. */
-  async toggle() {
-    if (this.on || this.loading) {
-      this.on = this.loading = false;
-      this.stop();
-      this.tell();
-      return;
-    }
-    this.loading = true;
-    this.tell();
-    try {
-      this.ctx ??= new AudioContext();
-      const awake = this.ctx.resume();
-      if (!this.track) {
-        const file = await fetch(FILE);
-        if (!file.ok) throw new Error("no sound file");
-        this.track = await this.ctx.decodeAudioData(await file.arrayBuffer());
-      }
-      await awake;
-      this.on = this.loading;
-    } catch {
-      // without the file the page stays silent
-      this.on = false;
-    }
-    this.loading = false;
-    this.tell();
+  protected async load(ctx: AudioContext) {
+    const get = async (name: string) => {
+      const file = await fetch(name);
+      if (!file.ok) throw new Error("no sound file");
+      return ctx.decodeAudioData(await file.arrayBuffer());
+    };
+    [this.track, this.props] = await Promise.all([
+      get(FILE),
+      get("/motion/film/props.mp3"),
+    ]);
   }
 
   /** Plays a scene's part of the file from a point in the scene. */
@@ -69,6 +43,16 @@ class Sound {
     source.connect(gain).connect(ctx.destination);
     source.start(ctx.currentTime + 0.01, part.start + into, left);
     this.playing = source;
+  }
+  /** One of the single sounds. */
+  hit(name: (typeof PROPS)[number], volume: number) {
+    if (!this.on || !this.ctx || !this.props) return;
+    const source = this.ctx.createBufferSource(),
+      gain = this.ctx.createGain();
+    source.buffer = this.props;
+    gain.gain.value = volume;
+    source.connect(gain).connect(this.ctx.destination);
+    source.start(0, PROPS.indexOf(name) * STEP, STEP - 0.05);
   }
   stop() {
     try {

@@ -1,6 +1,9 @@
-/** Sound. Nothing is loaded or made until someone asks for it. */
+import { Speaker } from "./speaker";
 
-const STEP = 1.2;
+/** The film's soundtrack, and single sounds for everything after it. */
+
+/** seconds from one single sound to the next, in both files */
+export const STEP = 1.2;
 /** order of the single sounds, as laid out by design/film-sound/sprite.py */
 const NAMES = [
   "boing0",
@@ -24,7 +27,7 @@ const NAMES = [
   "note5",
 ] as const;
 /** The recorded ones: props and what he does with them. Same order as design/film-sound/props.py */
-const PROPS = [
+export const PROPS = [
   "step",
   "skid",
   "land",
@@ -64,62 +67,25 @@ const PROPS = [
 ] as const;
 export type SoundName = (typeof NAMES)[number] | (typeof PROPS)[number];
 
-class Score {
-  on = false;
-  loading = false;
-  private ctx?: AudioContext;
+class Score extends Speaker {
   private out?: GainNode;
   private film?: AudioBuffer;
   private singles?: AudioBuffer;
   private props?: AudioBuffer;
   private track?: AudioBufferSourceNode;
-  private ears = new Set<() => void>();
 
-  listen = (f: () => void) => {
-    this.ears.add(f);
-    return () => void this.ears.delete(f);
-  };
-  /** one value for the interface to follow */
-  state = () => (this.on ? "on" : this.loading ? "loading" : "off");
-  private tell() {
-    this.ears.forEach((f) => f());
-  }
-
-  /** Call from a click: browsers allow sound only after one. */
-  async toggle() {
-    if (this.on || this.loading) {
-      this.on = this.loading = false;
-      this.stop();
-      this.tell();
-      return;
-    }
-    this.loading = true;
-    this.tell();
-    try {
-      this.ctx ??= new AudioContext();
-      const ctx = this.ctx;
-      if (!this.out) {
-        this.out = ctx.createGain();
-        this.out.connect(ctx.destination);
-      }
-      const awake = ctx.resume();
-      const get = async (name: string) =>
-        ctx.decodeAudioData(
-          await (await fetch(`/motion/film/${name}.mp3`)).arrayBuffer(),
-        );
-      if (!this.film || !this.singles)
-        [this.film, this.singles, this.props] = await Promise.all([
-          get("film"),
-          get("sounds"),
-          get("props").catch(() => undefined),
-        ]);
-      await awake;
-      this.on = this.loading;
-    } catch {
-      this.on = false;
-    }
-    this.loading = false;
-    this.tell();
+  protected async load(ctx: AudioContext) {
+    this.out = ctx.createGain();
+    this.out.connect(ctx.destination);
+    const get = async (name: string) =>
+      ctx.decodeAudioData(
+        await (await fetch(`/motion/film/${name}.mp3`)).arrayBuffer(),
+      );
+    [this.film, this.singles, this.props] = await Promise.all([
+      get("film"),
+      get("sounds"),
+      get("props"),
+    ]);
   }
 
   /** Runs the soundtrack from a point in the film, allowing for the time sound takes to reach the speakers. */

@@ -56,9 +56,28 @@ body:has(.ms)::after {
   clip-path: inset(50%);
 }
 .op-top,
-.op-top,
+.ms-top,
 .ms-foot {
   font-size: 15px;
+}
+.ms-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px var(--edge);
+}
+.ms-top strong {
+  font-weight: 700;
+}
+.ms-top button {
+  margin-left: auto;
+  cursor: pointer;
+}
+.ms-top a,
+.ms-top button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
 }
 
 /* the opening. Units match lib/sack/layout.ts: --u is one stage unit, and the stage sits in the middle */
@@ -201,6 +220,17 @@ body:has(.ms)::after {
 .op-end {
   margin-left: auto;
 }
+[data-sound] .finger {
+  display: none;
+}
+@media (pointer: coarse) {
+  [data-sound] .finger {
+    display: inline;
+  }
+  [data-sound] .mouse {
+    display: none;
+  }
+}
 .op-form,
 .op-end {
   transition: opacity 0.18s;
@@ -327,9 +357,10 @@ body:has(.ms)::after {
 
 /* whose motion this is */
 .ms-slate {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0 34px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px 34px;
   padding: 26px var(--edge) 16px;
   background:
     url("./ink/across.svg") 0 0 / 1600px 8px repeat-x,
@@ -337,7 +368,7 @@ body:has(.ms)::after {
   scroll-margin-top: 0;
 }
 .ms-slate h2 {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
   font: 800
     min(
       11vw,
@@ -345,7 +376,7 @@ body:has(.ms)::after {
       calc((100vw - 2 * var(--edge) - 20px) / (var(--n) * 0.358))
     ) /
     0.98 var(--display);
-  margin: 0 0 16px -0.03em;
+  margin: 0 0 4px -0.03em;
 }
 .ms-slate h2 span {
   display: inline-block;
@@ -378,6 +409,24 @@ body:has(.ms)::after {
   margin-left: 9px;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.ms-link {
+  margin-left: auto;
+}
+.ms-link button {
+  padding: 6px 0 5px;
+  font: 800 19px/1 var(--display);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.ms-link button:hover {
+  text-decoration-thickness: 4px;
+}
+.ms-coming {
+  min-height: 70vh;
+  align-content: start;
 }
 .ms [role="group"] button:hover {
   background: var(--lift);
@@ -579,6 +628,13 @@ body:has(.ms)::after {
   border: 1.5px solid var(--ink);
   font-weight: 600;
   text-overflow: ellipsis;
+}
+.ms-acted {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .ms-undo {
   height: 38px;
@@ -912,6 +968,10 @@ body:has(.ms)::after {
 .ms-notes p {
   max-width: 46ch;
 }
+.ms-notes a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .ms-notes b {
   display: block;
   font: 800 30px/1.1 var(--display);
@@ -991,9 +1051,11 @@ body:has(.ms)::after {
   .ms {
     --gutter: 42px;
   }
-  .ms-slate {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+  .ms-link {
+    margin-left: 0;
+  }
+  .ms-scenes {
+    max-width: 100%;
   }
   .ms-drawings {
     display: none;

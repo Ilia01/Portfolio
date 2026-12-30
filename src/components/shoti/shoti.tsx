@@ -1,14 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import {
-  useEffect,
-  useRef,
-  useSyncExternalStore,
-  type CSSProperties,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { SCENES } from "@/lib/shoti/scenes";
 import type { Show } from "@/lib/shoti/show";
+import { SoundButton } from "@/components/motion/sound-button";
 import { sound } from "@/lib/shoti/sound";
 import type { Node } from "@/lib/shoti/stage";
 
@@ -17,6 +13,14 @@ const CAPTIONS = [
   "Pull the dough until | it’s pointy at both ends.",
   "Slap it on the wall | of a hot clay oven.",
   "The ends never | make it home.",
+];
+
+/** on the strip that comes up when a scene is over */
+const NEXT = [
+  "Scroll to shape the dough",
+  "Scroll to bake it",
+  "Scroll to eat it",
+  "Watch it again",
 ];
 
 const STEAM = [
@@ -84,26 +88,14 @@ const Caption = ({ children }: { children: string }) => (
   </p>
 );
 
-function Sound() {
-  const state = useSyncExternalStore(sound.listen, sound.state, () => "off");
-  return (
-    <button
-      type="button"
-      className="sound"
-      aria-pressed={state === "on"}
-      onClick={() => sound.toggle()}
-    >
-      {state === "on"
-        ? "Sound is on"
-        : state === "loading"
-          ? "Loading sound"
-          : "Turn the sound on"}
-    </button>
-  );
-}
-
 export function Shoti() {
   const root = useRef<HTMLDivElement>(null);
+  const [scene, setScene] = useState(0);
+  const next = () =>
+    window.scrollTo({
+      top: scene === 3 ? 0 : (scene + 1) * 0.75 * window.innerHeight,
+      behavior: scene === 3 ? "instant" : "smooth",
+    });
   useEffect(() => {
     const el = root.current!,
       still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -122,8 +114,16 @@ export function Shoti() {
     Promise.all([import("gsap"), import("@/lib/shoti/show")]).then(
       ([{ gsap }, { Show }]) => {
         if (off) return;
-        show = new Show(el, gsap, still, (n) =>
-          n < 0 ? sound.stop() : sound.play(n, 0),
+        show = new Show(
+          el,
+          gsap,
+          still,
+          (n) => {
+            if (n < 0) return sound.stop();
+            setScene(n);
+            sound.play(n, 0);
+          },
+          (name, volume) => sound.hit(name, volume),
         );
         show.go(which());
         delete el.dataset.wait;
@@ -165,12 +165,22 @@ export function Shoti() {
             <Caption>{CAPTIONS[k]}</Caption>
           </section>
         ))}
+        <button
+          type="button"
+          className="next"
+          tabIndex={-1}
+          data-last={scene === 3 ? "" : undefined}
+          onClick={next}
+        >
+          <span>{NEXT[scene]}</span>
+        </button>
+        <canvas className="pusher" aria-hidden="true" />
         <canvas className="wipe" aria-hidden="true" />
         <header>
           <strong>Shoti</strong>
           <Link href="/motion#sheet">See how it’s animated</Link>
         </header>
-        <Sound />
+        <SoundButton of={sound} className="sound" />
       </div>
     </div>
   );
