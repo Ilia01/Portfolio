@@ -364,7 +364,8 @@ function analyse(rec, only, ms = Infinity) {
         const L = round(rest);
         if (!L) return false;
         const rounds = rest.length / L;
-        if (rounds < 1.8 && !going) return false;
+        // hiding and coming back twice isn't a loop yet
+        if (rounds < 2.6 && !going) return false;
         // one round, without the first frame of the next
         const one = rest.slice(0, Math.max(6, Math.ceil(L)));
         const back =

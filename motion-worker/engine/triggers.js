@@ -47,7 +47,7 @@ function* readings(chain, lo, hi, vh, moved) {
               cost +
               rare +
               level * 0.9 +
-              (/nth-child/.test(c.name ?? ":nth-child") ? 2.5 : 0),
+              (/nth-child|\*/.test(c.name ?? ":nth-child") ? 2.5 : 0),
           };
     }
 }

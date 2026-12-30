@@ -497,6 +497,8 @@
     };
     const out = [];
     let e = els[i].e;
+    // it has been taken off the page since
+    if (!e.isConnected) return out;
     const inside = els[i].e;
     while (e && !(e instanceof HTMLElement)) e = e.parentElement;
     for (; e && e !== document.body && out.length < 7; e = e.parentElement) {

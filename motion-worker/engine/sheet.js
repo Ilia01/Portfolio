@@ -270,6 +270,13 @@ function together(list, t0) {
       off: { [a.prop]: a.off },
     });
   }
+  // a border, a fill or a stroke without a colour of its own takes the one of the text
+  for (const m of M)
+    for (const k of ["border", "fill", "stroke"])
+      if (m.props.color && String(m.props[k]) === String(m.props.color)) {
+        delete m.props[k];
+        delete m.off[k];
+      }
   return M;
 }
 
