@@ -2,7 +2,10 @@ import type { P } from "./draw";
 import { clamp, mix, type Ctx } from "./kit";
 import OUTLINES from "./type.json";
 
-const TYPE = OUTLINES as unknown as Record<string, { w: number; r: P[][] }>;
+export const TYPE = OUTLINES as unknown as Record<
+  string,
+  { w: number; r: P[][] }
+>;
 /** cap height of the lettering, against its size */
 export const CAP = 0.705;
 const FLAT = 0.03;

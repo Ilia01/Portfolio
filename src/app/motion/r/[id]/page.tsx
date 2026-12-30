@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageSound } from "@/components/motion/page-sound";
 import { Shared } from "@/components/motion/shared";
 import { has } from "@/lib/motion/shelf";
 import { archivo } from "../../type";
@@ -27,6 +28,7 @@ export default async function Recording({ params }: Props) {
         <a href="https://motion.iliagoginashvili.com">
           <strong>Motion sheet</strong>
         </a>
+        <PageSound />
         <a href="https://www.iliagoginashvili.com">Ilia Goginashvili</a>
       </header>
       <Shared id={id} host={siteOf(id)} />

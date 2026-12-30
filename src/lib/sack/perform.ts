@@ -12,6 +12,8 @@ export type Move = {
   /** how far through it is at a moment, 0 to 1, or past it when the easing overshoots */
   at: (t: number) => number;
   leaps: boolean;
+  /** the easing by name, where it has one */
+  ease?: string;
 };
 const { abs, exp, cos, max, min, sin, floor } = Math;
 
