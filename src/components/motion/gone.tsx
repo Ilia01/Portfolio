@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { FPS } from "@/lib/sack/kit";
 import { score } from "@/lib/sack/score";
 import type { GoneKind } from "@/lib/sack/gone";
+import { SoundButton } from "./sound-button";
 import { Top } from "./top";
 
 const TEXT: Record<GoneKind, { title: string; line: string; back: string }> = {
@@ -87,7 +88,9 @@ export function Gone({ kind }: { kind: GoneKind }) {
   return (
     <main className="gone">
       <canvas ref={canvas} aria-hidden="true" />
-      <Top className="op-top" />
+      <Top className="op-top">
+        <SoundButton of={score} />
+      </Top>
       <div className="gone-text">
         <h1>{text.title}</h1>
         <p>{text.line}</p>

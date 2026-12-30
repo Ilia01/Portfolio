@@ -535,6 +535,256 @@ kit(
   ],
   1,
 );
+
+/* for the pages round the sheet: the sound, nails, film, and Shoti's own ink */
+const NAVY = "#1b1a2e",
+  CREAM = "#fdfcf6",
+  PAGE = "#dceadb";
+const arc = (cx: number, cy: number, r: number, a0: number, a1: number): P[] =>
+  Array.from({ length: 9 }, (_, i) => {
+    const a = a0 + ((a1 - a0) * i) / 8;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  });
+// a horn. With the sound on there are lines coming out of it, with it off there's a stroke through it
+const horn =
+  (on: boolean, ink = INK, light = SLIP) =>
+  (s: number): Part[] => [
+    {
+      fill: light,
+      pts: [
+        [4, 11],
+        [10, 10],
+        [22, 3],
+        [22, 27],
+        [10, 20],
+        [4, 19],
+      ],
+    },
+    {
+      line: [
+        [10, 10],
+        [16, 6.6],
+        [22, 3],
+      ],
+      width: 2.4,
+      seed: s + 1,
+      ink,
+      opt: { from: 0.8, to: 0.7 },
+    },
+    {
+      line: [
+        [10, 20],
+        [16, 23.4],
+        [22, 27],
+      ],
+      width: 2.8,
+      seed: s + 2,
+      ink,
+      opt: { from: 0.8, to: 0.7 },
+    },
+    { line: down(22.4, 2, 28, 5), width: 3, seed: s + 3, ink },
+    {
+      line: [
+        [10, 9.6],
+        [4, 10.8],
+        [3.6, 15],
+        [4, 19.2],
+        [10, 20.4],
+      ],
+      width: 2.6,
+      seed: s + 4,
+      ink,
+      opt: { from: 0.9, to: 0.9 },
+    },
+    ...(on
+      ? [8, 14].map((r, i): Part => ({
+          line: arc(22, 15, r + 1.5, -0.62 - i * 0.08, 0.62 + i * 0.08),
+          width: 2.4,
+          seed: s + 7 + i,
+          ink,
+          opt: { from: 0.5, to: 0.5, drift: 0.3 },
+        }))
+      : [
+          {
+            line: [
+              [27, 8],
+              [32, 15],
+              [38, 23],
+            ] as P[],
+            width: 2.8,
+            seed: s + 9,
+            ink,
+            opt: { from: 0.7, to: 0.5 },
+          },
+          {
+            line: [
+              [38, 8],
+              [32.5, 15.5],
+              [27, 23],
+            ] as P[],
+            width: 2.6,
+            seed: s + 10,
+            ink,
+            opt: { from: 0.7, to: 0.5 },
+          },
+        ]),
+  ];
+kit("horn-on", 42, 30, horn(true));
+kit("horn-off", 42, 30, horn(false), 1);
+kit("horn-on-navy", 42, 30, horn(true, NAVY, CREAM));
+kit("horn-off-navy", 42, 30, horn(false, NAVY, CREAM), 1);
+kit("under-navy", 200, 10, (s) => [
+  {
+    line: across(2, 199, 5, 7),
+    width: 3.4,
+    seed: s,
+    ink: NAVY,
+    opt: { from: 0.5, to: 0.25, drift: 1.3, rough: 0.25 },
+  },
+]);
+kit("slip-navy", 160, 60, (s) => [
+  { fill: CREAM, pts: inside(160, 60, s) },
+  ...frame(160, 60, s, 3.2, NAVY),
+]);
+kit("dab-navy", 220, 60, (seed) =>
+  slab(false)(seed).map((p) =>
+    "pts" in p ? { ...p, fill: NAVY } : { ...p, ink: NAVY },
+  ),
+);
+// a nail in the wall, seen a little from the side, and what hangs on it by a loop of thread
+kit(
+  "nail",
+  26,
+  30,
+  () => [
+    {
+      line: [
+        [11, 13],
+        [18, 8],
+      ],
+      width: 4.6,
+      seed: 3,
+      ink: INK,
+      opt: { from: 1, to: 0.8 },
+    },
+    {
+      fill: INK,
+      pts: arc(19, 7.4, 5.4, 0, 6.3).map(([x, y]) => [
+        x,
+        7.4 + (y - 7.4) * 1.15,
+      ]),
+    },
+    {
+      line: [
+        [13, 16],
+        [18, 27],
+      ],
+      width: 4,
+      seed: 5,
+      ink: "#b9cfbc",
+      opt: { from: 0.8, to: 0.1 },
+    },
+  ],
+  1,
+);
+// a length of film: holes down both edges, cut off a bit roughly at the ends
+const film =
+  (upright: boolean) =>
+  (s: number): Part[] => {
+    const turn = (p: P): P => (upright ? [p[1], p[0]] : p),
+      r = rng(s + 3),
+      hole = (x: number, y: number): Part => ({
+        fill: PAGE,
+        pts: quad(
+          [
+            [x, y],
+            [x + 9 + r(), y + 0.4 * r()],
+            [x + 9, y + 6.4],
+            [x + 0.6 * r(), y + 6],
+          ],
+          s + x,
+          0.5,
+        ).map(turn),
+      });
+    return [
+      {
+        fill: INK,
+        pts: quad(
+          [
+            [2, 1.5],
+            [130, 1],
+            [130.5, 94.5],
+            [1.5, 95],
+          ],
+          s,
+          1.1,
+        ).map(turn),
+      },
+      ...[0, 1, 2, 3].flatMap((i) => [
+        hole(25.5 + i * 24, 5),
+        hole(25.5 + i * 24, 84.6),
+      ]),
+    ];
+  };
+kit("film", 132, 96, film(false), 1);
+kit("film-up", 96, 132, film(true), 1);
+// one picture on the film: a window with thin edges
+kit("cell", 120, 80, (s) => frame(120, 80, s, 1.5, HEAVY, 3));
+kit("cell-lit", 120, 80, (s) => [
+  { fill: SLIP, pts: inside(120, 80, s, 3) },
+  ...frame(120, 80, s, 1.8, INK, 3),
+]);
+// a card with something drawn on it
+kit(
+  "card",
+  300,
+  300,
+  (s) => [
+    { fill: "#eaf3e9", pts: inside(300, 300, s + 4) },
+    ...frame(300, 300, s + 4, 2.4),
+  ],
+  1,
+);
+// a note sticking out from under something: no edge along the top
+kit(
+  "note",
+  300,
+  120,
+  (s) => [
+    {
+      fill: "#eaf3e9",
+      pts: [
+        [5, 0],
+        [295, 0],
+        ...edge([295, 0], [294, 114], s + 2, 0.7),
+        ...edge([294, 114], [6, 115], s + 3, 0.9),
+        ...edge([6, 115], [5, 0], s + 4, 0.7),
+      ],
+    },
+    {
+      line: across(3, 297, 114.5, 9),
+      width: 2.8,
+      seed: s + 5,
+      ink: INK,
+      opt: { from: 0.4, to: 0.5 },
+    },
+    {
+      line: down(5.5, -2, 116, 9),
+      width: 1.8,
+      seed: s + 9,
+      ink: INK,
+      opt: { from: 1, to: 0.5 },
+    },
+    {
+      line: down(294.5, -2, 116, 9),
+      width: 2.4,
+      seed: s + 14,
+      ink: INK,
+      opt: { from: 1, to: 0.4 },
+    },
+  ],
+  1,
+);
 const boil = (name: string, prop: string, part: string) =>
   `@keyframes ${name}{0%{${prop}:var(--${part}-2)}34%{${prop}:var(--${part}-3)}67%,to{${prop}:var(--${part}-1)}}`;
 writeFileSync(
@@ -547,5 +797,10 @@ writeFileSync(
     boil("boil-under", "background-image", "under"),
     boil("boil-under-red", "background-image", "under-red"),
     boil("boil-box", "background-image", "box"),
+    boil("boil-horn", "background-image", "horn-on"),
+    boil("boil-horn-navy", "background-image", "horn-on-navy"),
+    boil("boil-under-navy", "background-image", "under-navy"),
+    boil("boil-slip-navy", "border-image-source", "slip-navy"),
+    boil("boil-cell", "border-image-source", "cell-lit"),
   ].join("\n")}\n`,
 );
