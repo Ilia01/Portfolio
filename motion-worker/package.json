@@ -6,7 +6,7 @@
   "main": "live.js",
   "scripts": {
     "build:fixture": "esbuild test/entry.js --bundle --outfile=test/bundle.js --log-level=error && esbuild test/hard.js --bundle --minify --outfile=test/hard.bundle.js --log-level=error",
-    "test": "npm run build:fixture && node test/score.js && node test/hard-score.js && node test/round-trip.js gsap && node test/round-trip.js css && node test/guard.js && node test/ease.js && node test/acting.js"
+    "test": "npm run build:fixture && node test/score.js && node test/hard-score.js && node test/replay.js && node test/round-trip.js gsap && node test/round-trip.js css && node test/guard.js && node test/ease.js && node test/acting.js"
   },
   "devDependencies": {
     "animejs": "^5.1.0",

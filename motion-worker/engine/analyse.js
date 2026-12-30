@@ -1,6 +1,15 @@
 // Turns the samples of a whole recording into movements: what moved, from when to when, from where to where, along
 // which curve, and whether it repeats.
-const { fit, segments, dense, curve, trace, NAMED } = require("./fit");
+const {
+  fit,
+  missed,
+  common,
+  segments,
+  dense,
+  curve,
+  trace,
+  NAMED,
+} = require("./fit");
 
 const LIMITS = {
   opacity: [0, 1],
@@ -526,7 +535,24 @@ function analyse(rec, only, ms = Infinity) {
           while (S[k + 1] && S[k + 1].t0 < start + dur - 1 / hz) k++;
           continue;
         }
-        for (const r of explain(s)) add(r);
+        const got = explain(s);
+        // it was moving when it was first seen
+        const cut =
+          k === 0 && f0 > 2 && !many && !late() && s.t0 * hz < f0 + 0.5;
+        const known =
+          got.length === 1 &&
+          got[0].kind === "tween" &&
+          common(got[0].spec) &&
+          got[0].rms < 3e-4;
+        const whole =
+          cut &&
+          !(known && got[0].start >= s.t0 - 0.1 / hz) &&
+          missed(s, hz, (x) =>
+            /^(scale|opacity)/.test(prop)
+              ? Math.round(x * 20) / 20
+              : Math.round(x),
+          );
+        for (const r of whole ? [whole] : got) add(r);
       }
     }
   }

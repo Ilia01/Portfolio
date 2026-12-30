@@ -206,3 +206,23 @@ gsap.to(guest, {
   delay: 0.2,
   onComplete: () => guest.remove(),
 });
+
+// this one is already on its way when it's added
+gsap.delayedCall(0.5, () => {
+  const late = document.createElement("i");
+  late.id = "late";
+  late.style.cssText =
+    "position:absolute;left:0;top:0;width:40px;height:40px;background:#234";
+  document.querySelector("#top").append(late);
+  late.style.opacity = 0;
+  const m = late.animate(
+    [
+      { opacity: 0, transform: "translateY(24px)" },
+      { opacity: 1, transform: "none" },
+    ],
+    { duration: 600, easing: "cubic-bezier(.16, 1, .3, 1)" },
+  );
+  m.currentTime = 14;
+  // and what stays is only set once it's over
+  m.onfinish = () => (late.style.opacity = 1);
+});

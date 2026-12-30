@@ -41,10 +41,12 @@ A page with nothing to scroll gets the wheel instead, up to three times.
 
 - `score.js` has 21 animations with known timing (GSAP, Motion, anime.js, CSS, WAAPI) and two chains of moves. Start is
   at most 12 ms off, duration at most 19 ms, the curve at most 0.8%.
-- `hard-score.js` has 26 of the things real sites do: loops, clip-paths, blur, 3D, staggers from the middle, pinned
+- `hard-score.js` has 27 of the things real sites do: loops, clip-paths, blur, 3D, staggers from the middle, pinned
   sections, scrub with a lag. What it says has to match what I typed in `hard.js`, down to "top 80%".
 - `round-trip.js` copies the code from that sheet, runs only that on the same page and records it again. Both recordings
   have to move the same on every frame. Once for GSAP, once for CSS.
+- `replay.js` plays the sheet the way the page does and holds it against the samples. It takes a link as well:
+  `node test/replay.js https://gsap.com`.
 - `guard.js` checks that the recorder can't reach private addresses.
 
 Known limits:

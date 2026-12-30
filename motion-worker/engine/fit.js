@@ -480,6 +480,67 @@ function tidy(b, err, hz, noise) {
     }
   return b;
 }
+/**
+ * An element that has just been added can be on its way before it's first seen, so where it really came from has to be
+ * worked out. Only believed when a common easing leads back to a value somebody would have typed.
+ */
+function missed(seg, hz, typed) {
+  const { v } = seg,
+    n = v.length,
+    to = v[n - 1],
+    range = Math.max(...v) - Math.min(...v),
+    D = (n - 1) / hz;
+  if (n < 8 || !range) return null;
+  // where it has to come from for this curve to fit best, and how well it does then
+  const back = (E, late, d) => {
+    if (late < 0 || late > 2.5 / hz || d < D * 0.6 || d > D * 2) return [9, 0];
+    let a = 0,
+      b = 0;
+    const left = v.map((_, i) => 1 - E(Math.min(1, (i / hz + late) / d)));
+    left.forEach((q, i) => {
+      a += (to - v[i]) * q;
+      b += q * q;
+    });
+    const size = a / (b || 1);
+    let e = 0;
+    left.forEach((q, i) => (e += (to - size * q - v[i]) ** 2));
+    return [Math.sqrt(e / n) / range, to - size];
+  };
+  let best = null;
+  for (const spec of [
+    ...KNOWN.map((p) => ({ t: "bezier", p })),
+    ...Object.keys(NAMED).map((n) => ({ t: "named", n })),
+  ]) {
+    const E = curve(spec);
+    for (const q of [1, 1.3]) {
+      const [rms, [late, dur]] = nm(
+        ([a, d]) => back(E, a, d)[0],
+        [0.8 / hz, D * q],
+        [0.5 / hz, D * 0.1],
+        90,
+      );
+      if (rms < (best?.rms ?? 0.0015)) best = { spec, E, rms, late, dur };
+    }
+  }
+  if (!best || best.late < 0.1 / hz) return null;
+  const from = back(best.E, best.late, best.dur)[1],
+    round = typed(from);
+  if (Math.abs(round - from) > Math.abs(to - from) * 0.02) return null;
+  const dur = Math.round(best.dur * 20) / 20;
+  return {
+    kind: "tween",
+    start: seg.t0 - best.late,
+    dur: Math.abs(dur - best.dur) < best.dur * 0.02 ? dur : best.dur,
+    from: round,
+    to,
+    spec: best.spec,
+    rms: best.rms,
+    E: best.E,
+  };
+}
+const common = (e) =>
+  e.t === "named" ||
+  (e.t === "bezier" && KNOWN.some((k) => k.every((q, i) => q === e.p[i])));
 /** The function behind a description of an easing. The page has the same one in src/lib/motion/ease.ts */
 function curve(e) {
   if (e.t === "named") return NAMED[e.n];
@@ -547,6 +608,8 @@ function trace(v, close = 0.004, most = 22) {
 }
 module.exports = {
   fit,
+  missed,
+  common,
   segments,
   dense,
   curve,

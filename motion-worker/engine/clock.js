@@ -62,8 +62,27 @@
   const own = new Map();
   const done = new WeakSet();
   const end = (a) => (a.effect ? a.effect.getComputedTiming().endTime : 0);
+  // The browser tells an animation is over before it shows that frame, so the page has set what stays by then. Here the
+  // browser's own message would come a frame late, and everything would blink. So it's sent on the spot instead.
+  const told = new WeakSet(),
+    mute = new WeakSet();
+  const tell = (a) => {
+    told.add(a);
+    a.dispatchEvent(
+      new AnimationPlaybackEvent("finish", {
+        currentTime: ct.get.call(a),
+        timelineTime: t,
+      }),
+    );
+  };
   const adopt = (a, at = 0) => {
     if (own.has(a)) return;
+    if (!mute.has(a)) {
+      mute.add(a);
+      a.addEventListener("finish", (e) => {
+        if (e.isTrusted && told.delete(a)) e.stopImmediatePropagation();
+      });
+    }
     own.set(a, { at });
     nat.pause.call(a);
     ct.set.call(a, at);
@@ -153,6 +172,7 @@
           done.add(a);
           try {
             nat.finish.call(a);
+            tell(a);
           } catch {}
         } else ct.set.call(a, o.at);
       }

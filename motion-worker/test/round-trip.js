@@ -72,8 +72,11 @@ const sheetOf = async (html, js, scroll) => {
     )
     .join("\n");
   if (process.argv[3]) fs.writeFileSync(process.argv[3], code);
-  // elements are counted, so the one that leaves the page has to be in the copy as well
-  const guest = `document.querySelector("#top").appendChild(document.createElement("u"));`;
+  // elements are counted, so the one that leaves the page and the one that comes later have to be in the copy as well
+  const guest = `document.querySelector("#top").appendChild(document.createElement("u"));
+    const late = document.body.appendChild(document.createElement("i"));
+    late.id = "late";
+    late.style.cssText = "position:absolute;left:0;top:0;width:40px;height:40px";`;
   // this one is hidden by the page's own CSS, which somebody copying the code wouldn't have
   const bare = html.replace(/\[data-id="seen"\][^{]*\{[^}]*\}/g, "");
   let b;
@@ -103,7 +106,11 @@ const sheetOf = async (html, js, scroll) => {
       });
     [, b] = await sheetOf(
       bare.replace("</style>", `${code}</style>`),
-      await load(guest + place.join("\n"), "iife"),
+      // GSAP wraps what it pins in one more element
+      await load(
+        `document.body.appendChild(document.createElement("u"));\n${guest}\n${place.join("\n")}`,
+        "iife",
+      ),
       true,
     );
   } else
@@ -126,10 +133,10 @@ const sheetOf = async (html, js, scroll) => {
       if (y === undefined) return Infinity;
       // a jump may come a frame earlier or later
       const beside = B[k] ? [at(B[k], g0 + f - 1), at(B[k], g0 + f + 1)] : [];
-      most = Math.max(
-        most,
-        Math.min(...[y, ...beside].map((q) => Math.abs(x - q))),
-      );
+      const all = [y, ...beside];
+      // in between two of those is as good as on one
+      if (x >= Math.min(...all) && x <= Math.max(...all)) continue;
+      most = Math.max(most, Math.min(...all.map((q) => Math.abs(x - q))));
     }
     return most;
   };
@@ -169,15 +176,17 @@ const sheetOf = async (html, js, scroll) => {
                   (r.tracks[k]?.find((q) => q[0] > (i ? from.f0 : -1)) ?? [
                     0,
                   ])[0],
-                f0 = i ? begun(a) : 0,
-                g0 = i ? (b.tracks[k] ? begun(b) : 0) : 0;
+                // the original can't be compared with before it was there
+                born = a.tracks[k][0][0],
+                f0 = i ? begun(a) : born,
+                g0 = i ? (b.tracks[k] ? begun(b) : 0) : born;
               d = apart(
                 a.tracks,
                 b.tracks,
                 k,
                 f0,
                 g0,
-                i ? Math.round(m.dur * a.hz) : from.f1,
+                i ? Math.round(m.dur * a.hz) : from.f1 - born,
               );
             }
             // an easing written for CSS may be half a percent off
