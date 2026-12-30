@@ -89,11 +89,11 @@ export function labels(x: Ctx, L: Layout, dip: number) {
       label,
     } = L.page,
     y = (size: number) => by + bh / 2 + size * 0.36;
-  x.font = `800 ${prefix}px Sheet`;
+  x.font = `800 ${prefix}px Brush, Sheet`;
   x.textAlign = "left";
   x.fillStyle = "#4f6d58";
   x.fillText("https://", bx + 34, y(prefix));
-  x.font = `800 ${label}px Sheet`;
+  x.font = `800 ${label}px Brush, Sheet`;
   x.textAlign = "center";
   x.fillStyle = PAL.cloth;
   x.fillText(

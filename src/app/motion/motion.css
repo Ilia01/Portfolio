@@ -6,6 +6,13 @@
   font-weight: 800;
   font-display: swap;
 }
+/* Sheet gone over with the brush (design/letters). Takes the same room, letter for letter. */
+@font-face {
+  font-family: Brush;
+  src: url("./brush.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
 .ms {
   --stock: #c6dcc8;
   --paper: #dceadb;
@@ -18,7 +25,7 @@
   --red: #cf2a1c;
   --gutter: 104px;
   --edge: clamp(16px, 2.4vw, 36px);
-  --display: Sheet, "Arial Narrow", sans-serif;
+  --display: Brush, Sheet, "Arial Narrow", sans-serif;
   background: var(--paper);
   color: var(--ink);
   font:
