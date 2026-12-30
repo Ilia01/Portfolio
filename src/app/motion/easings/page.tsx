@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Own } from "@/components/motion/easings/own";
 import { PageSound } from "@/components/motion/page-sound";
 import { Race } from "@/components/motion/easings/race";
+import { Reels } from "@/components/motion/easings/reels";
 import { Strip } from "@/components/motion/easings/strip";
 import { Title } from "@/components/motion/easings/title";
 import { toCss, type Css } from "@/lib/motion/css";
@@ -266,14 +267,14 @@ export default function EasingsPage() {
           </div>
         </section>
 
-        <nav className="ez-sheet" aria-label="All the easings">
+        <Reels>
           <ul>
             <Film names={["none"]} label="" />
             {MODES.map((m) => (
               <Film key={m} names={all(m)} label={m} />
             ))}
           </ul>
-        </nav>
+        </Reels>
 
         {FAMILIES.map((f) => (
           <Strip

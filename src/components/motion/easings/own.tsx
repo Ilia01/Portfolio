@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { parseBezier } from "@/lib/motion/css";
 import { easeFn } from "@/lib/motion/ease";
 import { FPS } from "@/lib/sack/kit";
+import { score } from "@/lib/sack/score";
 import { onFoot } from "@/lib/sack/ease";
 import { Run } from "@/lib/sack/ease/run";
 import { stageFor } from "@/lib/sack/ease/stage";
@@ -291,6 +292,7 @@ export function Own() {
                   e.preventDefault();
                   (e.currentTarget as SVGGElement).focus();
                   touch(i as 0 | 1);
+                  score.touch("tap", 0.3);
                 }}
               >
                 {/* room for a finger */}

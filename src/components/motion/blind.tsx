@@ -50,7 +50,7 @@ export function PageBlind() {
         drawn = -1,
         up = false;
       router.prefetch(href);
-      score.hit("unroll", 0.3, 0.3);
+      score.touch("unroll", 0.3, 0.3);
       const tick = () => {
         if (id !== count) return;
         const now = performance.now();
@@ -68,7 +68,7 @@ export function PageBlind() {
           up = true;
           t = 0;
           drawn = -1;
-          score.hit("snapup", 0.3, 0.3);
+          score.hit("snapup", 0.25, 0.3);
         }
         if (up && t >= OPEN) {
           c.style.display = "none";
