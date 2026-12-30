@@ -72,6 +72,8 @@ const sheetOf = async (html, js, scroll) => {
     )
     .join("\n");
   if (process.argv[3]) fs.writeFileSync(process.argv[3], code);
+  // elements are counted, so the one that leaves the page has to be in the copy as well
+  const guest = `document.querySelector("#top").appendChild(document.createElement("u"));`;
   // this one is hidden by the page's own CSS, which somebody copying the code wouldn't have
   const bare = html.replace(/\[data-id="seen"\][^{]*\{[^}]*\}/g, "");
   let b;
@@ -101,14 +103,14 @@ const sheetOf = async (html, js, scroll) => {
       });
     [, b] = await sheetOf(
       bare.replace("</style>", `${code}</style>`),
-      await load(place.join("\n"), "iife"),
+      await load(guest + place.join("\n"), "iife"),
       true,
     );
   } else
     [, b] = await sheetOf(
       bare,
       await load(
-        `import { gsap } from "gsap"; import { ScrollTrigger } from "gsap/ScrollTrigger"; import { CustomEase } from "gsap/CustomEase";\n${code}`,
+        `import { gsap } from "gsap"; import { ScrollTrigger } from "gsap/ScrollTrigger"; import { CustomEase } from "gsap/CustomEase";\n${guest}\n${code}`,
         "iife",
       ),
       true,
