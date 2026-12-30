@@ -23,14 +23,20 @@ import { CRANK, feet, K, mirror, reach, TIME } from "./stance";
 import { FLOUR } from "./stamp";
 import {
   down,
+  dropIn,
   fetch,
+  follow,
+  landed,
   open,
   out,
+  page,
+  pull,
   queue,
   scroll,
   timing,
   unhood,
   watchIt,
+  wheelHome,
 } from "./takes";
 import type { Step, Why } from "../motion/steps";
 
@@ -55,12 +61,29 @@ export type Clip = {
   stop?: () => void;
   /** something he does to pass the time, which can be cut short */
   idle?: boolean;
+  /** not needed if there's something else to get on with */
+  spare?: boolean;
+  /** the frame after which nothing more happens but settling: he can go from here if he's wanted */
+  enough?: number;
   back?: boolean;
   hidden?: (f: number) => boolean;
 };
-export type Bit = { make: () => Clip | undefined; spare?: boolean };
+export type Bit = {
+  make: () => Clip | undefined;
+  spare?: boolean;
+  /** it gets done whatever else comes in */
+  must?: boolean;
+};
 type Where =
-  "seat" | "screen" | "line" | "front" | "cord" | "hood" | "pile" | "off";
+  | "seat"
+  | "screen"
+  | "line"
+  | "front"
+  | "cord"
+  | "hood"
+  | "pile"
+  | "dolly"
+  | "off";
 /** A loose thing on the stage. If it has a place, it goes in a puff of flour. */
 export type Extra = {
   draw: (x: Ctx, n: number, front: boolean) => void;
@@ -105,7 +128,6 @@ export class Shoot {
   progress = 0;
   shots: CanvasImageSource[] = [];
   /** pictures that have come in and not been pulled up yet */
-  fresh: CanvasImageSource[] = [];
   /** the ones ahead of him in the line, nearest first */
   line: {
     x: number;
@@ -116,6 +138,8 @@ export class Shoot {
     born: number;
     /** the drawing, done once */
     kept?: HTMLCanvasElement;
+    /** a bit of business of its own: a look back, a shuffle, a look at a watch */
+    busy?: { what: number; f: number };
   }[] = [];
   /** loose things a clip has put on the stage */
   extras: Extra[] = [];
@@ -136,7 +160,17 @@ export class Shoot {
   rise = 0;
   clip?: Clip & { f: number; t: number };
   todo: Bit[] = [];
-  steps: (Step | { fail: Why } | { leave: () => void })[] = [];
+  steps: (
+    | Step
+    | { pic: CanvasImageSource; y: number; at: number }
+    | { fail: Why }
+    | { leave: () => void }
+  )[] = [];
+  /** the picture a pull is about to bring up, and how far down the page the one on the screen is */
+  coming?: CanvasImageSource;
+  shownY = -1;
+  /** the page rolling on by itself, when he has his hands full */
+  rolls?: { f: number };
   trail = new Trail();
   last: Pose = REST;
   blend = 1;
@@ -451,7 +485,7 @@ export class Shoot {
     this.blend = 1;
     this.trail = new Trail();
     if (this.still) return this.settle();
-    this.todo = [{ make: () => down(this) }];
+    this.todo = [{ make: () => down(this), must: true }];
   }
   /** Gives him something to do that isn't a step of a recording. */
   play(bits: Bit[]) {
@@ -486,10 +520,10 @@ export class Shoot {
     }
     this.steps.push(step);
   }
-  shot(image: CanvasImageSource) {
+  shot(image: CanvasImageSource, y: number) {
     this.shots.push(image);
-    this.fresh.push(image);
-    if (this.still) this.settle();
+    if (this.still) return this.settle();
+    if (this.on) this.steps.push({ pic: image, y, at: this.f });
   }
   fail(why: Why) {
     if (this.still) {
@@ -498,10 +532,15 @@ export class Shoot {
     }
     this.steps = this.steps.filter((s) => "leave" in s);
     this.steps.push({ fail: why });
+    this.todo = this.todo.filter((b) => b.must);
   }
   leave(gone: () => void) {
     if (this.still) return gone();
+    // the sheet is here: whatever he was in the middle of, he goes now
     this.steps = [{ leave: gone }];
+    this.todo = [];
+    this.clip = undefined;
+    this.x = this.shown.x;
   }
 
   /** Works out what to do about the next thing he's been told. */
@@ -519,10 +558,11 @@ export class Shoot {
       this.todo = deadEnd(this, s.fail);
       return;
     }
+    if ("pic" in s) return this.picture(s.pic, s.y, this.f - s.at > 20);
     // too far behind to act it all out: a burst of flour, and everything is where it should be
     if (this.steps.filter((q) => "at" in q && q.at !== "line").length >= 2) {
       const skip = this.steps.filter((q): q is Step => "at" in q);
-      this.steps = this.steps.filter((q) => !("at" in q));
+      this.steps = this.steps.filter((q) => !("at" in q) && !("pic" in q));
       this.now = skip[skip.length - 1];
       this.settle();
       this.puff(this.x * this.sc, 200, this.R.floor - 60, 14);
@@ -544,7 +584,44 @@ export class Shoot {
               ? watchIt(this)
               : s.at === "scroll"
                 ? scroll(this)
-                : timing(this);
+                : s.at === "follow"
+                  ? follow(this)
+                  : timing(this);
+    if (this.cam && s.at !== "follow" && s.at !== "line")
+      this.todo.unshift({ make: () => wheelHome(this) });
+  }
+  /** A picture has come in. The first one drops on to the screen, the rest come up from below. */
+  picture(image: CanvasImageSource, y: number, late: boolean) {
+    const S = this.screen,
+      first = this.shownY < 0,
+      same = !first && y <= this.shownY + 2;
+    this.shownY = y;
+    if (!S.there) return;
+    if (first) {
+      this.todo = dropIn(this, image);
+      return;
+    }
+    if (same) {
+      // the same part of the page, a moment later: it changes on the screen and that's all
+      const soft = S.slide.kind === "shot" ? S.slide.soft : 0;
+      S.slide = { kind: "shot", image, soft };
+      return;
+    }
+    // if he couldn't get to it within a second, the page moves on without him
+    const busy =
+      late ||
+      this.steps.some((q) => "pic" in q) ||
+      this.where === "pile" ||
+      this.where === "dolly" ||
+      !this.cam;
+    if (busy) {
+      this.coming = image;
+      const set = page(this);
+      this.rolls = { f: 0 };
+      set(0);
+      return;
+    }
+    this.todo = pull(this, image);
   }
 
   cut() {
@@ -560,7 +637,7 @@ export class Shoot {
       if (!c) continue;
       this.last = this.shown;
       this.blend = 0;
-      this.clip = { ...c, f: 0, t: 0 };
+      this.clip = { ...c, f: 0, t: 0, spare: b.spare };
       this.isBack = !!c.back;
       c.hits?.[0]?.();
       return;
@@ -573,6 +650,14 @@ export class Shoot {
     // with reduced motion there is only ever the drawing settle() made
     if (this.still) return;
     if (this.clip?.idle && (this.steps.length || this.todo.length)) this.cut();
+    // on his way back to the camera and something new has come: he turns round where he is
+    if (this.clip?.spare && this.steps.length) {
+      this.clip = undefined;
+      this.todo = this.todo.filter((b) => !b.spare);
+      this.x = this.shown.x;
+      this.hooded = false;
+      if (this.where === "hood") this.where = "front";
+    }
     if (!this.clip && !this.todo.length && this.steps.length) this.take();
     if (!this.clip) this.next();
     if (!this.clip && this.on) {
@@ -591,8 +676,11 @@ export class Shoot {
     if (c) {
       // when there's more waiting he gets on with it
       const before = c.f;
-      c.t += this.hurry && !c.idle ? 1.4 : 1;
+      // the recorder has moved on to something that isn't another scroll: quicker still
+      const pressed = this.steps.some((q) => "at" in q && q.at !== "scroll");
+      c.t += c.idle || !this.hurry ? 1 : pressed ? 1.6 : 1.4;
       c.f = min(c.len, floor(c.t));
+      if (this.hurry && c.enough && c.f >= c.enough) c.f = c.len;
       for (let k = before + 1; k <= c.f; k++) c.hits?.[k]?.();
       if (c.f >= c.len) {
         p = c.pose(c.len);
@@ -678,6 +766,22 @@ export class Shoot {
       if (g.f === 4) this.screen.jolt(1);
       if (g.f >= (g.stay ? 4 : 9)) this.rolling = undefined;
     }
+    const S = this.screen;
+    if (S.fall > 0) {
+      S.fall = S.fall < 0.03 ? 0 : S.fall * 0.6;
+      if (!S.fall) {
+        S.flap(1);
+        S.push(3);
+        this.say("sheet", 0.7, this.R.screen[0] + this.R.screen[2] / 2);
+      }
+    }
+    if (this.rolls) {
+      S.roll = io(++this.rolls.f / 12);
+      if (this.rolls.f >= 12) {
+        this.rolls = undefined;
+        landed(this);
+      }
+    }
     this.screen.step();
     this.rope.step();
     this.film.step();
@@ -689,6 +793,16 @@ export class Shoot {
       if (g.gone !== undefined) g.gone++;
     }
     this.line = this.line.filter((g) => g.gone === undefined || g.gone < 16);
+    // the ones ahead of him don't just stand there
+    const waiting = this.line.filter(
+      (g) => g.gone === undefined && this.f > g.born + 20,
+    );
+    for (const g of waiting) if (g.busy && ++g.busy.f > 34) g.busy = undefined;
+    if (waiting.length && !waiting.some((g) => g.busy) && this.f % 46 === 17) {
+      const g = waiting[floor(this.r() * waiting.length)];
+      g.busy = { what: floor(this.r() * 3), f: 0 };
+      if (g.busy.what === 1) this.say("step", 0.25, g.x);
+    }
     if (this.cam) this.cam.shake = (this.cam.shake ?? 0) * 0.8;
   }
   get lively() {
@@ -768,6 +882,8 @@ export class Shoot {
       clear = () => {
         this.snap();
         this.wordsUp();
+        if (this.line.some((g) => g.gone === undefined))
+          this.say("rub", 0.6, this.x * this.sc);
         this.line.forEach((g) => (g.gone ??= 0));
         for (const e of this.extras) {
           const at = e.at?.();
@@ -777,8 +893,7 @@ export class Shoot {
         this.strip = this.watch = undefined;
       },
       home = (): Clip => {
-        // from out of the picture he is back at once: nobody waits for an empty stage
-        const away = this.where === "off",
+        const away = false,
           far = abs(this.x - seat) > 30,
           c = this.hop(seat, {
             height: far ? 90 : 40,
@@ -813,24 +928,29 @@ export class Shoot {
         make: () => {
           const cam = this.cam;
           if (!cam) return;
-          // straight through it, and out with it under one corner
+          // he runs it to the edge and lets it go on without him
           const from = this.x,
-            to = this.su(R.off - 70 * R.u),
+            edge = this.board.L.view.x1,
+            to = this.su(edge - 74 * R.u),
             left = from * sc < cam.x,
             meet = left ? cam.x - 150 * R.u : cam.x + 120 * R.u,
-            run = this.run(to, { speed: 15, stop: false }),
-            x0 = cam.x,
-            p0 = R.pile;
+            run = this.run(to, { speed: 15, face: 0.9 }),
+            x0 = cam.x;
+          let v = 0;
           return {
             ...run,
             each: (f, tip, p) => {
               const X = p.x * sc,
-                got = left ? X > meet : f > 3;
-              if (got) cam.x = max(x0, X + (left ? 150 : -120) * R.u);
+                was = cam.x,
+                got = left ? X > meet : f > 3,
+                held = max(x0, X + (left ? 150 : -120) * R.u);
+              if (got && X < to * sc - 2) {
+                cam.x = held;
+                v = max(v, cam.x - was);
+              } else if (got) cam.x += max(v, 46 * R.u);
               cam.tilt = got ? 0.12 : 0;
               this.film.shift = [max(0, cam.x - x0 - 50 * R.u), 0];
               this.film.stretch = 1 / (1 + (cam.x - x0) / 900);
-              void p0;
             },
             hits: {
               ...run.hits,
@@ -845,13 +965,72 @@ export class Shoot {
                 this.board.canvas.width /
                   (this.board.L.view.x1 - this.board.L.view.x0),
               );
-              this.where = "off";
+              this.where = "front";
             },
           };
         },
       },
       { make: home },
       { make: () => this.wait(6) },
+    ];
+  }
+  /**
+   * Sent again while a dead end is still being cleared. He drops what he has, and if the screen is still
+   * down he runs back to it and the new address goes up; otherwise it starts from the top.
+   */
+  again(host: string) {
+    const S = this.screen,
+      standing = S.there && !this.rolling && S.out > 0.9;
+    this.cut();
+    this.todo = [];
+    this.steps = [];
+    this.over = undefined;
+    this.ending = false;
+    this.failed = this.now = undefined;
+    for (const e of this.extras) {
+      const at = e.at?.();
+      if (at) this.puff(at[0], 130, at[1], 12);
+    }
+    if (this.strip || this.watch || this.cam?.loose)
+      this.puff(this.x * this.sc, 70, this.R.floor - 120 * this.R.u, 9);
+    this.extras = [];
+    this.strip = this.watch = undefined;
+    this.line.forEach((g) => (g.gone ??= 0));
+    this.hooded = this.hide = this.isBack = false;
+    this.rise = 0;
+    this.rope.let();
+    this.shots = [];
+    this.shownY = -1;
+    this.pulls = 0;
+    this.rolls = this.coming = undefined;
+    this.count = { n: 0, f: 0, on: false, stuck: false };
+    this.host = S.host = host;
+    if (this.cam) Object.assign(this.cam, { loose: false, fold: 0, tilt: 0 });
+    if (!standing) {
+      this.where = "seat";
+      this.todo = [{ make: () => down(this) }];
+      return;
+    }
+    S.out = 1;
+    S.next = undefined;
+    S.roll = S.fall = 0;
+    S.slide = { kind: "bare" };
+    S.flap(1);
+    this.say("rub", 0.6, this.R.screen[0] + this.R.screen[2] / 2);
+    this.todo = [
+      unhood(this),
+      {
+        make: () => {
+          const c = this.run(this.su(this.R.screen[0] + this.R.screen[2] / 2), {
+            speed: 14,
+            face: 0,
+          });
+          return {
+            ...c,
+            stop: () => (c.stop!(), void (this.where = "screen")),
+          };
+        },
+      },
     ];
   }
   /** Back to how the page was before anything was sent. */
@@ -875,9 +1054,10 @@ export class Shoot {
     this.extras = [];
     this.strip = this.watch = undefined;
     this.shots = [];
-    this.fresh = [];
     this.now = this.failed = undefined;
     this.progress = this.trailing = this.pulls = this.cranks = 0;
+    this.shownY = -1;
+    this.rolls = this.coming = undefined;
     this.count = { n: 0, f: 0, on: false, stuck: false };
     this.where = "seat";
     this.floor.words.forEach((w) => (w.up = true));
@@ -931,7 +1111,6 @@ export class Shoot {
       w.still();
     });
     const shown = this.shots[this.shots.length - 1];
-    this.fresh = [];
     this.count.on = false;
     S.slide = shown
       ? { kind: "shot", image: shown }
@@ -981,6 +1160,16 @@ export class Shoot {
         "cord",
       );
     }
+    if (at === "follow") {
+      const cam = this.cam!;
+      cam.dolly = true;
+      cam.x = R.cam - 110 * R.u;
+      return stand(
+        cam.x + R.front - R.cam,
+        { h: 95, lean: -12, bend: 3, turn: 0.9, la: 0.3, ra: 0.5 },
+        "dolly",
+      );
+    }
     if (at === "timing") {
       this.rise = (this.film.heightAt(R.pile + 6 * R.u) * 0.68) / this.sc;
       stand(R.pile + 6 * R.u, { ...TIME }, "pile");
@@ -991,8 +1180,8 @@ export class Shoot {
     stand(R.behind, CRANK, "hood");
     this.hooded = true;
     const p = reach(this.raw, -1, [
-        this.cp.knob[0] / this.sc,
-        this.cp.knob[1] / this.sc,
+        this.cp.handle[0] / this.sc,
+        this.cp.handle[1] / this.sc,
       ]),
       b = body(p),
       s = this.sc,
@@ -1039,12 +1228,17 @@ export class Shoot {
 
   /* ---------- drawing ---------- */
 
+  private ticked = 0;
   counting() {
     const k = this.count;
     if (!k.on) return;
     // each number has half a second, until it sticks on 3
     const n = max(3, k.n - floor(k.f / 12)),
       stuck = n === 3 && k.f >= (k.n - 3) * 12 + 9;
+    if (n !== this.ticked) {
+      this.ticked = n;
+      this.say("tick", 0.5, this.R.screen[0] + this.R.screen[2] / 2);
+    }
     this.screen.slide = {
       kind: "count",
       n,
@@ -1078,13 +1272,52 @@ export class Shoot {
       x.save();
       if (g.gone !== undefined) x.globalAlpha = max(0, 1 - g.gone / 14);
       else if (this.f - g.born < 6) x.globalAlpha = (this.f - g.born + 1) / 6;
-      x.drawImage(
-        g.kept,
-        g.x + (g.gone ?? 0) * 9 - W / 2,
-        R.floor - 140 * sc - min(12, hop * 0.4),
-        W,
-        H,
-      );
+      if (g.busy && g.gone === undefined) {
+        const t = g.busy.f,
+          k = io(t / 7) * (1 - io((t - 27) / 7)),
+          p: Pose = [
+            {
+              ...g.pose,
+              turn: mix(g.pose.turn, -0.7, k),
+              lean: g.pose.lean - 9 * k,
+            },
+            {
+              ...g.pose,
+              lf: [0, -7 * max(0, sin(t * 0.7)) * k] as P,
+              rf: [0, -7 * max(0, -sin(t * 0.7)) * k] as P,
+              h: g.pose.h - 3 * k * abs(sin(t * 0.7)),
+            },
+            {
+              ...g.pose,
+              la: mix(g.pose.la, 0.95, k),
+              lc: 1.1 * k,
+              lean: g.pose.lean - 5 * k,
+              h: g.pose.h + 3 * k,
+            },
+          ][g.busy.what];
+        x.scale(sc, sc);
+        drawSack(x, { ...p, x: g.x / sc, y: R.floor / sc }, twos(n), GHOST, {
+          line: 0.7,
+          stamp: FLOUR,
+        });
+        if (g.busy.what === 2 && k > 0.5) {
+          const b = body({ ...p, x: g.x / sc, y: R.floor / sc });
+          x.fillStyle = GHOST.cloth;
+          x.strokeStyle = GHOST.ink;
+          x.lineWidth = 1.2;
+          x.beginPath();
+          x.arc(b.tl[0] + 2, b.tl[1] + 3, 5, 0, 7);
+          x.fill();
+          x.stroke();
+        }
+      } else
+        x.drawImage(
+          g.kept,
+          g.x + (g.gone ?? 0) * 9 - W / 2,
+          R.floor - 140 * sc - min(12, hop * 0.4),
+          W,
+          H,
+        );
       x.restore();
     }
     this.counting();
@@ -1172,8 +1405,16 @@ export class Shoot {
         !this.rolling &&
         S.drop === 0 &&
         S.out === 1 &&
-        S.slide.kind !== "count" &&
-        S.slide.kind !== "light";
+        S.fall === 0,
+      // what's on it, as far as it changes the drawing: the countdown and the bare light move on twos
+      on =
+        S.slide.kind === "count"
+          ? `${S.slide.n}/${round(S.slide.hand * 12)}/${S.slide.stuck ? n % 4 : 0}`
+          : S.slide.kind === "light"
+            ? n - (n % 2)
+            : S.slide.kind === "shot"
+              ? (S.slide.soft ?? 0)
+              : "";
     if (!quiet) {
       this.scrKey = "";
       return S.draw(x, n);
@@ -1188,13 +1429,26 @@ export class Shoot {
         R.floor + 16 - R.top + 24,
       ],
       // it boils half as often as he does, and never on the frame the camera is redrawn
-      key = `${n - (n % 8)}/${S.host}`,
+      key = `${n - (n % 8)}/${S.host}/${on}`,
       c = (this.scrKept ??= document.createElement("canvas").getContext("2d")!);
-    if (key !== this.scrKey || this.scrSlide !== S.slide) {
+    if (
+      key !== this.scrKey ||
+      this.scrKind !== S.slide.kind ||
+      this.scrImage !== (S.slide.kind === "shot" ? S.slide.image : undefined)
+    ) {
       this.scrKey = key;
-      this.scrSlide = S.slide;
-      c.canvas.width = Math.ceil(box[2] * k);
-      c.canvas.height = Math.ceil(box[3] * k);
+      this.scrKind = S.slide.kind;
+      this.scrImage = S.slide.kind === "shot" ? S.slide.image : undefined;
+      const cw = Math.ceil(box[2] * k),
+        ch = Math.ceil(box[3] * k);
+      // a new sheet only when the size changes: making one is slow
+      if (c.canvas.width !== cw || c.canvas.height !== ch) {
+        c.canvas.width = cw;
+        c.canvas.height = ch;
+      } else {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, cw, ch);
+      }
       c.setTransform(k, 0, 0, k, -box[0] * k, -box[1] * k);
       S.draw(c, n);
     }
@@ -1202,7 +1456,8 @@ export class Shoot {
   }
   private scrKept?: Ctx;
   private scrKey = "";
-  private scrSlide?: Screen["slide"];
+  private scrKind = "";
+  private scrImage?: CanvasImageSource;
   /** The camera stands still most of the time, so its drawing is kept until the line boils or it moves. */
   private camera(x: Ctx, n: number) {
     const { R } = this,
@@ -1211,12 +1466,28 @@ export class Shoot {
       k =
         this.board.canvas.width / (this.board.L.view.x1 - this.board.L.view.x0),
       box = [cam.x - 200 * u, R.floor - 330 * u, 400 * u, 345 * u],
-      key = `${n - ((n + 2) % 4)}/${cam.x.toFixed(1)}/${cam.tilt.toFixed(3)}/${cam.fold.toFixed(2)}/${(cam.shake ?? 0) > 0.3 ? n : 0}`,
+      place = `${cam.x.toFixed(1)}/${cam.tilt.toFixed(3)}/${cam.fold.toFixed(2)}/${cam.dolly ? 1 : 0}/${(cam.shake ?? 0) > 0.3 ? n : 0}`,
+      key = `${n - ((n + 2) % 4)}/${place}`,
       c = (this.camKept ??= document.createElement("canvas").getContext("2d")!);
+    // on the move it would be redrawn every frame anyway, so it goes straight on
+    const moving = place !== this.camPlace;
+    this.camPlace = place;
+    if (moving) {
+      this.camKey = "";
+      return drawCamera(x, R, cam, n, "back");
+    }
     if (key !== this.camKey) {
       this.camKey = key;
-      c.canvas.width = Math.ceil(box[2] * k);
-      c.canvas.height = Math.ceil(box[3] * k);
+      const cw = Math.ceil(box[2] * k),
+        ch = Math.ceil(box[3] * k);
+      // a new sheet only when the size changes: making one is slow
+      if (c.canvas.width !== cw || c.canvas.height !== ch) {
+        c.canvas.width = cw;
+        c.canvas.height = ch;
+      } else {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, cw, ch);
+      }
       c.setTransform(k, 0, 0, k, -box[0] * k, -box[1] * k);
       drawCamera(c, R, cam, n, "back");
     }
@@ -1224,6 +1495,7 @@ export class Shoot {
   }
   private camKept?: Ctx;
   private camKey = "";
+  private camPlace = "";
   /** The puffs of flour: those kicked up off the field go behind him, a burst goes over everything. */
   private flour(x: Ctx, over: boolean) {
     // flour is cut out of its own small sheet, so the whole picture isn't copied for a puff

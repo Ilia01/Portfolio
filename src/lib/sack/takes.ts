@@ -14,7 +14,6 @@ export function down(s: Shoot): Clip {
     Y = s.Y,
     [sx, sy, sw, sh] = R.screen,
     mid = (sx + sw / 2) / sc,
-    up = R.top / sc - 130,
     ready = K([
       [0, { ...REST, ...s.pure() }, "out"],
       [
@@ -128,15 +127,17 @@ export function down(s: Shoot): Clip {
   return {
     len: 41,
     pose: (f) => {
-      if (f < 13) {
-        const t = clamp((f - 7) / 6);
+      if (f < 18) {
+        // a leap for the bar: he has it before he starts to come down
+        const t = clamp((f - 7) / 11),
+          grab = min(Y, barY(18) / sc + hang - 6),
+          p = f < 14 ? ready(f) : mixPose(ready(13), ride(18), (f - 13) / 5);
         return {
-          ...ready(f),
-          x: mix(X0, mix(X0, mid, 0.55), t ** 1.3),
-          y: mix(Y, up, t ** 1.5),
+          ...p,
+          x: mix(X0, mid, 1 - (1 - t) ** 1.6),
+          y: mix(Y, grab, t) - 4 * (26 + max(0, Y - grab) * 0.25) * t * (1 - t),
         };
       }
-      if (f < 18) return { ...ride(18), x: mid, y: up };
       const y = f < 24 ? min(Y, barY(f) / sc + hang - (f < 20 ? 6 : 0)) : Y;
       return { ...ride(f), x: mid, y };
     },
@@ -148,7 +149,7 @@ export function down(s: Shoot): Clip {
           }
         : undefined,
     each: (f) => {
-      if (f >= 13) S.drop = 1 - io((f - 12) / 6);
+      if (f >= 5) S.drop = 1 - io((f - 5) / 11);
       if (f >= 18 && f < 33) S.barTo(barY(f));
       if (f < 18) S.out = 30 / sh;
     },
@@ -299,7 +300,8 @@ export function trudge(s: Shoot, to: number, wait = 0): Clip {
 /** He goes off to the right for it. */
 export function zip(s: Shoot): Clip {
   const from = s.x,
-    to = s.su(s.R.off),
+    // as far as the edge, where the camera is kept: half of him stays in the picture
+    to = s.su(s.board.L.view.x1 - 34 * s.R.u),
     Y = s.Y,
     wind = K([
       [0, { ...REST, ...s.pure() }, "out"],
@@ -363,13 +365,13 @@ export function drag(s: Shoot): Clip {
     u = R.u,
     Y = s.Y,
     grip = R.cam - R.front,
-    from = R.off,
-    a = mix(R.off, R.cam, 0.52),
+    from = s.board.L.view.x1 - 34 * u,
+    a = mix(from + grip, R.cam, 0.5),
     camAt = (f: number) =>
       f < 8
-        ? from + 260 * u
+        ? from + grip
         : f < 18
-          ? mix(from + 260 * u, a, 1 - (1 - (f - 8) / 10) ** 2.6)
+          ? mix(from + grip, a, 1 - (1 - (f - 8) / 10) ** 2.6)
           : f < 28
             ? a
             : mix(a, R.cam, 1 - (1 - clamp((f - 28) / 10)) ** 2.6),
@@ -557,7 +559,7 @@ export function drag(s: Shoot): Clip {
     },
     each: (f) => {
       const c = (s.cam ??= {
-        x: from + 260 * u,
+        x: from + grip,
         tilt: 0,
         fold: 0,
         crank: 0.1,
@@ -722,7 +724,7 @@ export function unhood(s: Shoot): Bit {
           hits: {
             2: () => {
               s.hooded = false;
-              s.say("flap", 0.4, s.R.cam);
+              s.say("hood", 0.5, s.R.cam);
             },
           },
           stop: () => {
@@ -760,7 +762,7 @@ export function hood(s: Shoot): Bit {
           hits: {
             4: () => {
               s.hooded = true;
-              s.say("flap", 0.5, s.R.cam);
+              s.say("hood", 0.6, s.R.cam);
             },
           },
           stop: () => {
@@ -773,14 +775,15 @@ export function hood(s: Shoot): Bit {
   };
 }
 
-export function behind(s: Shoot): Bit[] {
+/** Round to the back of the camera. The first time he goes over the top of it; after that he just runs. */
+export function behind(s: Shoot, plain = false): Bit[] {
   const R = s.R;
   return [
     {
       make: () => {
         if (s.where === "hood") return;
         const to = s.su(R.behind),
-          across = (s.x - s.su(R.cam)) * (to - s.su(R.cam)) < 0;
+          across = !plain && (s.x - s.su(R.cam)) * (to - s.su(R.cam)) < 0;
         if (abs(to - s.x) < 4) return;
         const c = across
           ? s.hop(to, {
@@ -856,7 +859,7 @@ export function crank(
         y: Y,
       };
     },
-    hands: () => (s.cam ? { l: s.cp.knob } : undefined),
+    hands: () => (s.cam ? { l: s.cp.handle } : undefined),
     each: (f) => {
       if (!s.cam) return;
       s.cam.crank = t0 + 0.1 + f / len;
@@ -882,29 +885,40 @@ export function feed(s: Shoot, n = 1) {
   if (s.film.count % 4 === 0) s.say("film", 0.3, s.R.pile);
 }
 
+/** A scroll is the recorder's business: he cranks until its picture comes. */
 export function scroll(s: Shoot): Bit[] {
+  return behind(s, true).map((b) => ({ ...b, spare: true }));
+}
+/** Off to the rope to bring a new picture up, a different way each time, and back. */
+export function pull(s: Shoot, image: CanvasImageSource): Bit[] {
   const R = s.R,
-    n = s.pulls++,
-    kind = n % 4;
+    kind = s.pulls++ % 4;
   return [
     unhood(s),
     s.go(R.cord, { face: -R.pull * 0.9 }),
     {
-      make: () => [byHand, byWeight, taken, lyingDown][kind](s),
+      make: () => {
+        s.coming = image;
+        return {
+          ...[byHand, byWeight, taken, lyingDown][kind](s),
+          enough: [27, 31, 44, 27][kind],
+        };
+      },
     },
-    { make: () => (s.hurry ? undefined : s.wait(1)) },
-    ...behind(s).map((b) => ({ ...b, spare: true })),
+    ...behind(s, true).map((b) => ({ ...b, spare: true })),
   ];
 }
 
 /** The picture that goes up as the rope comes down. */
 export function page(s: Shoot) {
   const S = s.screen,
-    img = s.fresh.shift();
+    img = s.coming;
+  s.coming = undefined;
   if (S.next) {
     S.slide = S.next;
     S.next = undefined;
   }
+  S.fall = 0;
   S.next = img ? { kind: "shot", image: img } : { kind: "light" };
   S.roll = 0;
   s.count.on = false;
@@ -1233,10 +1247,10 @@ export function taken(s: Shoot): Clip {
     {
       roll: (f) => (f < 13 ? max(0, pull(f) ?? 0) : 1),
       under: (f) =>
-        f < 17
+        f < 13
           ? 0
-          : f < 21
-            ? io((f - 17) / 4)
+          : f < 17
+            ? io((f - 13) / 4)
             : f < 42
               ? 1
               : 1 - io((f - 42) / 9),
@@ -1378,12 +1392,6 @@ export function timing(s: Shoot): Bit[] {
     unhood(s),
     {
       make: () => {
-        // the last picture comes up on its own weight
-        if (s.fresh.length) {
-          const set = page(s);
-          set(1);
-          landed(s);
-        }
         const to = s.su(R.pile + 6 * R.u),
           c = s.hop(to, {
             height: 70,
@@ -1402,6 +1410,7 @@ export function timing(s: Shoot): Bit[] {
             for (let i = 0; i < 3; i++)
               s.film.add([to * s.sc + 60 + i * 40, R.floor - 150 * R.u]);
             s.say("pile", 0.8, R.pile);
+            s.say("whump", 0.6, R.pile);
           },
         };
       },
@@ -1464,7 +1473,7 @@ export function pick(s: Shoot, first = false): Clip {
         5: () => s.say("film", 0.5, s.R.pile),
         9: () => s.say("paper", 0.5),
         26: () => {
-          s.say("click", 0.8);
+          s.say("watch", 0.8);
           s.tick = s.f;
         },
       },
@@ -1474,9 +1483,11 @@ export function pick(s: Shoot, first = false): Clip {
 
 /** Out of the top, with the film after him. Under a second. */
 export function out(s: Shoot, gone: () => void): Clip {
+  s.rise = 0;
   const R = s.R,
     X = s.x,
     Y = s.Y,
+    y0 = s.shown.y,
     up = R.top / s.sc - 70,
     go = K(
       [
@@ -1497,7 +1508,12 @@ export function out(s: Shoot, gone: () => void): Clip {
   s.rope.let();
   return {
     len: 17,
-    pose: (f) => ({ ...go(f), x: X, y: f < 9 ? Y : mix(Y, up, (f - 9) / 6) }),
+    // if the sheet caught him in the air, he comes down first
+    pose: (f) => ({
+      ...go(f),
+      x: X,
+      y: f < 9 ? mix(y0, Y, clamp(f / 3)) : mix(Y, up, (f - 9) / 6),
+    }),
     each: (f) => {
       s.trailing = f >= 9 ? f - 8 : 0;
       if (f >= 11) {
@@ -1523,4 +1539,203 @@ export function out(s: Shoot, gone: () => void): Clip {
       s.hide = true;
     },
   };
+}
+
+/** The first picture: it drops on to the screen out of focus, and he turns the knob until it's sharp. */
+export function dropIn(s: Shoot, image: CanvasImageSource): Bit[] {
+  const S = s.screen;
+  return [
+    {
+      make: () => {
+        S.was = S.slide;
+        S.slide = { kind: "shot", image, soft: 2 };
+        S.fall = 1;
+        S.next = undefined;
+        s.count.on = false;
+        s.say("unroll", 0.4, s.R.screen[0] + s.R.screen[2] / 2);
+        return undefined;
+      },
+    },
+    ...behind(s),
+    { make: () => focus(s) },
+  ];
+}
+export function focus(s: Shoot): Clip | undefined {
+  const S = s.screen,
+    cam = s.cam;
+  if (!cam || s.where !== "hood") {
+    if (S.slide.kind === "shot") S.slide.soft = 0;
+    return;
+  }
+  const sharpen = (to: number) => () => {
+    if (S.slide.kind === "shot") S.slide.soft = to;
+    cam.focus = 1 - to / 2;
+    S.flap(0.3);
+    s.say("screw", 0.5, s.R.cam);
+  };
+  return s.act(
+    [
+      [0, { ...CRANK }],
+      // lets go of the crank and looks: that's not right
+      [4, { h: 100, lean: -14, bend: 3, la: 0.6, ll: 30 }, "hold"],
+      [9, {}, "both"],
+      [13, { h: 88, lean: -34, bend: 10, bottom: 1.07 }, "hold"],
+      [15, {}, "both"],
+      [17, { h: 84, lean: -36, rot: -0.05 }, "both"],
+      [20, { h: 88, lean: -34, rot: 0 }, "hold"],
+      [23, {}, "both"],
+      [25, { h: 83, lean: -37, rot: -0.06 }, "both"],
+      [28, { h: 90, lean: -32, rot: 0 }, "hold"],
+      // a look, and back to work
+      [36, {}, "both"],
+      [40, { ...CRANK }],
+    ],
+    40,
+    {
+      hands: (f) => (f >= 12 && f <= 30 ? { l: s.cp.knob } : undefined),
+      hits: { 4: () => s.say("creak", 0.3), 17: sharpen(1), 25: sharpen(0) },
+      stop: () => {
+        if (S.slide.kind === "shot") S.slide.soft = 0;
+        cam.focus = 1;
+      },
+    },
+  );
+}
+
+/** How far the camera rolls toward the screen when it follows the page. */
+const TRACK = 150;
+/** Which side of the camera he is working from, and how far from it he stands there. */
+const side = (s: Shoot) => (s.x * s.sc < (s.cam?.x ?? s.R.cam) ? -1 : 1);
+const reachOf = (s: Shoot, d: number) =>
+  d < 0 ? s.R.front - s.R.cam : s.R.behind - s.R.cam;
+const gripOf = (s: Shoot, d: number) =>
+  d < 0
+    ? { r: s.cp.on(-152, -52), l: s.cp.on(-150, -30) }
+    : { l: s.cp.on(84, -86), r: s.cp.on(88, -50) };
+
+/**
+ * Following the page: the camera goes on a board with wheels and is walked toward the screen. He does it
+ * from whichever side he's on: in front he pulls it after him, behind he pushes.
+ */
+export function follow(s: Shoot): Bit[] {
+  return [
+    unhood(s),
+    {
+      make: () =>
+        s
+          .go(side(s) < 0 ? s.R.front : s.R.behind, { face: -side(s) * 0.9 })
+          .make(),
+    },
+    {
+      make: (): Clip | undefined => {
+        const cam = s.cam;
+        if (!cam) return;
+        const d = side(s);
+        // he tips it and the board goes under
+        return s.act(
+          [
+            [0, {}],
+            [
+              3,
+              {
+                h: 92,
+                lean: -d * 20,
+                bend: -d * 5,
+                turn: -d * 0.9,
+                la: 0.3,
+                ra: 0.3,
+              },
+              "both",
+            ],
+            [6, { h: 104, lean: -d * 6, bend: d * 4, bottom: 0.96 }, "hold"],
+            [9, {}, "both"],
+            [12, { h: 96, lean: -d * 16, bend: -d * 4, bottom: 1.03 }],
+          ],
+          12,
+          {
+            hands: (f) => (f >= 2 ? gripOf(s, d) : undefined),
+            each: (f) => {
+              cam.tilt =
+                -d *
+                (f < 3
+                  ? 0
+                  : f < 9
+                    ? 0.09 * io((f - 3) / 3)
+                    : 0.09 * (1 - io((f - 9) / 3)));
+              cam.dolly = f >= 6;
+            },
+            hits: {
+              3: () => s.say("grunt", 0.5, s.R.cam),
+              6: () => s.say("board", 0.7, s.R.cam),
+              11: () => s.say("clank", 0.4, s.R.cam),
+            },
+            stop: () => {
+              cam.dolly = true;
+              cam.tilt = 0;
+              s.where = "dolly";
+            },
+          },
+        );
+      },
+    },
+    { make: () => wheel(s, -1) },
+  ];
+}
+/** Walks the camera along: toward the screen, or back. He stops when it does. */
+export function wheel(s: Shoot, way: -1 | 1, over = 70): Clip | undefined {
+  const cam = s.cam,
+    R = s.R;
+  if (!cam) return;
+  const d = side(s),
+    from = cam.x,
+    to = way < 0 ? R.cam - TRACK * R.u : R.cam,
+    gap = reachOf(s, d),
+    D = abs(to - from) / s.sc,
+    Y = s.Y,
+    // leaning into it when he pushes, away from it when he pulls
+    pushing = d === -way;
+  if (D < 2) return;
+  return {
+    len: over,
+    pose: (f) => {
+      const t = io(clamp(f / (over - 6))),
+        [lf, rf, ph] = feet(D * t, 20, 11, way),
+        going = clamp(t * 6) * clamp((1 - t) * 6);
+      return {
+        ...REST,
+        h: 95 - 4 * cos(4 * PI * (ph - 0.06)) * going,
+        lean: -d * (pushing ? 24 : 12) + (pushing ? 0 : way * 10 * going),
+        bend: -d * (pushing ? 6 : -3),
+        turn: -d * 0.9,
+        lf,
+        rf,
+        la: 0.3,
+        ra: 0.3,
+        rot: 0.03 * sin(2 * PI * ph) * going,
+        x: (mix(from, to, t) + gap) / s.sc,
+        y: Y,
+      };
+    },
+    hands: () => gripOf(s, d),
+    each: (f) => {
+      cam.x = mix(from, to, io(clamp(f / (over - 6))));
+      cam.tilt = way * 0.02 * sin(clamp(f / 8) * PI);
+    },
+    hits: {
+      2: () => s.say("wheels", 0.6, from),
+      [Math.round(over / 2)]: () => s.say("wheels", 0.5, to),
+      [over - 6]: () => s.say("knock", 0.3, to),
+    },
+    stop: () => {
+      cam.x = to;
+      cam.tilt = 0;
+      s.x = (to + gap) / s.sc;
+    },
+  };
+}
+/** Before anything else is done with the camera, it goes back to where it stood. */
+export function wheelHome(s: Shoot): Clip | undefined {
+  if (!s.cam || abs(s.cam.x - s.R.cam) < 2) return;
+  const c = wheel(s, 1, 16);
+  return c && { ...c, stop: () => (c.stop!(), void (s.where = "front")) };
 }

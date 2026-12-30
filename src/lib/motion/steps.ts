@@ -1,7 +1,7 @@
 /** What the recorder is busy with. */
 export type Step =
   | { at: "line"; place: number }
-  | { at: "camera" | "open" | "watch" | "timing" }
+  | { at: "camera" | "open" | "watch" | "follow" | "timing" }
   | { at: "scroll"; n: number; of: number };
 
 /** Why there's no sheet. The first two never leave the page. */

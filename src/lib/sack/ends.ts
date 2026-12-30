@@ -2,9 +2,9 @@ import { type Key } from "./act";
 import { body, REST, type P, type Pose } from "./draw";
 import { drawCable, drawChair, drawPlug, drawSmoke, drawSpring } from "./gear";
 import { clamp, io, mix } from "./kit";
-import { lookRound, tapFoot } from "./pastimes";
+import { lookRound } from "./pastimes";
 import type { Bit, Clip, Shoot } from "./shoot";
-import { appear, behind, crank, trudge, unhood, zip } from "./takes";
+import { appear, behind, crank, drag, trudge, unhood, zip } from "./takes";
 import type { Why } from "../motion/steps";
 
 /** One short gag for each way a recording can fail. After it he clears the stage. */
@@ -30,14 +30,14 @@ function empty(s: Shoot): Bit[] {
     cut = bx + (bw * s.board.L.page.cut) / 48,
     u = s.R.u,
     stand = cut - 30 * u,
-    edge = stand - 160 * u,
+    edge = stand - 128 * u,
     up = (f: number) =>
-      (f < 9
+      (f < 10
         ? 0
-        : f < 13
-          ? 58 * io((f - 9) / 4)
-          : f < 38
-            ? 58 + 3 * sin(f * 0.5)
+        : f < 15
+          ? 70 * (1 - (1 - (f - 10) / 5) ** 2)
+          : f < 40
+            ? 70 + 3 * sin(f * 0.5)
             : 0) * u;
   return [
     s.go(stand, { face: -0.9 }),
@@ -49,64 +49,68 @@ function empty(s: Shoot): Bit[] {
             [
               5,
               {
-                h: 80,
-                lean: -24,
+                h: 84,
+                lean: -20,
                 bend: 6,
                 turn: -0.9,
                 la: -0.3,
                 ra: 0.2,
-                bottom: 1.1,
+                bottom: 1.08,
               },
               "both",
             ],
+            // down to the edge, and a corner under it
             [
-              9,
+              10,
+              {
+                h: 52,
+                lean: -30,
+                bend: 10,
+                la: -1.1,
+                ll: 44,
+                bottom: 1.3,
+                top: 1.05,
+              },
+              "hold",
+            ],
+            [11, {}, "in"],
+            // up it comes: he straightens to lift, then ducks to look
+            [15, { h: 88, lean: -22, bend: 4, bottom: 1.06, ra: 0.9 }, "both"],
+            [
+              20,
               {
                 h: 58,
-                lean: -40,
-                bend: 12,
-                la: -1.0,
-                ll: 46,
-                bottom: 1.24,
-                top: 1.04,
-              },
-              "both",
-            ],
-            [13, { h: 68, lean: -36, la: -0.6 }, "both"],
-            [
-              17,
-              {
-                h: 54,
-                lean: -54,
-                bend: 18,
+                lean: -50,
+                bend: 17,
                 turn: -1.7,
                 rot: -0.3,
                 rf: [0, -9],
                 bottom: 1.2,
+                ra: 0.5,
               },
               "hold",
             ],
-            [24, {}, "both"],
-            [28, { lean: -48, rot: -0.24 }, "both"],
-            [33, { lean: -55, rot: -0.31 }, "hold"],
-            [36, {}, "both"],
+            [27, {}, "both"],
+            [31, { lean: -44, rot: -0.23 }, "both"],
+            [36, { lean: -52, rot: -0.31 }, "hold"],
+            [39, {}, "both"],
             [
-              40,
+              43,
               {
-                h: 94,
-                lean: -8,
+                h: 96,
+                lean: -6,
                 bend: 0,
                 rot: 0,
                 rf: [0, 0],
                 turn: -0.5,
-                bottom: 1.03,
-                la: 0.2,
+                bottom: 1.02,
+                la: 0.3,
                 ll: 29,
               },
               "both",
             ],
             [
-              45,
+              48,
               {
                 h: 106,
                 lean: 3,
@@ -118,22 +122,24 @@ function empty(s: Shoot): Bit[] {
               },
               "hold",
             ],
-            [50, {}, "both"],
-            [56, { h: 96, la: -0.3, ra: -0.3, top: 1, bottom: 1.02 }, "both"],
-            [62, { h: 100, la: 0.35, ra: 0.35, bottom: 1 }],
+            [56, {}, "both"],
+            [62, { h: 96, la: -0.3, ra: -0.3, top: 1, bottom: 1.02 }, "hold"],
+            [70, {}],
           ],
-          62,
+          70,
           {
+            // his corner is on the highest point of the edge for as long as it's up
             hands: (f) =>
-              f >= 8 && f < 38
-                ? { l: [edge + 34 * u, s.R.floor - up(f) - 3 * u] }
+              f >= 9 && f < 40
+                ? { l: [edge, s.R.floor - up(f) - 2 * u] }
                 : undefined,
-            each: (f) => s.floor.lift(edge, f < 38 ? up(f) : -1),
+            each: (f) => s.floor.lift(edge, f < 40 ? up(f) : -1),
             hits: {
-              9: () => s.say("paper", 0.6, edge),
-              17: () => s.say("creak", 0.3),
-              38: () => s.say("flap", 0.6, edge),
-              45: () => s.say("shrug", 0.6),
+              10: () => s.say("snatch", 0.6, edge),
+              11: () => s.say("paper", 0.6, edge),
+              20: () => s.say("creak", 0.3),
+              40: () => s.say("flap", 0.6, edge),
+              48: () => s.say("shrug", 0.6),
             },
             stop: () => s.floor.lift(edge, -1),
           },
@@ -266,7 +272,8 @@ function priv(s: Shoot): Bit[] {
     {
       make: (): Clip => {
         const from = s.x,
-          to = s.su(edge + 300 * u),
+          // as far as there's room for: he has to land in the picture
+          to = s.su(min(edge + 300 * u, s.board.L.view.x1 - 110 * u)),
           sat = s.act(
             [
               [
@@ -385,37 +392,42 @@ function closed(s: Shoot): Bit[] {
         if (!s.count.on) {
           s.count = { n: 3, f: 9, on: true, stuck: true };
           S.next = undefined;
+          S.fall = 0;
         }
-        return tapFoot(s, s.x * sc < mid ? 0.9 : -0.9);
+        return undefined;
       },
     },
     s.go(mid + 6 * u, { face: 0 }),
     {
       make: (): Clip => {
         const X = s.x,
+          // thrown clear of the camera, if it's standing under the screen
+          X2 =
+            s.cam && Math.abs(s.cam.x - X * sc) < 190 * u
+              ? X - (230 * u) / sc
+              : X,
           bar = sy + 16 + sh,
           roll = sy / sc + 52,
           tug = s.act(
             [
               [0, {}],
               [
-                5,
-                { h: 70, lean: 0, turn: 4.5, bottom: 1.16, la: -0.9, ra: -0.9 },
+                4,
+                { h: 66, lean: 0, turn: 4.5, bottom: 1.18, la: -0.9, ra: -0.9 },
                 "both",
               ],
-              [8, { h: 62, bottom: 1.22 }, "in"],
-              [10, { h: 80, bottom: 1.1 }, "out"],
-              [12, { h: 58, bottom: 1.26 }, "hold"],
-              [13, {}],
+              [6, { h: 78, bottom: 1.1 }, "in"],
+              [8, { h: 56, bottom: 1.28 }, "hold"],
+              [9, {}],
             ],
-            13,
+            9,
           );
         return {
-          len: 62,
+          len: 60,
           pose: (f) => {
-            if (f <= 13) return tug.pose(f);
-            if (f < 17) {
-              const t = (f - 13) / 4;
+            if (f <= 9) return tug.pose(f);
+            if (f < 13) {
+              const t = (f - 9) / 4;
               return {
                 ...REST,
                 turn: 4.5,
@@ -428,10 +440,10 @@ function closed(s: Shoot): Bit[] {
                 y: mix(Y, roll + 60, t),
               };
             }
-            if (f < 35) {
+            if (f < 27) {
               // round and round with the cloth
-              const t = (f - 17) / 18,
-                a = PI * 2 * 3.5 * (1 - (1 - t) ** 1.6);
+              const t = (f - 13) / 14,
+                a = PI * 2 * 3 * (1 - (1 - t) ** 1.6);
               return {
                 ...REST,
                 h: 78,
@@ -445,60 +457,61 @@ function closed(s: Shoot): Bit[] {
                 y: roll + 8 * cos(a),
               };
             }
-            if (f < 41) {
-              const t = (f - 35) / 6;
+            if (f < 32) {
+              const t = (f - 27) / 5;
               return {
                 ...REST,
                 h: 120,
                 bottom: 0.86,
                 la: 1.2,
                 ra: 1.2,
-                rot: PI * (1 - t),
-                x: X,
+                rot: PI * 2 * (1 - t) * 0.5,
+                x: mix(X, X2, t),
                 y: mix(roll + 20, Y, t * t),
               };
             }
-            const g = f - 41,
-              dizzy = exp(-g * 0.11);
+            // sat where he fell, with the room still going round
+            const g = f - 32,
+              dizzy = exp(-g * 0.09);
             return {
               ...REST,
               ...SAT,
-              h:
-                g < 2
-                  ? 42
-                  : 64 + 22 * (1 - exp(-g * 0.3)) * (g > 12 ? 1 : g / 12),
-              bottom: g < 2 ? 1.42 : 1.2 - 0.15 * clamp(g / 14),
-              lean: 13 * dizzy * sin(g * 0.75),
+              h: g < 2 ? 42 : 62 + 4 * (1 - dizzy),
+              bottom: g < 2 ? 1.42 : 1.26,
+              lean: 14 * dizzy * sin(g * 0.75),
               bend: 9 * dizzy * cos(g * 0.75),
               turn: 0.8 * dizzy * sin(g * 0.75 + 1),
-              la: 0.2 + 0.5 * dizzy,
-              ra: 0.2 + 0.5 * dizzy,
-              x: X,
+              la: -0.2 + 0.7 * dizzy,
+              ra: -0.2 + 0.7 * dizzy,
+              x: X2,
               y: Y,
             };
           },
           hands: (f) =>
-            f >= 5 && f < 17
+            f >= 4 && f < 13
               ? {
                   l: [mid - 8 * u, S.bar[1] + 12 * u],
                   r: [mid + 8 * u, S.bar[1] + 12 * u],
                 }
               : undefined,
           each: (f) => {
-            if (f >= 8 && f < 13) S.barTo(bar + (f < 10 ? -6 : 9) * u);
+            if (f >= 5 && f < 9) S.barTo(bar + (f < 7 ? -6 : 9) * u);
           },
           hits: {
-            8: () => s.say("rope", 0.5, mid),
-            12: () => s.say("click", 0.8, mid),
-            13: () => s.snap(true),
-            19: () => s.say("flap", 0.6, mid),
-            24: () => s.say("flap", 0.5, mid),
-            29: () => s.say("flap", 0.4, mid),
-            35: () => S.jolt(1.4),
-            41: () => {
-              s.floor.thud(1.2, X * sc);
+            5: () => s.say("rope", 0.5, mid),
+            8: () => s.say("click", 0.8, mid),
+            9: () => s.snap(true),
+            14: () => s.say("flap", 0.6, mid),
+            19: () => s.say("flap", 0.5, mid),
+            23: () => s.say("flap", 0.4, mid),
+            27: () => S.jolt(1.4),
+            32: () => {
+              s.floor.thud(1.2, X2 * sc);
               s.say("land", 0.8);
             },
+          },
+          stop: () => {
+            s.x = X2;
           },
         };
       },
@@ -516,7 +529,7 @@ function still(s: Shoot): Bit[] {
   return [
     { make: () => (s.where === "hood" ? crank(s, 2) : undefined) },
     unhood(s),
-    s.go(sx + sw + 92 * u, { face: -0.9 }),
+    s.go(min(sx + sw + 92 * u, s.board.L.view.x1 - 86 * u), { face: -0.9 }),
     {
       make: () =>
         s.act(
@@ -606,58 +619,57 @@ function late(s: Shoot): Bit[] {
     {
       make: (): Clip => {
         const X = s.x * sc,
-          spin = crank(s, 5, 6),
+          spin = crank(s, 3, 6),
           end = spin.len,
           under = s.act(
             [
               [0, { h: 92, lean: -20, turn: -0.9, la: 0.1, ra: 0.5 }],
-              [4, { h: 104, lean: -4, turn: 0.2, la: 0.9, ra: 0.9 }, "hold"],
-              [10, {}, "both"],
+              [3, { h: 104, lean: -4, turn: 0.2, la: 0.9, ra: 0.9 }, "hold"],
+              [7, {}, "both"],
               [
-                14,
+                10,
                 { h: 84, lean: 0, la: 0.3, ra: 0.3, turn: 0, bottom: 1.08 },
                 "hold",
               ],
               // one corner finds its way out
-              [22, {}, "out"],
-              [28, { h: 124, la: 1.5, ll: 60, lean: 5, bottom: 0.94 }, "both"],
-              [31, { la: 1.2, lc: 0.6 }, "both"],
-              [34, { la: 1.6, lc: -0.5 }, "both"],
-              [37, { la: 1.25, lc: 0.5 }, "both"],
-              [40, { la: 1.5, lc: 0 }, "hold"],
-              [46, {}, "in"],
+              [14, {}, "out"],
+              [19, { h: 126, la: 1.5, ll: 62, lean: 5, bottom: 0.94 }, "both"],
+              [22, { la: 1.2, lc: 0.6 }, "both"],
+              [25, { la: 1.6, lc: -0.5 }, "both"],
+              [28, { la: 1.3, lc: 0.4 }, "hold"],
+              [31, {}, "in"],
+              // and gives up
               [
-                51,
-                { h: 80, la: 0.2, lc: -1.4, ll: 40, lean: 0, bottom: 1.1 },
+                36,
+                { h: 84, la: 0.25, lc: -1.5, ll: 44, lean: 0, bottom: 1.1 },
                 "hold",
               ],
-              [60, {}],
+              [42, {}],
             ],
-            60,
+            42,
             { base: REST },
           );
         return {
-          len: end + 60,
+          len: end + 42,
           pose: (f) => (f < end ? spin.pose(f) : under.pose(f - end)),
           hands: (f) => (f < end ? spin.hands!(f) : undefined),
           each: (f, tip, p) => {
             if (f < end) spin.each!(f, tip, p);
             // it comes out faster than he can turn
-            if (f > 6 && f < end + 12)
-              for (let i = 0; i < (f % 2 ? 2 : 1); i++)
-                s.film.add(s.cp.slot, X - 6 * u);
-            if (s.cam) s.cam.crank += f < end + 10 ? 0.2 : 0;
+            if (f > 1 && f < end + 6)
+              for (let i = 0; i < 2; i++) s.film.add(s.cp.slot, X - 6 * u);
+            if (s.cam) s.cam.crank += f < end + 6 ? 0.2 : 0;
           },
           hits: {
             0: () => s.say("film", 0.8, X),
-            8: () => s.say("pile", 0.6, X),
-            16: () => s.say("pile", 0.8, X),
-            24: () => s.say("pile", 0.9, X),
+            4: () => s.say("pile", 0.6, X),
+            10: () => s.say("pile", 0.8, X),
+            16: () => s.say("pile", 0.9, X),
             [end]: () => {
               s.hooded = false;
             },
-            [end + 28]: () => s.say("flap", 0.4, X),
-            [end + 50]: () => s.say("flop", 0.7, X),
+            [end + 19]: () => s.say("scrabble", 0.5, X),
+            [end + 36]: () => s.say("flop", 0.7, X),
           },
           stop: () => {
             spin.stop?.();
@@ -678,19 +690,10 @@ function broke(s: Shoot): Bit[] {
   return [
     { make: () => (s.cam ? undefined : appear(s)) },
     ...behind(s),
-    { make: () => crank(s, 1) },
     {
       make: (): Clip => {
         const cam = s.cam!,
-          c = s.cp,
-          axle = c.axle,
-          air = (f: number): P => {
-            const a = 0.1 * PI * 2 + (f / 12) * PI * 2;
-            return [
-              axle[0] + 20 * u + cos(a) * 31 * u,
-              axle[1] - 6 * u + sin(a) * 31 * u,
-            ];
-          },
+          axle = s.cp.axle,
           keys: Key[] = [
             [
               0,
@@ -704,29 +707,28 @@ function broke(s: Shoot): Bit[] {
                 bottom: 1.04,
               },
             ],
-            [12, { h: 92, lean: -22 }, "hold"],
-            [14, {}, "both"],
+            // it's in his corner, and not on the camera
             [
-              19,
+              4,
               {
-                h: 106,
+                h: 108,
                 lean: -4,
                 bend: 0,
                 turn: -0.4,
                 la: 0.9,
                 ll: 34,
                 ra: 0.3,
-                bottom: 0.97,
+                bottom: 0.96,
               },
               "hold",
             ],
-            [28, {}, "both"],
-            [31, { h: 94, lean: -22, bend: 5, turn: -0.9, la: 0.2 }, "both"],
-            [34, { h: 98, lean: -14 }, "both"],
-            [36, { h: 92, lean: -25, bend: 6 }, "hold"],
-            [38, {}, "out"],
+            [12, {}, "both"],
+            [15, { h: 94, lean: -22, bend: 5, turn: -0.9, la: 0.2 }, "both"],
+            [18, { h: 98, lean: -14 }, "both"],
+            [20, { h: 92, lean: -25, bend: 6 }, "hold"],
+            [22, {}, "out"],
             [
-              41,
+              25,
               {
                 h: 116,
                 lean: 26,
@@ -739,30 +741,30 @@ function broke(s: Shoot): Bit[] {
               },
               "hold",
             ],
-            [48, {}, "both"],
+            [32, {}, "both"],
+            // all he can do is look at it
             [
-              54,
+              38,
               {
-                h: 88,
-                lean: 6,
+                h: 86,
+                lean: 7,
                 bend: 0,
                 la: -0.2,
                 ra: -0.4,
                 rf: [0, 0],
                 rot: 0,
-                bottom: 1.07,
+                bottom: 1.08,
                 turn: -0.5,
               },
               "hold",
             ],
-            [64, {}],
+            [44, {}],
           ];
         s.extras.push({
           draw: (x, n, front) => {
             if (!front || sprung < 0 || !s.cam) return;
             const g = s.f - sprung,
-              p = s.cp,
-              from = p.on(-24, -96),
+              from = s.cp.on(-24, -96),
               len =
                 (120 + 80 * exp(-g * 0.1) * cos(g * 0.9)) * u * min(1, g / 2),
               sway = 0.6 * exp(-g * 0.07) * sin(g * 0.7);
@@ -779,34 +781,32 @@ function broke(s: Shoot): Bit[] {
             );
           },
         });
-        return s.act(keys, 64, {
+        return s.act(keys, 44, {
           base: REST,
           hands: (f) =>
-            f < 12
-              ? { l: air(f) }
-              : f >= 30 && f < 37
-                ? {
-                    l: [
-                      axle[0] + (f === 31 || f === 32 || f === 36 ? 4 : 16) * u,
-                      axle[1],
-                    ],
-                  }
-                : undefined,
+            f >= 14 && f < 21
+              ? {
+                  l: [
+                    axle[0] + (f === 15 || f === 16 || f === 20 ? 4 : 16) * u,
+                    axle[1],
+                  ],
+                }
+              : undefined,
           each: (f) => {
             cam.loose = true;
-            cam.shake = f === 31 || f === 36 ? 3 : cam.shake;
-            if (f >= 12) s.hooded = false;
+            cam.shake = f === 15 || f === 20 ? 3 : cam.shake;
+            if (f >= 2) s.hooded = false;
           },
           hits: {
             0: () => s.say("clank", 0.8, R.cam),
-            12: () => s.say("flap", 0.4, R.cam),
-            31: () => s.say("knock", 0.6, R.cam),
-            36: () => s.say("knock", 0.7, R.cam),
-            38: () => {
+            2: () => s.say("hood", 0.4, R.cam),
+            15: () => s.say("knock", 0.6, R.cam),
+            20: () => s.say("knock", 0.7, R.cam),
+            22: () => {
               sprung = s.f;
               s.say("spring", 1, R.cam);
             },
-            52: () => s.say("sigh", 0.5),
+            36: () => s.say("sigh", 0.5),
           },
           stop: () => {
             s.hooded = false;
@@ -818,11 +818,11 @@ function broke(s: Shoot): Bit[] {
   ];
 }
 
-/** no connection: he follows the cable off and comes back with the end of it */
+/** no connection: he follows the cable to the edge and comes back holding the end of it */
 function offline(s: Shoot): Bit[] {
   const { R, sc, board } = s,
     u = R.u,
-    edge = board.L.view.x1 + 30,
+    edge = board.L.view.x1,
     back = min(board.L.w - 250 * u, edge - 330 * u);
   let born = 0,
     got = false;
@@ -839,16 +839,16 @@ function offline(s: Shoot): Bit[] {
             const g = s.f - born,
               pts: P[] = [];
             if (!got) {
-              // it goes slack: a wave runs along it from the far end
-              for (let i = 0; i <= 12; i++) {
-                const t = i / 12,
-                  X = mix(from[0], edge, t),
+              // it goes slack: a wave runs along it from the far end, and it lies in loops
+              for (let i = 0; i <= 16; i++) {
+                const t = i / 16,
+                  X = mix(from[0], edge + 30, t),
                   w =
                     exp(-(((t - (1 - g / 10)) / 0.16) ** 2)) *
-                    26 *
+                    34 *
                     u *
                     clamp(2 - g / 8);
-                pts.push([X, R.floor - 13 * u - w - 8 * u * sin(t * 11 + 1)]);
+                pts.push([X, R.floor - 16 * u - w - 11 * u * sin(t * 13 + 1)]);
               }
               return drawCable(x, pts, u, n);
             }
@@ -860,8 +860,8 @@ function offline(s: Shoot): Bit[] {
               [
                 [plug[0] + 6 * u, plug[1] + 8 * u],
                 [plug[0] + 46 * u, mix(plug[1], R.floor, 0.7)],
-                [plug[0] + 130 * u, R.floor - 5 * u],
-                [edge, R.floor - 4 * u],
+                [plug[0] + 130 * u, R.floor - 8 * u],
+                [edge + 30, R.floor - 6 * u],
               ],
               u,
               n,
@@ -869,7 +869,7 @@ function offline(s: Shoot): Bit[] {
             drawPlug(x, plug, -PI / 2, u, n);
           },
         });
-        s.say("plug", 0.8, edge);
+        s.say("far", 0.8, edge);
         return s.act(
           [
             [0, {}],
@@ -880,7 +880,7 @@ function offline(s: Shoot): Bit[] {
             ],
             [9, {}, "both"],
             [
-              14,
+              13,
               {
                 h: 90,
                 lean: 16,
@@ -892,16 +892,38 @@ function offline(s: Shoot): Bit[] {
               },
             ],
           ],
-          14,
+          13,
         );
       },
     },
-    { make: () => s.run(s.su(edge + 160 * u), { speed: 12, stop: false }) },
+    // to the edge of the picture and no further: half of him is still in it
+    { make: () => s.run(s.su(edge - 30 * u), { speed: 13, face: 0.9 }) },
     {
-      make: () => {
-        got = true;
-        return s.wait(8);
-      },
+      make: () =>
+        s.act(
+          [
+            [0, {}],
+            [
+              3,
+              { h: 86, lean: 26, bend: 8, turn: 0.9, ra: 0.2, rl: 44, la: 0.6 },
+              "both",
+            ],
+            [6, { h: 100, lean: 4, ra: 0.6, rl: 30 }, "both"],
+            [9, { h: 86, lean: 26, ra: 0.2, rl: 44 }, "both"],
+            [13, { h: 104, lean: 2, bend: 0, ra: 0.9, rl: 34, la: -0.2 }],
+          ],
+          13,
+          {
+            hits: {
+              3: () => s.say("rope", 0.4, edge),
+              9: () => s.say("rope", 0.5, edge),
+              11: () => {
+                got = true;
+                s.say("plug", 0.8, edge);
+              },
+            },
+          },
+        ),
     },
     { make: () => trudge(s, s.su(back)) },
     {
@@ -922,14 +944,14 @@ function offline(s: Shoot): Bit[] {
               },
               "hold",
             ],
-            [16, {}, "both"],
-            [21, { turn: 0, lean: 0, h: 100 }, "hold"],
-            [30, {}, "both"],
-            [36, { h: 90, ra: 0.2, rl: 30, la: -0.5, bottom: 1.06 }, "hold"],
-            [46, {}],
+            [14, {}, "both"],
+            [19, { turn: 0, lean: 0, h: 100 }, "hold"],
+            [26, {}, "both"],
+            [32, { h: 90, ra: 0.2, rl: 30, la: -0.5, bottom: 1.06 }, "hold"],
+            [40, {}],
           ],
-          46,
-          { hits: { 30: () => s.say("sigh", 0.6) } },
+          40,
+          { hits: { 26: () => s.say("sigh", 0.6) } },
         ),
     },
   ];
@@ -937,10 +959,13 @@ function offline(s: Shoot): Bit[] {
 
 /** too many in an hour: the camera is smoking, and he fans it */
 function many(s: Shoot): Bit[] {
-  const { R, sc } = s,
+  const { R } = s,
     u = R.u;
-  let fan = 0;
+  let fan = 0,
+    lit = false;
   const smoke = () => {
+    if (lit) return;
+    lit = true;
     const born = s.f;
     s.extras.push({
       draw: (x, n, front) => {
@@ -955,64 +980,12 @@ function many(s: Shoot): Bit[] {
     { make: () => (s.cam ? undefined : zip(s)) },
     { make: () => (s.where === "off" ? s.wait(3) : undefined) },
     {
-      make: (): Clip | undefined => {
-        smoke();
-        if (s.where !== "off") return;
-        // in it comes, already smoking, with him pushing
-        const gap = R.behind - R.cam,
-          from = R.off + 200 * u,
-          at = (f: number) => mix(from, R.cam, 1 - (1 - clamp(f / 15)) ** 2.3),
-          cam = (s.cam = { x: from, tilt: 0, fold: 0, crank: 0.1 }),
-          Y = s.Y;
-        return {
-          len: 22,
-          pose: (f) => {
-            const t = clamp(f / 15),
-              k = clamp((f - 15) / 5);
-            return {
-              ...REST,
-              h: mix(92, 100, k),
-              lean: mix(-34, 0, io(k)) + (f >= 15 && f < 18 ? 10 : 0),
-              bend: mix(-10, 0, k),
-              turn: -0.9,
-              la: 0.2,
-              ra: 0.2,
-              lf: [
-                mix(-14 * sin(f * 1.3), 0, k),
-                min(0, -10 * sin(f * 1.3)) * (1 - k),
-              ],
-              rf: [
-                mix(14 * sin(f * 1.3), 0, k),
-                min(0, 10 * sin(f * 1.3)) * (1 - k),
-              ],
-              x: (at(f) + gap + 26 * u * (1 - t)) / sc,
-              y: Y,
-            };
-          },
-          hands: (f) =>
-            f < 17 ? { l: s.cp.on(84, -84), r: s.cp.on(86, -52) } : undefined,
-          each: (f) => {
-            cam.x = at(f);
-            cam.tilt =
-              f < 15
-                ? -0.07
-                : 0.08 * exp(-(f - 15) * 0.4) * cos((f - 15) * 1.4);
-          },
-          hits: {
-            1: () => s.say("drag", 0.8, R.off),
-            14: () => {
-              s.say("skid", 0.5, R.cam);
-              s.puff(R.behind + 40 * u, 80);
-            },
-            15: () => s.say("clank", 0.5, R.cam),
-          },
-          stop: () => {
-            s.x = s.su(R.behind);
-            s.where = "front";
-            cam.x = R.cam;
-            cam.tilt = 0;
-          },
-        };
+      // in it comes, already smoking
+      make: () => {
+        if (s.where !== "off") return void smoke();
+        const c = drag(s),
+          hits = c.hits ?? {};
+        return { ...c, hits: { ...hits, 8: () => (hits[8]?.(), smoke()) } };
       },
     },
     s.go(R.behind, { face: -0.9, over: true }),
@@ -1036,37 +1009,34 @@ function many(s: Shoot): Bit[] {
           ],
         ];
         // two drawings to a flap, quick ones and then tired ones
-        for (let f = 6, i = 0; f < 64; i++) {
-          const slow = f > 40 ? 3 : 2;
+        for (let f = 6, i = 0; f < 52; i++) {
           keys.push([
             f,
             {
               la: i % 2 ? 1.0 : 0.0,
               lc: i % 2 ? 0.5 : -0.6,
               lean: 12 + (i % 2 ? 1.5 : -1.5),
-              h: f > 26 && f < 31 ? 84 : 103,
+              h: f > 24 && f < 29 ? 84 : 103,
             },
             "both",
           ]);
-          f += slow;
+          f += f > 36 ? 3 : 2;
         }
         keys.push(
-          [66, { la: 0.5, lc: 0, turn: 0, lean: 6, h: 100 }, "hold"],
-          [74, {}],
+          [54, { la: 0.5, lc: 0, turn: 0, lean: 6, h: 100 }, "hold"],
+          [62, {}],
         );
-        return s.act(keys, 74, {
+        return s.act(keys, 62, {
           each: (f) => {
-            fan = f > 5 && f < 64 ? 0.5 + 0.3 * sin(f * 1.5) : fan * 0.8;
+            fan = f > 5 && f < 52 ? 0.5 + 0.3 * sin(f * 1.5) : fan * 0.8;
           },
           hits: {
             8: () => s.say("flap", 0.4),
             16: () => s.say("flap", 0.4),
-            24: () => s.say("flap", 0.4),
-            27: () => s.say("grunt", 0.6),
-            36: () => s.say("flap", 0.4),
-            46: () => s.say("flap", 0.3),
-            56: () => s.say("flap", 0.3),
-            66: () => s.say("sigh", 0.5),
+            25: () => s.say("cough", 0.7),
+            34: () => s.say("flap", 0.4),
+            44: () => s.say("flap", 0.3),
+            54: () => s.say("sigh", 0.5),
           },
         });
       },
@@ -1239,7 +1209,8 @@ export function deadEnd(s: Shoot, why: Why): Bit[] {
           : undefined,
     },
     ...GAGS[why](s),
-    { make: () => s.wait(light ? 4 : 16) },
+    // the pose it ends on is held for a second before the stage is cleared
+    { make: () => s.wait(light ? 4 : 24) },
     ...(light ? [s.go(s.R.seat, {})] : s.strike()),
   ];
 }

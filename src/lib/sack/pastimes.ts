@@ -3,7 +3,7 @@ import { REST, type Pose } from "./draw";
 import { clamp, io, mix } from "./kit";
 import type { Clip, Shoot } from "./shoot";
 import { CRANK, SIT, TIME } from "./stance";
-import { crank, pick } from "./takes";
+import { crank, pick, wheel } from "./takes";
 
 /** What he does while a step lasts. Three things for each place he can be, and never the same one twice running. */
 
@@ -64,6 +64,12 @@ export function idle(s: Shoot): Clip | undefined {
     ]();
   if (s.where === "front" && s.cam)
     return [() => wipe(s), () => screw(s), () => blow(s)][pick(3)]();
+  if (s.where === "dolly" && s.cam) {
+    // along to the screen, a look over the top, and back again
+    const near = s.cam.x < s.R.cam - 60 * s.R.u,
+      go = wheel(s, near ? 1 : -1, near ? 60 : 84);
+    return pick(3) === 0 || !go ? over(s) : go;
+  }
   if (s.where === "cord")
     return [() => tapFoot(s), () => lookBehind(s), () => rock(s)][pick(3)]();
   if (s.where === "screen")
@@ -211,7 +217,7 @@ export function blow(s: Shoot): Clip {
         11: () => {
           const c = s.cp.on(-100, -130);
           s.puff(c[0], 90, c[1], 14);
-          s.say("sigh", 0.7, s.R.cam);
+          s.say("blow", 0.8, s.R.cam);
         },
       },
     },
@@ -379,11 +385,11 @@ export function peek(s: Shoot): Clip {
       hits: {
         5: () => {
           s.hooded = false;
-          s.say("flap", 0.4, s.R.cam);
+          s.say("hood", 0.5, s.R.cam);
         },
         33: () => {
           s.hooded = true;
-          s.say("flap", 0.4, s.R.cam);
+          s.say("hood", 0.5, s.R.cam);
         },
       },
       stop: () => {
@@ -635,5 +641,60 @@ export function lost(s: Shoot): Clip {
         46: () => s.say("film", 0.4),
       },
     },
+  );
+}
+
+/** On the board: he comes up on his toes for a look at what the camera is seeing. */
+export function over(s: Shoot): Clip {
+  const d = s.x * s.sc < (s.cam?.x ?? 0) ? -1 : 1;
+  return s.act(
+    [
+      [0, {}],
+      [
+        5,
+        {
+          h: 90,
+          lean: -d * 12,
+          bend: -d * 3,
+          turn: -d * 0.9,
+          la: 0.3,
+          ra: 0.3,
+          bottom: 1.05,
+        },
+        "both",
+      ],
+      [
+        11,
+        {
+          h: 126,
+          lean: d < 0 ? -14 : -12,
+          turn: d < 0 ? -1.4 : -0.9,
+          bottom: 0.88,
+          top: 0.94,
+          la: 0.5,
+          ra: 0.9,
+          lf: [0, -3],
+          rf: [0, -3],
+        },
+        "hold",
+      ],
+      [24, {}, "both"],
+      [
+        30,
+        {
+          h: 96,
+          lean: -d * 14,
+          turn: -d * 0.9,
+          bottom: 1.03,
+          top: 1,
+          la: 0.3,
+          ra: 0.3,
+          lf: [0, 0],
+          rf: [0, 0],
+        },
+      ],
+    ],
+    30,
+    { hits: { 10: () => s.say("creak", 0.3) } },
   );
 }

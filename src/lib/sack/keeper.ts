@@ -316,15 +316,19 @@ export class Keeper {
     if (e.t === "typed") this.typed();
     else if (e.t === "press") this.press();
     else if (e.t === "sent") {
-      if (s.on) s.reset();
       this.act = undefined;
       this.mood = "idle";
       this.progress = 0.02;
-      s.begin(e.host, this.x);
+      // sent again before the last one was cleared away: he carries on with what's standing
+      if (s.on && !s.still) s.again(e.host);
+      else {
+        if (s.on) s.reset();
+        s.begin(e.host, this.x);
+      }
     } else if (e.t === "step") {
       this.progress = max(this.progress, e.progress);
       s.tell(e.step, e.progress);
-    } else if (e.t === "shot") s.shot(e.image);
+    } else if (e.t === "shot") s.shot(e.image, e.y);
     else if (e.t === "fail") {
       this.progress = 0;
       if (e.why === "empty" || e.why === "link" || !s.on) {

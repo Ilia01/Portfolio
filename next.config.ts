@@ -24,7 +24,10 @@ const nextConfig: NextConfig = {
       { source: "/r/:id", has: MOTION, destination: "/motion/r/:id" },
     ],
     afterFiles: [],
-    fallback: [],
+    // anything else on that host is looked for under /motion, so a wrong address gets the page for it
+    fallback: [
+      { source: "/:path*", has: MOTION, destination: "/motion/:path*" },
+    ],
   }),
 };
 

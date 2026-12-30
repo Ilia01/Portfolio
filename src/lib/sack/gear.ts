@@ -135,7 +135,8 @@ const turn = ([px, py]: P, a: number, [ox, oy]: P = [0, 0]): P => {
 export type Slide =
   | { kind: "bare" | "light" }
   | { kind: "count"; n: number; hand: number; stuck?: boolean }
-  | { kind: "shot"; image: CanvasImageSource };
+  /** soft is how far out of focus it is: 0 is sharp */
+  | { kind: "shot"; image: CanvasImageSource; soft?: number };
 
 const SW = 720,
   SH = 450;
@@ -157,6 +158,9 @@ export class Screen {
   /** the picture on its way in from below, and how far it has come */
   next?: Slide;
   roll = 0;
+  /** a picture on its way down from the roller: how much of it is still to come, and what it covers */
+  fall = 0;
+  was?: Slide;
   /** tilt of the roller on its cords */
   tip = 0;
   private tipV = 0;
@@ -225,8 +229,26 @@ export class Screen {
     ];
   }
 
+  /** A picture out of focus is a small copy of it, drawn big. */
+  private blurred(image: CanvasImageSource, soft: number) {
+    const size = soft > 1.5 ? 64 : soft > 0.75 ? 120 : 220,
+      kept = this.small.get(image as object) ?? new Map<number, Ctx>();
+    this.small.set(image as object, kept);
+    let c = kept.get(size);
+    if (!c) {
+      c = document.createElement("canvas").getContext("2d")!;
+      c.canvas.width = size;
+      c.canvas.height = Math.round((size * SH) / SW);
+      c.imageSmoothingQuality = "high";
+      c.drawImage(image, 0, 0, c.canvas.width, c.canvas.height);
+      kept.set(size, c);
+    }
+    return c.canvas;
+  }
+  private small = new WeakMap<object, Map<number, Ctx>>();
   private paint(s: Slide, n: number): CanvasImageSource {
-    if (s.kind === "shot") return s.image;
+    if (s.kind === "shot")
+      return s.soft && s.soft > 0.3 ? this.blurred(s.image, s.soft) : s.image;
     const key =
       s.kind === "count"
         ? `c${s.n}/${round(s.hand * 12)}/${s.stuck ? n % 4 : 0}`
@@ -261,7 +283,8 @@ export class Screen {
     if (d1 - d0 < 0.5) return;
     const m = 11 * this.R.u,
       a0 = m / this.R.screen[2],
-      strips = max(1, Math.ceil((d1 - d0) / 34));
+      { width: iw, height: ih } = img as { width: number; height: number },
+      strips = max(1, Math.ceil((d1 - d0) / 52));
     for (let i = 0; i < strips; i++) {
       const p = i / strips,
         q = (i + 1) / strips,
@@ -280,9 +303,9 @@ export class Screen {
       x.drawImage(
         img,
         0,
-        mix(v0, v1, p) * SH,
-        SW,
-        (v1 - v0) * (q - p) * SH,
+        mix(v0, v1, p) * ih,
+        iw,
+        (v1 - v0) * (q - p) * ih,
         0,
         0,
         1,
@@ -350,7 +373,11 @@ export class Screen {
         const cut = d0 < 1 ? (1 - d0) / (d1 - d0) : 0;
         this.project(x, this.paint(s, n), mix(v0, v1, cut), v1, max(1, d0), d1);
       };
-      if (this.next && this.roll > 0) {
+      if (this.fall > 0) {
+        // dropped in from the top, over whatever was there
+        put(this.was ?? { kind: "bare" }, 0, 1, 0, 1);
+        put(this.slide, this.fall, 1, 0, 1 - this.fall);
+      } else if (this.next && this.roll > 0) {
         const r = clamp(this.roll);
         put(this.slide, r, 1, 0, 1 - r);
         put(this.next, 0, r, 1 - r, 1);
@@ -735,6 +762,10 @@ export type CamState = {
   fold: number;
   /** crank: turns, and whether it is still on */
   crank: number;
+  /** it stands on a board with wheels */
+  dolly?: boolean;
+  /** how far the focus knob is turned */
+  focus?: number;
   /** the crank has come off, and he has it */
   loose?: boolean;
   /** the cloth at the back: where its far end is held, when someone is under it */
@@ -746,9 +777,10 @@ export type CamState = {
 export function camPoints(R: Rig, s: CamState) {
   const u = R.u,
     tilt = s.tilt - s.fold * 0.2,
-    foot: P = [s.x + 78 * u, R.floor],
+    ground = R.floor - (s.dolly ? 17 * u : 0),
+    foot: P = [s.x + 78 * u, ground],
     lean = (p: P) => turn(p, tilt, foot),
-    head = lean([s.x, R.floor - HEAD * u + s.fold * 4 * u]),
+    head = lean([s.x, ground - HEAD * u + s.fold * 4 * u]),
     on = (px: number, py: number): P =>
       turn([head[0] + px * u, head[1] + py * u], tilt + R.aim, head),
     axle = on(26, -62),
@@ -759,12 +791,14 @@ export function camPoints(R: Rig, s: CamState) {
     lean,
     foot,
     axle,
-    knob: [axle[0] + cos(a) * 31 * u, axle[1] + sin(a) * 31 * u] as P,
+    handle: [axle[0] + cos(a) * 31 * u, axle[1] + sin(a) * 31 * u] as P,
     lens: on(-146, -64),
     slot: on(74, -16),
     back: on(80, -116),
     top: on(0, -150),
     screw: on(-8, -2),
+    knob: on(-44, -66),
+    ground,
   };
 }
 
@@ -783,6 +817,43 @@ export function drawCamera(
   x.save();
   if (shake) x.translate(shake, 0);
   if (part !== "front") {
+    if (s.dolly) {
+      const y = R.floor - 9 * u,
+        turned = s.x / (9 * u);
+      line(
+        x,
+        [
+          [s.x - 104 * u, y - 5 * u],
+          [s.x + 2 * u, y - 6 * u],
+          [s.x + 108 * u, y - 5 * u],
+        ],
+        8 * u,
+        n4 + 30,
+        PAL.ink,
+        { from: 1, to: 1, side: 0.5 },
+      );
+      for (const wx of [-74, 78]) {
+        solid(
+          x,
+          ring(s.x + wx * u, y, 9 * u, 9 * u, 10),
+          PAL.cloth,
+          3 * u,
+          n4 + 31 + wx,
+          false,
+        );
+        line(
+          x,
+          [
+            [s.x + wx * u - cos(turned) * 6 * u, y - sin(turned) * 6 * u],
+            [s.x + wx * u + cos(turned) * 6 * u, y + sin(turned) * 6 * u],
+          ],
+          2.2 * u,
+          n4 + 33,
+          PAL.ink,
+          { from: 1, to: 1 },
+        );
+      }
+    }
     // legs: the far one first
     const legs = (to: P, w: number, seed: number, knee = 0) => {
       const m: P = [(head[0] + to[0]) / 2, (head[1] + to[1]) / 2];
@@ -822,10 +893,10 @@ export function drawCamera(
         );
       }
     };
-    const far = c.lean([s.x + 14 * u, R.floor - 7 * u]);
+    const far = c.lean([s.x + 14 * u, c.ground - 7 * u]);
     legs(far, 7.5, 40);
     legs(c.foot, 10, 43);
-    const front: P = [s.x - 74 * u + s.fold * 16 * u, R.floor];
+    const front: P = [s.x - 74 * u + s.fold * 16 * u, c.ground];
     legs(front, 10, 46, s.fold);
     // the head they meet in
     solid(
@@ -931,7 +1002,24 @@ export function drawCamera(
     );
   }
   if (part !== "back") {
-    // crank, on the side that faces us
+    // the knob he focuses with, and the crank, on the side that faces us
+    solid(
+      x,
+      ring(c.knob[0], c.knob[1], 7 * u, 7 * u, 8),
+      PAL.ink,
+      2 * u,
+      n4 + 88,
+      false,
+    );
+    const fa = (s.focus ?? 0) * 1.6 - 0.8;
+    line(
+      x,
+      [c.knob, [c.knob[0] + sin(fa) * 6 * u, c.knob[1] - cos(fa) * 6 * u]],
+      2.4 * u,
+      n4 + 89,
+      PAL.cloth,
+      { from: 1, to: 1 },
+    );
     solid(
       x,
       ring(c.axle[0], c.axle[1], 9 * u, 9 * u, 10),
@@ -941,10 +1029,10 @@ export function drawCamera(
       false,
     );
     if (!s.loose) {
-      line(x, [c.axle, c.knob], 6.5 * u, n + 91, PAL.ink, { from: 1, to: 1 });
+      line(x, [c.axle, c.handle], 6.5 * u, n + 91, PAL.ink, { from: 1, to: 1 });
       solid(
         x,
-        ring(c.knob[0], c.knob[1], 6.5 * u, 6.5 * u, 8),
+        ring(c.handle[0], c.handle[1], 6.5 * u, 6.5 * u, 8),
         PAL.cloth,
         2.6 * u,
         n + 92,

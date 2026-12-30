@@ -65,7 +65,20 @@ export const PROPS = [
   "bounce",
   "shrug",
 ] as const;
-export type SoundName = (typeof NAMES)[number] | (typeof PROPS)[number];
+/** Asked for already, recorded soon. Until one is in PROPS, asking for it plays nothing. */
+export type Soon =
+  | "snatch"
+  | "board"
+  | "whump"
+  | "far"
+  | "scrabble"
+  | "watch"
+  | "blow"
+  | "tick"
+  | "hood"
+  | "cough"
+  | "rub";
+export type SoundName = (typeof NAMES)[number] | (typeof PROPS)[number] | Soon;
 
 class Score extends Speaker {
   private out?: GainNode;
@@ -115,7 +128,9 @@ class Score extends Speaker {
 
   hit(name: SoundName, volume = 1, pan = 0) {
     const own = (NAMES as readonly string[]).indexOf(name),
+      prop = (PROPS as readonly string[]).indexOf(name),
       sheet = own < 0 ? this.props : this.singles;
+    if (own < 0 && prop < 0) return;
     if (!this.on || !this.ctx || !this.out || !sheet) return;
     const s = this.ctx.createBufferSource(),
       g = this.ctx.createGain(),
@@ -124,11 +139,7 @@ class Score extends Speaker {
     g.gain.value = volume;
     p.pan.value = Math.max(-0.7, Math.min(0.7, pan));
     s.connect(g).connect(p).connect(this.out);
-    s.start(
-      0,
-      (own < 0 ? (PROPS as readonly string[]).indexOf(name) : own) * STEP,
-      STEP - 0.05,
-    );
+    s.start(0, (own < 0 ? prop : own) * STEP, STEP - 0.05);
   }
 }
 export const score = new Score();

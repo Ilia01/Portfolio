@@ -56,13 +56,33 @@ Not used here: `ding`, `belt`, `wheels`, `fuse`, `rocket`, `cannon`, `bounce`.
 | `flop`              | `late`: the one corner that came out of the film dropping back.                                                                                                      |
 | `burst`             | When he is too far behind and everything jumps to where it should be.                                                                                                |
 
-## Missing
+## Asked for, not recorded yet
 
-Nothing in either list fits these, and the closest one is standing in:
+These are called by name already. `score.hit` plays nothing for a name it doesn't have, so they can go into `PROPS`
+whenever they're ready.
 
-- blowing dust off the lens (`sigh`)
-- a tick for each number of the countdown (nothing, only `leader` at the start)
-- the cloth going over his head and coming off (`flap`)
-- going round with the roller in `closed` (three `flap`s)
-- coughing in the smoke (`grunt`)
-- the line being rubbed out when the stage is cleared (nothing)
+| Name       | Where                                                                                          | How long                          |
+| ---------- | ---------------------------------------------------------------------------------------------- | --------------------------------- |
+| `tick`     | Each new number of the countdown.                                                              | A number is up for 12 frames.     |
+| `hood`     | The cloth going over his head and coming off: before and after every spell at the crank.       | On by f4 of 9, off by f2 of 6.    |
+| `blow`     | Blowing dust off the camera, f11.                                                              | 8 frames of breath.               |
+| `watch`    | The stopwatch, f26 of each strip he times.                                                     | 1 frame.                          |
+| `whump`    | Landing in the heap of film to sit, with `pile`.                                               | 2 frames, 6 of settling.          |
+| `snatch`   | `empty` f10: his corner going under the edge of the field.                                     | 1 frame, then the lift takes 5.   |
+| `board`    | `follow` f6: the board with wheels going under the camera.                                     | 3 frames.                         |
+| `far`      | `offline` f0: something coming unplugged out of the picture.                                   | The slack runs along for 10.      |
+| `scrabble` | `late`: the one corner working its way out of the film, 19 frames after the crank stops.       | 12 frames of wriggling.           |
+| `cough`    | `many` f25, in the smoke.                                                                      | 4 frames, the whole of him jerks. |
+| `rub`      | The line being rubbed out when the stage is cleared, and the old address when he's sent again. | 14 frames of fading.              |
+
+`wheels` (from the easings page) is used twice in each walk of the camera on its board, at f2 and halfway, 70 frames
+a walk. `screw` is also the focus knob: two turns, f17 and f25 of the 40 he takes over it.
+
+## Changed since the table above was written
+
+- `closed`: the tug is at f5, the click f8, `snapup` f9, three `flap`s at f14, f19, f23, and he lands at f32.
+- `broke`: `clank` f0, `hood` f2, `knock` f15 and f20, `spring` f22.
+- `late`: `film` f0, `pile` f4, f10, f16, then `scrabble` and `flop` 19 and 36 frames after the crank stops.
+- `many`: the camera is dragged in as usual with the smoke starting at f8 of the drag.
+- `plug` is now the frame the end of the cable comes into his corner at the edge of the picture (f11 of the haul).
+- A pull is set off by its picture arriving, not by the step.
