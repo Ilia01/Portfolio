@@ -197,5 +197,12 @@ new IntersectionObserver(
 ).observe(document.querySelector($("seen")));
 
 // here for a moment and then gone from the page
-const guest = document.querySelector("#top").appendChild(document.createElement("u"));
-gsap.to(guest, { x: 90, duration: 0.6, delay: 0.2, onComplete: () => guest.remove() });
+const guest = document
+  .querySelector("#top")
+  .appendChild(document.createElement("u"));
+gsap.to(guest, {
+  x: 90,
+  duration: 0.6,
+  delay: 0.2,
+  onComplete: () => guest.remove(),
+});

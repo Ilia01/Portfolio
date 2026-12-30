@@ -168,6 +168,7 @@ function analyse(rec, only, ms = Infinity) {
     { hz, tracks } = rec,
     end = rec.frames - 1,
     budget = { fits: 900 },
+    scans = (rec.scenes || []).filter((s) => s.scan).map((s) => s.scan[0][0]),
     shapes = new Map(),
     out = [];
 
@@ -363,6 +364,13 @@ function analyse(rec, only, ms = Infinity) {
         }
         const L = round(rest);
         if (!L) return false;
+        // a menu that hides on every scroll keeps the beat of the scrolling
+        const beats = scans.slice(1).map((x, n) => x - scans[n]);
+        if (
+          beats.length &&
+          beats.filter((b) => Math.abs(b - L) < 4).length * 2 >= beats.length
+        )
+          return false;
         const rounds = rest.length / L;
         // hiding and coming back twice isn't a loop yet
         if (rounds < 2.6 && !going) return false;
