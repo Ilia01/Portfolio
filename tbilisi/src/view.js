@@ -84,7 +84,7 @@ export async function openView(canvas, { sets, room }) {
   function paint(set, alpha) {
     const want = 1 / (see.k * D)
     if (set.below && want > set.below) return
-    const top = set.steps.filter((m) => m <= want * 1.4).sort((a, b) => b - a)[0] ?? Math.min(...set.steps)
+    const top = set.steps.filter((m) => m <= want * 1.15).sort((a, b) => b - a)[0] ?? Math.min(...set.steps)
     const coarse = Math.max(...set.steps)
     const [a, b] = [under(0, 0), under(W, H)]
     const seen = (m) => {

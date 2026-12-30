@@ -18,7 +18,10 @@ const panel = $('panel')
 const [city, more, tiles] = await Promise.all([openCity(), fetch('/tbilisi/details.json').then((r) => r.json()), fetch('/tbilisi/p/tiles.json').then((r) => r.json())])
 const wide = () => innerWidth > 760
 const cover = { t: 0, b: 0 }
-const mind = () => Object.assign(cover, { t: wide() ? 0 : 44, b: panel.offsetHeight })
+const mind = () => {
+  Object.assign(cover, { t: wide() ? 0 : 44, b: panel.offsetHeight })
+  document.body.style.setProperty('--panel', `${cover.b}px`)
+}
 mind()
 const view = await openView(canvas, { sets: tiles, room: () => cover })
 const { pen, onto, from, at, see } = view
@@ -89,7 +92,7 @@ function set(t, fresh) {
     lay(t.bus)
     lay(t.metro)
     race.max = Math.max(t.bus ? mid(t.bus) : 0, t.metro ? mid(t.metro) : 0, 1)
-    if (fresh) t.scale = Math.max(plan(t.end, 18.4).bus?.high ?? 0, t.metro?.high ?? 0, 20)
+    if (fresh) t.scale = Math.max(plan(t.end, 18.4).bus?.high ?? 0, t.metro?.high ?? 0, 20) * 1.05
   }
   document.body.classList.toggle('trip', !!t)
   gsap.killTweensOf(race)
@@ -104,7 +107,7 @@ function go(end) {
   if (!end || end.n === start.n) return
   set(plan(end), true)
   const all = [trip.bus, trip.metro].flatMap((w) => w?.legs.flatMap((l) => l.see) ?? [])
-  view.fit(all.length ? all : [onto(start.w), onto(end.w)], wide() ? 110 : 40)
+  view.fit(all.length ? all : [onto(start.w), onto(end.w)], wide() ? 150 : 46)
 }
 const again = () => {
   if (!trip) return
@@ -167,7 +170,7 @@ function words() {
   $('n-bus').textContent = b ? `${b.low}–${b.high} ${T.min}` : T.busNone
   $('n-metro').textContent = m ? `${m.high} ${T.min}` : T.metroNone
   $('verdict').textContent = feet ? T.goFoot : !m ? T.goBus : !b || m.high <= mid(b) ? T.goMetro : T.goBus
-  $('reason').textContent = [b && m && !feet ? T.versus(b.low, b.high, m.high) : '', b && !shut[1] ? T.tapRoad : ''].join(' ')
+  $('reason').textContent = [b && m && !feet && b.low < m.high && b.high > m.high ? T.versus(b.low, b.high, m.high) : '', b && !shut[1] ? T.tapRoad : ''].join(' ')
 }
 function speak(to) {
   lang = to
@@ -281,7 +284,7 @@ canvas.onkeydown = (e) => {
 }
 view.onTap((x, y) => {
   box?.blur()
-  const signs = shut.findIndex((c) => Math.hypot(at(c.at)[0] - x, at(c.at)[1] - y) < 22)
+  const signs = shut.findIndex((c) => (!trip || c.cost !== null) && Math.hypot(at(c.at)[0] - x, at(c.at)[1] - y) < 22)
   if (signs >= 0) {
     shut.splice(signs, 1)
     again()
@@ -374,17 +377,18 @@ function name(p, text, px, w = 700) {
   const [x, y] = [Math.round((p[0] - c.w / 2) * d) / d, Math.round((p[1] - c.h / 2) * d) / d]
   if (free(x, y + 3, c.w, c.h - 6)) pen.drawImage(c, x, y, c.w, c.h)
 }
+// red is kept for closed streets, so stations are white
 function stop(p, r = 9) {
-  pen.fillStyle = RED
+  pen.fillStyle = '#fff'
+  pen.strokeStyle = INK
+  pen.lineWidth = r < 8 ? 2.5 : 3
   pen.beginPath()
   pen.arc(p[0], p[1], r, 0, 7)
   pen.fill()
-  pen.strokeStyle = '#fff'
-  pen.lineWidth = 2
   pen.stroke()
   if (r < 8) return
-  pen.fillStyle = '#fff'
-  pen.font = `800 ${r * 1.15}px ${FONT}`
+  pen.fillStyle = INK
+  pen.font = `800 ${r * 1.2}px ${FONT}`
   pen.textAlign = 'center'
   pen.textBaseline = 'middle'
   pen.fillText('M', p[0], p[1] + 0.8)
@@ -427,13 +431,13 @@ function runner(w, t) {
   if (l.how === 'foot') top.arc(0, 0, 6, 0, 7)
   else {
     top.rotate(Math.atan2(q[1] - b[1], q[0] - b[0]))
-    top.roundRect(l.how === 'bus' ? -14 : -22, -7, l.how === 'bus' ? 28 : 44, 14, 3)
+    top.roundRect(l.how === 'bus' ? -18 : -28, -9, l.how === 'bus' ? 36 : 56, 18, 4)
   }
   top.stroke()
   top.fill()
   if (l.how !== 'foot') {
     top.fillStyle = INK
-    for (const x of l.how === 'bus' ? [-9, -2, 5] : [-17, -10, -3, 4, 11]) top.fillRect(x, -3.5, 5, 7)
+    for (const x of l.how === 'bus' ? [-13, -4, 5] : [-23, -14, -5, 4, 13]) top.fillRect(x, -4.5, 7, 9)
   }
   top.restore()
 }
@@ -444,7 +448,9 @@ function draw() {
     pen.fillStyle = `rgba(16,24,70,${0.12 * (1 - night)})`
     pen.fillRect(0, 0, innerWidth, innerHeight)
   }
-  for (const c of shut) for (const l of c.lines) line(l, RED, clamp(see.k * 14, 3, 12), [], '#fff')
+  // on a trip only what you closed yourself is shown
+  const signs = shut.filter((c) => !trip || c.cost !== null)
+  if (see.k > 0.2) for (const c of signs) for (const l of c.lines) line(l, RED, clamp(see.k * 14, 3, 12), [], '#fff')
   if (trip) {
     for (const [w, color] of [[trip.metro, '#fff'], [trip.bus, YELLOW]])
       for (const l of w?.legs ?? []) {
@@ -474,10 +480,9 @@ function draw() {
     const p = at(a.at)
     if (p[0] > 20 && p[1] > 20 && p[0] < innerWidth - 20 && p[1] < innerHeight - cover.b) name(p, say(a), wide() ? 19 : 16, 750)
   }
-  for (const c of shut) {
+  for (const c of signs) {
     const p = at(c.at)
-    // on a trip, streets that have nothing to do with it get a small sign
-    const r = trip && c.cost === null ? 7 : 12
+    const r = 12
     pen.fillStyle = '#fff'
     pen.beginPath()
     pen.arc(p[0], p[1], r + 2, 0, 7)
