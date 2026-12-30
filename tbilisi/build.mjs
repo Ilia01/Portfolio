@@ -5,7 +5,7 @@ import { context } from "esbuild";
 
 const page = await context({
   entryPoints: ["tbilisi/src/app.js"],
-  outfile: "public/tbilisi/app.js",
+  outdir: "public/tbilisi",
   bundle: true,
   minify: true,
   format: "esm",

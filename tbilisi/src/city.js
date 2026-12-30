@@ -64,7 +64,9 @@ export async function openCity() {
   }
 
   // Three layers: on foot, on a bus, in the metro. Gives back the legs of the quickest way.
-  function way(start, end, { metro = true, bus = true, shut = new Set(), slow = null, careful = false } = {}) {
+  function way(start, end, { metro = true, bus = true, shut = new Set(), slow = null, careful = false, jam } = {}) {
+    // a bus at its best and at its worst; jam goes from 0 at night to 1 at the worst of the evening
+    const [good, bad, late] = jam === undefined ? [0.75, 1.6, 12] : [0.72 + 0.28 * jam, 1.02 + 0.88 * jam, 8 + 6 * jam]
     const size = 2 * n + st.length
     const best = new Float64Array(size).fill(Infinity)
     const prev = new Int32Array(size).fill(-1)
@@ -86,13 +88,13 @@ export async function openCity() {
       u = x
       if (x < n) {
         for (let k = from[x]; k < from[x + 1]; k++) go(to[k], t + metres[edge[k]] / FOOT)
-        if (bus && onBus[x]) go(x + n, t + (careful ? 12 : WAIT_BUS))
+        if (bus && onBus[x]) go(x + n, t + (careful ? late : WAIT_BUS))
         const d = door.get(x)
         if (metro && d !== undefined) go(2 * n + d, t + DOWN + WAIT_TRAIN)
       } else if (x < 2 * n) {
         const a = x - n
         go(a, t)
-        for (let k = from[a]; k < from[a + 1]; k++) if (wide(edge[k]) && !shut.has(edge[k])) go(to[k] + n, t + (metres[edge[k]] / BUS) * (careful ? 1.6 : 1) * (slow?.has(edge[k]) ? 2.6 : 1))
+        for (let k = from[a]; k < from[a + 1]; k++) if (wide(edge[k]) && !shut.has(edge[k])) go(to[k] + n, t + (metres[edge[k]] / BUS) * (careful ? bad : 1) * (slow?.has(edge[k]) ? 2.6 : 1))
       } else {
         const i = x - 2 * n
         go(st[i].n, t + DOWN)
@@ -124,14 +126,41 @@ export async function openCity() {
     let high = 0
     for (const l of legs) {
       if (l.how === 'metro') l.pts = rail(l.ids)
-      const t = careful ? (l.t1 - l.t0) / 1.6 : l.t1 - l.t0
+      const t = careful ? (l.t1 - l.t0) / bad : l.t1 - l.t0
       if (l.how === 'bus') {
-        low += 2 + t * 0.75
-        high += 12 + t * 1.6
+        low += 2 + t * good
+        high += late + t * bad
       }
     }
     const still = legs.filter((l) => l.how !== 'bus').reduce((s, l) => s + l.t1 - l.t0 + (l.how === 'metro' ? 2 * DOWN + WAIT_TRAIN : 0), 0)
     return { legs, low: Math.max(1, Math.round(low + still)), high: Math.max(1, Math.round(high + still)), metro: legs.some((l) => l.how === 'metro'), bus: legs.some((l) => l.how === 'bus') }
+  }
+
+  // minutes from one place to every other, by bus or by metro
+  function minutes(start, { metro = false, bus = false, wait = WAIT_BUS, slower = 1, shut = new Set() } = {}) {
+    const best = new Float32Array(2 * n + st.length).fill(Infinity)
+    const heap = new Heap()
+    const go = (v, t) => t < best[v] && ((best[v] = t), heap.push(t, v))
+    go(start, 0)
+    while (heap.size) {
+      const [t, x] = heap.pop()
+      if (t > best[x] + 1e-3) continue
+      if (x < n) {
+        for (let k = from[x]; k < from[x + 1]; k++) go(to[k], t + metres[edge[k]] / FOOT)
+        if (bus && onBus[x]) go(x + n, t + wait)
+        if (metro && door.has(x)) go(2 * n + door.get(x), t + DOWN + WAIT_TRAIN)
+      } else if (x < 2 * n) {
+        const a = x - n
+        go(a, t)
+        for (let k = from[a]; k < from[a + 1]; k++) if (wide(edge[k]) && !shut.has(edge[k])) go(to[k] + n, t + (metres[edge[k]] / BUS) * slower)
+      } else {
+        const i = x - 2 * n
+        go(st[i].n, t + DOWN)
+        for (const j of [i - 1, i + 1]) if (st[j]?.l === st[i].l) go(2 * n + j, t + hop(i, j))
+        if (other[i] >= 0) go(2 * n + other[i], t + CHANGE)
+      }
+    }
+    return best.subarray(0, n)
   }
 
   const between = new Map()
@@ -176,7 +205,8 @@ export async function openCity() {
     return null
   }
   const at = (i) => [xy[2 * i], xy[2 * i + 1]]
-  return { rail, n, at, onBus, st, stops: c.stops, places: c.places, way, near, around, nameAt, edgeOf, metres }
+  const ends = (i) => [at(e[2 * i]), at(e[2 * i + 1])]
+  return { rail, minutes, ends, n, at, onBus, st, stops: c.stops, places: c.places, way, near, around, nameAt, edgeOf, metres }
 }
 
 function bend([a, b, c, d]) {

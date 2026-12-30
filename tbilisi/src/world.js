@@ -1,13 +1,12 @@
-// The city itself: ground, streets, buildings and trees in one light, and the cut through all of it.
+// The city itself: ground, streets, buildings and trees in one light.
 import * as THREE from 'three'
 import { COMMON, EARTH, PIXEL } from './glsl.js'
-import { loadCity, ground, hills, buildings, streets, trees } from './load.js'
+import { loadCity, ground, buildings, streets, trees } from './load.js'
 import { marks } from './marks.js'
 
-const CUTS = 512
 const NAMED = { cream: '#efe6cf', yellow_brick: '#c9b07c' }
 
-export async function openWorld(renderer, { phone, rest }) {
+export async function openWorld(renderer, { phone, rest, model }) {
   const city = await loadCity()
   const { head, height } = city
   const tex = (f) =>
@@ -19,25 +18,26 @@ export async function openWorld(renderer, { phone, rest }) {
       }, undefined, no),
     )
   const [shade, nook, water, green] = await Promise.all(['shade', 'nook', 'water', 'green'].map((n) => tex(`/tbilisi/${n}.webp`)))
-  const line = new Float32Array(CUTS).fill(-1e6)
-  const cut = new THREE.DataTexture(line, CUTS, 1, THREE.RedFormat, THREE.FloatType) // read smoothly in the shader, phones can't filter floats
-  cut.needsUpdate = true
   const el = (23 * Math.PI) / 180
   const u = {
-    uShade: { value: shade }, uNook: { value: nook }, uWater: { value: water }, uGreen: { value: green }, uCut: { value: cut },
+    uShade: { value: shade }, uNook: { value: nook }, uWater: { value: water }, uGreen: { value: green },
     uBox: { value: new THREE.Vector4(head.u0, head.v0, (head.nu - 1) * head.g, (head.nv - 1) * head.g) },
-    uAxis: { value: new THREE.Vector4(1, 0, 0, 1) }, uSpan: { value: new THREE.Vector4(-9000, 18000, 0, 0) },
     uSun: { value: new THREE.Vector3(-0.978 * Math.cos(el), Math.sin(el), 0.208 * Math.cos(el)) },
-    uDay: { value: 1 }, uRise: { value: 1 }, uFar: { value: 20000 }, uTime: { value: 0 },
+    uDay: { value: 1 }, uNight: { value: 0 }, uRise: { value: 1 },
+    ...model,
     uGrid: { value: new THREE.Vector3(head.uc, head.vc, head.q) },
   }
   const mat = (vertexShader, fragmentShader, { extra, ...more } = {}) =>
-    new THREE.ShaderMaterial({ uniforms: { ...u, ...extra }, vertexShader: COMMON + vertexShader, fragmentShader: COMMON + PIXEL + fragmentShader, ...more })
+    new THREE.ShaderMaterial({
+      uniforms: { ...u, ...extra },
+      vertexShader: COMMON + vertexShader.replace('viewMatrix * vec4(P, 1.)', 'viewMatrix * vec4(put(P), 1.)'),
+      fragmentShader: COMMON + PIXEL + fragmentShader, ...more,
+    })
 
   const scene = new THREE.Scene()
-  scene.add(new THREE.Mesh(ground(city), mat(
+  const land = new THREE.Mesh(ground(city), mat(
     `varying vec3 P, N; void main(){ P = position; N = normal; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.); }`,
-    `varying vec3 P, N; uniform float uTime;
+    `varying vec3 P, N;
     void main(){
       if (cutAt(P) < 0.) discard;
       if (!gl_FrontFacing) { gl_FragColor = show(air(${EARTH}, P)); return; }
@@ -62,30 +62,12 @@ export async function openWorld(renderer, { phone, rest }) {
       float f = pow(1. - max(v.y, 0.), 3.);
       float rip = sin(P.x * .21 + sin(P.z * .13) * 2.) * sin(P.z * .17 + sin(P.x * .11) * 2.) * .5 * (1. - smoothstep(.2, 1.4, fwidth(P.x * .21)));
       // brown after rain, as the Mtkvari is, with the sun on it
-      vec3 river = mix(vec3(.30, .265, .15), vec3(.86, .82, .74), .12 + .6 * f + rip * .05) * mix(.55, 1., lit) * mix(.4, 1., uDay);
+      vec3 river = mix(mix(vec3(.30, .265, .15), vec3(.07, .20, .27), smoothstep(490., 530., P.y)), mix(vec3(.86, .82, .74), vec3(.62, .80, .92), smoothstep(490., 530., P.y)), .12 + .6 * f + rip * .05) * mix(.55, 1., lit) * mix(.4, 1., uDay);
       river += vec3(2.6, 2.0, 1.2) * pow(max(dot(normalize(vec3(-v.x, v.y, -v.z) + vec3(rip, 0., rip) * .12), uSun), 0.), 40.) * lit;
       gl_FragColor = show(air(mix(c, river, wet), P));
-    }`, { side: THREE.DoubleSide })))
-
-  scene.add(new THREE.Mesh(hills(city), mat(
-    `varying vec3 P, N; void main(){ P = position; N = normal; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.); }`,
-    `varying vec3 P, N;
-    float puff(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-      #define H(o) fract(sin(dot(i + o, vec2(127.1, 311.7))) * 43758.5)
-      return mix(mix(H(vec2(0.)), H(vec2(1., 0.)), f.x), mix(H(vec2(0., 1.)), H(vec2(1.)), f.x), f.y); }
-    void main(){
-      if (cutAt(P) < 0.) discard;
-      if (!gl_FrontFacing) { gl_FragColor = show(air(${EARTH}, P)); return; }
-      vec3 n = normalize(N);
-      vec2 q = P.xz;
-      float patchy = puff(q / 900.) * .5 + puff(q / 330.) * .3 + puff(q / 120.) * .2;
-      // woods on the high ground and on the slopes away from the sun, dry grass elsewhere
-      float wood = smoothstep(.42, .62, patchy + (P.y - 760.) / 1500. - dot(n.xz, uSun.xz) * .55);
-      vec2 m = mapAt(P), o = abs(m - clamp(m, 0., 1.)) * uBox.zw;
-      vec2 g = mix(texture2D(uGreen, clamp(m, .004, .996), 5.).rg, vec2(.45 + patchy * .4, wood), smoothstep(0., 420., max(o.x, o.y)));
-      vec3 soil = mix(mix(vec3(.56, .49, .33), vec3(.42, .41, .19), smoothstep(.12, .7, g.r)), vec3(.10, .165, .10) * (.75 + patchy * .5), smoothstep(.35, .8, g.g));
-      gl_FragColor = show(air(light(soil, n, 1., .9), P));
-    }`, { side: THREE.DoubleSide })))
+    }`, { side: THREE.DoubleSide }))
+  land.frustumCulled = false
+  scene.add(land)
 
   const road = new THREE.Mesh(streets(city), mat(
     `attribute vec4 run; varying vec3 P; varying vec4 R; void main(){ P = position; R = run; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.); }`,
@@ -100,8 +82,13 @@ export async function openWorld(renderer, { phone, rest }) {
       tar = mix(tar, vec3(.95), dash);
       if (abs(R.x) > 1.01) tar = vec3(.62, .58, .52);
       lit = mix(lit, 1., smoothstep(1., 3., R.w));
-      gl_FragColor = show(air(light(tar, vec3(0., 1., 0.), lit, texture2D(uNook, m).r), P));
+      vec3 c = light(tar, vec3(0., 1., 0.), lit, texture2D(uNook, m).r);
+      // street lamps, every 34 metres, one glow once they run together
+      float lamp = exp(-pow(length(vec2((fract(R.y / 34.) - .5) * 34., (abs(R.x) - .8) * R.z * .5)) / 7., 2.) * 2.);
+      c += vec3(2.1, 1.12, .34) * uNight * mix(lamp, .3, smoothstep(4., 14., d)) * mix(.4, 1.5, smoothstep(6., 12., R.z)) * (1. + smoothstep(8., 34., d) * mix(.6, 5., smoothstep(8., 13., R.z)));
+      gl_FragColor = show(air(c, P));
     }`, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide }))
+  road.frustumCulled = false
   scene.add(road)
 
   // a colour someone wrote down for a wall or a roof beats any of ours
@@ -120,7 +107,7 @@ export async function openWorld(renderer, { phone, rest }) {
     void main(){
       P = (modelMatrix * vec4(spot.x * .1, spot.z * .1, -spot.y * .1, 1.)).xyz;
       T = tag; H = spot.w * .1; O = P;
-      // the city comes up out of the ground, a wave from the cut to the hills
+      // the city comes up out of the ground, a wave from the front to the back
       if (uRise < 1.) { float t = clamp(uRise * 2.2 - max(-P.z + 500., 0.) / 9000. - fract(sin(floor(tag.x) * 12.9) * 43758.) * .12, 0., 1.); P.y -= max(H, 0.) * pow(1. - t, 3.); }
       gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.);
     }`,
@@ -160,7 +147,11 @@ export async function openWorld(renderer, { phone, rest }) {
       float sh = texture2D(uShade, m).r * 127.5;
       float lit = smoothstep(-1.2, .6, H + mix(.6, 2.6, roof) - sh);
       float nk = mix(mix(texture2D(uNook, m).r, 1., smoothstep(0., 16., H)), 1., roof * .8);
-      gl_FragColor = show(air(light(col, n, lit, nk), P));
+      vec3 c = light(col, n, lit, nk);
+      // somebody is home behind every third window
+      float home = step(.66, hash(dot(floor(w), vec2(17.3, 5.9)) + s));
+      c += vec3(1.9, 1.08, .36) * uNight * (1. - roof) * mix(.10, glass * home, seen);
+      gl_FragColor = show(air(c, P));
     }`, { side: THREE.DoubleSide })
   const blocks = new THREE.Group()
   scene.add(blocks)
@@ -207,11 +198,5 @@ export async function openWorld(renderer, { phone, rest }) {
       b.geometry.setDrawRange(0, d < 1 ? all : steps[d < 1.8 ? 2 : d < 3 ? 1 : 0])
     }
   }
-  const setCut = (axis, from, len, fn) => {
-    u.uAxis.value.set(...axis)
-    u.uSpan.value.set(from, len, 0, 0)
-    for (let i = 0; i < CUTS; i++) line[i] = fn(from + ((i + 0.5) / CUTS) * len)
-    cut.needsUpdate = true
-  }
-  return { scene, u, height, wide: head.far, deck: city.deck, head, done, lod, setCut, mat }
+  return { scene, u, blocks, height, deck: city.deck, head, done, lod, mat }
 }

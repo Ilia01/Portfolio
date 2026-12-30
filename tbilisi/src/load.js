@@ -11,23 +11,12 @@ async function unpack(url) {
 }
 
 export async function loadCity() {
-  const [head, buf, far] = await Promise.all([fetch('/tbilisi/tbilisi.json').then((r) => r.json()), unpack('/tbilisi/tbilisi.bin'), unpack('/tbilisi/far.bin').then((b) => new Int16Array(b))])
+  const [head, buf] = await Promise.all([fetch('/tbilisi/tbilisi.json').then((r) => r.json()), unpack('/tbilisi/tbilisi.bin')])
   const p = {}
   for (const [k, t, at, n] of head.parts) p[k] = new TYPES[t](buf, at, n)
   const { u0, v0, g, nu, nv } = head
   const z = p.z
-  // the hills around the map, a coarser net of the same ground
-  const w = head.far
-  const beyond = (u, v) => {
-    const a = Math.min(w.n - 1.001, Math.max(0, (u - w.u0) / w.g))
-    const b = Math.min(w.n - 1.001, Math.max(0, (v - w.v0) / w.g))
-    const [i, j] = [a | 0, b | 0]
-    const k = j * w.n + i
-    return (far[k] * (1 - a + i) + far[k + 1] * (a - i)) * (1 - b + j) + (far[k + w.n] * (1 - a + i) + far[k + w.n + 1] * (a - i)) * (b - j)
-  }
-  const inside = (u, v) => u >= u0 && v >= v0 && u <= u0 + (nu - 1) * g && v <= v0 + (nv - 1) * g
   const height = (u, v) => {
-    if (!inside(u, v)) return beyond(u, v)
     const a = Math.min(nu - 1.001, Math.max(0, (u - u0) / g))
     const b = Math.min(nv - 1.001, Math.max(0, (v - v0) / g))
     const i = a | 0
@@ -37,30 +26,7 @@ export async function loadCity() {
     const k = j * nu + i
     return ((z[k] * (1 - x) + z[k + 1] * x) * (1 - y) + (z[k + nu] * (1 - x) + z[k + nu + 1] * x) * y) / 10
   }
-  return { head, p, height, far, inside }
-}
-
-export function hills({ head, far, inside }) {
-  const { u0, v0, g, n } = head.far
-  const pos = new Float32Array(n * n * 3)
-  for (let j = 0, k = 0; j < n; j++)
-    for (let i = 0; i < n; i++, k += 3) {
-      const [u, v] = [u0 + i * g, v0 + j * g]
-      pos.set([u, far[j * n + i] - (inside(u, v) ? 6 : 0), -v], k)
-    }
-  const ix = []
-  for (let j = 0; j < n - 1; j++)
-    for (let i = 0; i < n - 1; i++) {
-      const at = (x, y) => inside(u0 + (i + x) * g, v0 + (j + y) * g)
-      if (at(0, 0) && at(1, 0) && at(0, 1) && at(1, 1)) continue // the detailed ground is there
-      const a = j * n + i
-      ix.push(a, a + 1, a + n + 1, a, a + n + 1, a + n)
-    }
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  geo.setIndex(ix)
-  geo.computeVertexNormals()
-  return geo
+  return { head, p, height }
 }
 
 export function ground({ head, p }) {
