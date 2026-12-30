@@ -4,6 +4,7 @@ import { Board, flour, FPS, WIPE } from "@/lib/sack/kit";
 import { fit } from "@/lib/sack/layout";
 import type { P } from "@/lib/sack/draw";
 import { score } from "@/lib/sack/score";
+import type { Told } from "@/lib/motion/steps";
 
 export type Phase = "film" | "field" | "rest";
 /** Runs the opening: the film first, then the live character. */
@@ -69,16 +70,18 @@ export class Show {
         Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3.4e6 / (w * h))) *
         this.quality;
     this.board = new Board(this.canvas, fit(w, h), ratio);
-    this.keeper = new Keeper(this.board, (n, v, p) => score.hit(n, v, p));
+    this.keeper = new Keeper(
+      this.board,
+      (n, v, p) => score.hit(n, v, p),
+      this.still,
+    );
   }
   private rebuild() {
-    const waiting = this.keeper.progress;
+    const going = this.keeper.memo(),
+      progress = this.keeper.progress;
     this.build();
     this.film = this.phase === "rest" ? undefined : new Film(this.board);
-    if (waiting) {
-      this.keeper.wait();
-      this.keeper.progress = waiting;
-    }
+    if (going) this.keeper.resume(going, progress);
     this.drawn = -1;
     this.paint();
   }
@@ -130,8 +133,17 @@ export class Show {
       score.follow(this.at);
     else score.stop();
   }
+  /** Passes on what the form says. With reduced motion every change is one new drawing. */
+  told(e: Told) {
+    this.keeper.told(e);
+    if (this.still && !this.playing) {
+      this.keeper.step();
+      this.keeper.draw();
+    }
+  }
   private sleep() {
     if (this.awake && !this.raf && !(this.still && !this.playing)) {
+      this.keeper.shoot.wake();
       this.last = performance.now();
       this.raf = requestAnimationFrame(this.tick);
       this.sound();

@@ -102,6 +102,25 @@ and that blind is the real page. He lands on the real input.
 
 - A column is one thing on the page. If it does several things one after another they share the column.
 
+## The shoot
+
+While a page is recorded he films it: a roller screen comes down over the letters, he drags a camera in, cranks, and
+pulls the page up on a rope once for each scroll. The picture on the screen is the one the recorder sends after each
+step. The plan is in `design/motion-acts.md`.
+
+- `lib/motion/steps.ts` is what the form tells him. `lib/sack/shoot.ts` decides what he does about it. Steps wait
+  their turn; when one is waiting he works at 1.4 times the speed and drops the walk back to the camera, and when two
+  are waiting everything jumps to where it should be behind a puff of flour.
+- What he does at each step is in `takes.ts`, what he does while a step lasts in `pastimes.ts`, the dead ends in
+  `ends.ts`, the props in `gear.ts`. `gone.ts` is the two pages for a link that leads nowhere.
+- The first picture drops on to the screen out of focus and he turns a knob until it's sharp. After that each
+  picture that comes in sends him to the rope. If he can't get there within a second, the page rolls on by itself.
+- `follow` puts the camera on a board with wheels and he walks it toward the screen.
+- Sent again while a dead end is being cleared, he keeps what's standing and runs back to the screen.
+- `settle()` in `shoot.ts` is the one drawing for each step. Reduced motion, a resize and a tab that was away all
+  use it.
+- The sounds and where they land are in `design/film-sound/shoot-cues.md`.
+
 ## Shoti (`/motion/shoti`)
 
 The first example: how shoti bread is made, in four scenes, with the flour sack doing the work. Scrolling changes

@@ -34,14 +34,27 @@ export const give = (at: number, X: number) =>
   Math.exp(-(((X - at) / 150) ** 2));
 
 /** The field and its button. dip is how deep it is pressed, at is where. */
-export function field(x: Ctx, L: Layout, dip: number, at: number, n: number) {
+export function field(
+  x: Ctx,
+  L: Layout,
+  dip: number,
+  at: number,
+  n: number,
+  lift?: { at: number; by: number },
+) {
   const [bx, by, bw, bh] = L.page.box,
     T: P[] = [],
-    B: P[] = [];
+    B: P[] = [],
+    flat: P[] = [],
+    up = lift && Math.abs(lift.by) > 0.5 ? lift : undefined;
   for (let i = 0; i <= 48; i++) {
     const X = bx + (bw * i) / 48,
       d = dip * give(at, X);
-    T.push([X, by + d]);
+    flat.push([X, by + d]);
+    T.push([
+      X,
+      by + d - (up ? up.by * Math.exp(-(((X - up.at) / 84) ** 2)) : 0),
+    ]);
     B.push([X, by + bh + d * 0.45]);
   }
   const shape = (a: P[], b: P[]) => {
@@ -53,9 +66,11 @@ export function field(x: Ctx, L: Layout, dip: number, at: number, n: number) {
     x.fill();
   };
   x.fillStyle = PAL.cloth;
-  shape(T, B.slice());
+  shape(flat, B.slice());
   x.fillStyle = PAL.ink;
-  shape(T.slice(L.page.cut), B.slice(L.page.cut));
+  shape(flat.slice(L.page.cut), B.slice(L.page.cut));
+  // the edge picked up, and the dark under it
+  if (up) shape(T, flat.slice());
   const s = 9 + (n - (n % 4)),
     end = { from: 1, to: 1 };
   brush(x, T, 5.5, s, end);

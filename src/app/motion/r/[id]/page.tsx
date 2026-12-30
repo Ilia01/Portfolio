@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { Gone } from "@/components/motion/gone";
 import { PageSound } from "@/components/motion/page-sound";
 import { Shared } from "@/components/motion/shared";
 import { has } from "@/lib/motion/shelf";
@@ -21,7 +21,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Recording({ params }: Props) {
   const { id } = await params;
   // when the storage doesn't answer the sheet itself says so
-  if (!(await has(id).catch(() => true))) notFound();
+  if (!(await has(id).catch(() => true)))
+    return (
+      <div className={`ms ${archivo.variable}`}>
+        <Gone kind="expired" />
+      </div>
+    );
   return (
     <div className={`ms ${archivo.variable}`}>
       <header className="ms-top">

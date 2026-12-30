@@ -106,15 +106,7 @@ export function Opening({
   }, []);
   useImperativeHandle(ref, () => ({ replay }), [replay]);
 
-  const told = useCallback((e: Told) => {
-    const k = show.current?.keeper;
-    if (!k) return;
-    if (e.t === "typed") k.typed();
-    else if (e.t === "press") k.press();
-    else if (e.t === "sent") k.wait();
-    else if (e.t === "fail") k.fail();
-    else if (e.t === "step") k.progress = Math.max(k.progress, e.progress);
-  }, []);
+  const told = useCallback((e: Told) => show.current?.told(e), []);
 
   /** Waits for the jump out of frame before the flour covers the page. */
   const done = useCallback(

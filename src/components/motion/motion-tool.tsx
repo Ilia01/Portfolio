@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { score, type SoundName } from "@/lib/sack/score";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fills, FPS, lanesOf, offsetOf, withEdit } from "@/lib/motion/play";
@@ -541,7 +542,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                   </button>
                 ))}
                 {sample === "shoti" && (
-                  <a href="/motion/shoti">Watch it with sound</a>
+                  <Link href="/motion/shoti">Watch it with sound</Link>
                 )}
               </div>
             </div>
@@ -830,8 +831,8 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
             </p>
             <p>
               <b>The easings</b> If a name like power3.out doesn’t tell you
-              much, <a href="/motion/easings">he acts them all out</a> on a page
-              of their own, with the code for GSAP and for CSS.
+              much, <Link href="/motion/easings">he acts them all out</Link> on
+              a page of their own, with the code for GSAP and for CSS.
             </p>
           </div>
         </section>
@@ -845,7 +846,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
             Watch the film again
           </button>
         )}
-        <a href="/motion/easings">Every easing, acted out</a>
+        <Link href="/motion/easings">Every easing, acted out</Link>
         <a href="https://www.iliagoginashvili.com">Back to my portfolio</a>
       </footer>
       <FlourWipe ref={flourAll} className="ms-flour-all" />
