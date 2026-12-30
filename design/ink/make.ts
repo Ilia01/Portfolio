@@ -646,11 +646,6 @@ kit("slip-navy", 160, 60, (s) => [
   { fill: CREAM, pts: inside(160, 60, s) },
   ...frame(160, 60, s, 3.2, NAVY),
 ]);
-kit("dab-navy", 220, 60, (seed) =>
-  slab(false)(seed).map((p) =>
-    "pts" in p ? { ...p, fill: NAVY } : { ...p, ink: NAVY },
-  ),
-);
 // a length of film: holes down both edges, cut off a bit roughly at the ends
 const film = (s: number): Part[] => {
   const r = rng(s + 3),
