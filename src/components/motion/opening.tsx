@@ -12,7 +12,8 @@ import {
 } from "react";
 import { score } from "@/lib/sack/score";
 import type { Sheet } from "@/lib/motion/types";
-import { LinkForm, type FormHandle, type Told } from "./link-form";
+import type { Told } from "@/lib/motion/steps";
+import { LinkForm, type FormHandle } from "./link-form";
 import type { Phase, Show } from "./show";
 
 export type OpeningHandle = { replay: () => void };
@@ -105,15 +106,7 @@ export function Opening({
   }, []);
   useImperativeHandle(ref, () => ({ replay }), [replay]);
 
-  const told = useCallback((e: Told) => {
-    const k = show.current?.keeper;
-    if (!k) return;
-    if (e.t === "typed") k.typed();
-    else if (e.t === "press") k.press();
-    else if (e.t === "wait") k.wait();
-    else if (e.t === "fail") k.fail();
-    else if (e.t === "progress") k.progress = Math.max(k.progress, e.to);
-  }, []);
+  const told = useCallback((e: Told) => show.current?.told(e), []);
 
   /** Waits for the jump out of frame before the flour covers the page. */
   const done = useCallback(

@@ -1,14 +1,15 @@
-import { inbetween, leap, mixPose, pace, Trail } from "./act";
-import { brush, drawPuff, drawSack, REST, type P, type Pose } from "./draw";
-import { clamp, figure, GHOST, io, PAL, RED, twos, type Board } from "./kit";
+import { inbetween, leap, mixPose, Trail } from "./act";
+import { brush, drawPuff, REST, type P, type Pose } from "./draw";
+import { clamp, figure, io, PAL, RED, twos, type Board } from "./kit";
 import { field, paper } from "./page";
 import { setWords, type Soft } from "./soft";
-import { FLOUR } from "./stamp";
 import type { SoundName } from "./score";
+import { Shoot, type Memo } from "./shoot";
+import type { Told } from "../motion/steps";
 
 /** The character after the film: idle on the button, reacting to the pointer and the form. */
 
-type Mood = "idle" | "watch" | "wait" | "sad" | "gone";
+type Mood = "idle" | "watch" | "sad" | "gone";
 type Act = {
   pose: (f: number) => Pose;
   len: number;
@@ -65,10 +66,8 @@ export class Keeper {
   private turn = 0;
   private tilt = 0;
   private tiltTo = 0;
-  private face = -1;
-  private way = -1;
-  private step0 = 0;
-  private pacing = false;
+  readonly shoot: Shoot;
+  private raise = { at: 0, by: 0, to: 0, v: 0 };
   private squash = 0;
   private squashV = 0;
   private dip = SAG;
@@ -78,7 +77,6 @@ export class Keeper {
   private shown: Pose;
   private speed: P = [0, 0];
   private trail = new Trail();
-  private marks: { p: Pose; f: number }[] = [];
   private puff?: { x: number; f: number; s: number };
   private still?: HTMLCanvasElement;
   private spree = 0;
@@ -89,6 +87,7 @@ export class Keeper {
   constructor(
     private board: Board,
     private say: Say = () => {},
+    still = false,
   ) {
     const { page } = board.L;
     this.sc = page.sc;
@@ -99,6 +98,30 @@ export class Keeper {
       w.h.fill(1);
     });
     this.last = this.shown = this.place(REST);
+    this.shoot = new Shoot(
+      board,
+      {
+        words: this.words,
+        say,
+        thud: (size, X, quiet) => {
+          this.x = X / this.sc;
+          if (quiet) return void (this.dipV += 8 * size);
+          this.dipV += 11 * size;
+          this.nudge(size);
+          this.say("thud", 0.8 * size, this.pan());
+          this.shoot.puff(X, 120 * size, this.board.L.page.box[1] + 12);
+        },
+        push: (v) => (this.dipV += v),
+        lift: (at, by) => {
+          this.raise.at = at;
+          this.raise.to = by;
+        },
+      },
+      still,
+    );
+  }
+  private get busy() {
+    return this.shoot.on;
   }
   private get top() {
     return this.board.L.page.box[1] / this.sc;
@@ -158,7 +181,7 @@ export class Keeper {
   over([X, Y]: P) {
     return (
       this.mood !== "gone" &&
-      !this.pacing &&
+      !this.busy &&
       abs(X - this.shown.x * this.sc) < 78 &&
       Y > this.shown.y * this.sc - 215 &&
       Y < this.shown.y * this.sc
@@ -167,12 +190,16 @@ export class Keeper {
   wordAt([X, Y]: P) {
     return this.words.find(
       (w) =>
-        X > w.x - 6 && X < w.end + 6 && Y > w.y - w.cap - 20 && Y < w.y + 24,
+        w.up &&
+        X > w.x - 6 &&
+        X < w.end + 6 &&
+        Y > w.y - w.cap - 20 &&
+        Y < w.y + 24,
     );
   }
 
   poke() {
-    if (this.act || this.mood === "gone" || this.pacing) return;
+    if (this.act || this.mood === "gone" || this.busy) return;
     if (this.mood === "sad") this.mood = "idle";
     const spin = this.spree++ % 3,
       at: P = [this.x, this.top];
@@ -241,6 +268,10 @@ export class Keeper {
 
   /** A key was pressed in the field. */
   typed() {
+    if (this.busy) {
+      if (this.shoot.still && this.shoot.failed) this.return();
+      return;
+    }
     this.home();
     if (!this.act) {
       this.feel("watch");
@@ -252,13 +283,14 @@ export class Keeper {
     this.say("tap", 0.5, this.pan());
   }
   press() {
+    if (this.busy) return;
     this.squashV -= 9;
     this.dipV += 5;
     this.say("tap", 0.9, this.pan());
   }
   /** Back to the button, if he had wandered off. */
   private home() {
-    if (this.act || this.pacing || abs(this.x - this.seat) < 6) return;
+    if (this.act || abs(this.x - this.seat) < 6) return;
     const crouch = 6,
       air = 15;
     this.mood = "idle";
@@ -278,33 +310,56 @@ export class Keeper {
       0.8,
     );
   }
-  wait() {
-    this.act = undefined;
-    this.pacing = true;
-    this.step0 = this.f;
-    this.face = this.way = -1;
-    this.progress = 0.02;
-    this.feel("wait");
+  /** What the form has to say. */
+  told(e: Told) {
+    const s = this.shoot;
+    if (e.t === "typed") this.typed();
+    else if (e.t === "press") this.press();
+    else if (e.t === "sent") {
+      if (s.on) s.reset();
+      this.act = undefined;
+      this.mood = "idle";
+      this.progress = 0.02;
+      s.begin(e.host, this.x);
+    } else if (e.t === "step") {
+      this.progress = max(this.progress, e.progress);
+      s.tell(e.step, e.progress);
+    } else if (e.t === "shot") s.shot(e.image);
+    else if (e.t === "fail") {
+      this.progress = 0;
+      if (e.why === "empty" || e.why === "link" || !s.on) {
+        if (s.on) s.reset();
+        this.act = undefined;
+        this.mood = "idle";
+        s.enter(this.place(REST));
+      }
+      s.fail(e.why);
+      s.finish(() => this.back());
+    }
   }
-  fail() {
-    this.pacing = false;
-    this.marks = [];
-    this.progress = 0;
-    this.act = undefined;
+  /** He has the page to himself again. */
+  private back() {
+    this.x = this.shoot.x;
+    this.shown = this.shoot.shown;
+    this.shoot.reset();
     this.low = this.f;
-    this.feel("sad");
-    this.rest = 130;
-    this.say("flop", 0.8, this.pan());
+    this.mood = "idle";
+    this.cutFrom();
+    this.rest = 50;
   }
-  cancel() {
-    this.pacing = false;
-    this.marks = [];
-    this.progress = 0;
-    this.feel("idle");
+  memo(): Memo | undefined {
+    return this.shoot.memo();
+  }
+  resume(m: Memo, progress: number) {
+    this.progress = progress;
+    this.shoot.resume(m, progress);
   }
   /** Jumps out of the top of the picture. Calls back when he is gone. */
   leave(gone: () => void) {
-    this.pacing = false;
+    if (this.busy) {
+      this.mood = "gone";
+      return this.shoot.leave(gone);
+    }
     const Y = this.top,
       up = this.board.L.view.y0 / this.sc - 60;
     const go = inbetween([
@@ -333,8 +388,7 @@ export class Keeper {
   return() {
     this.mood = "idle";
     this.act = undefined;
-    this.pacing = false;
-    this.marks = [];
+    this.shoot.reset();
     this.progress = 0;
     this.x = this.seat;
     this.last = this.shown = this.place(REST);
@@ -345,7 +399,7 @@ export class Keeper {
   get lively() {
     return (
       !!this.act ||
-      this.pacing ||
+      this.busy ||
       this.blend < 1 ||
       abs(this.squashV) > 0.3 ||
       abs(this.dipV) > 0.3 ||
@@ -359,26 +413,6 @@ export class Keeper {
     const f = this.f,
       breath = sin(f * 0.13);
     if (this.act) return this.act.pose(f - this.act.from);
-    if (this.pacing) {
-      // he turns round at each end, slowing into it
-      const [bx, , bw] = this.board.L.page.box,
-        lo = (bx + 110) / this.sc,
-        hi = (bx + bw - 110) / this.sc;
-      if (this.x < lo) this.way = 1;
-      else if (this.x > hi) this.way = -1;
-      this.face += clamp(this.way - this.face, -0.22, 0.22);
-      this.x += this.face * 4.4;
-      const n = f - this.step0,
-        p = mixPose(
-          pace(n, 22, 24, 1),
-          pace(n, 22, 24, -1),
-          (1 - this.face) / 2,
-        );
-      if (n % 13 === 0) this.marks.push({ p: this.place(p), f });
-      this.marks = this.marks.filter((m) => f - m.f < 28);
-      if (n % 11 === 0) this.say("tap", 0.35, this.pan());
-      return this.place(p);
-    }
     if (this.mood === "sad") {
       // one long sigh, then slow heavy breathing, sinking a little further all the while
       const k = f - this.low,
@@ -437,7 +471,7 @@ export class Keeper {
     this.dipV += (SAG - this.dip) * 0.4 - this.dipV * 0.28;
     this.dip += this.dipV;
     if (this.puff && this.f - this.puff.f > 11) this.puff = undefined;
-    if (!this.act && !this.pacing && --this.rest < 0) {
+    if (!this.act && !this.busy && --this.rest < 0) {
       if (this.mood === "watch") {
         this.feel("idle");
         this.rest = 60;
@@ -462,6 +496,21 @@ export class Keeper {
         this.rest = 150 + (this.f % 90);
       }
     }
+    const up = this.raise;
+    if (up.to >= 0) up.by = up.to;
+    else {
+      // let go, it slaps back down
+      up.v += -up.by * 0.5 - up.v * 0.3;
+      up.by += up.v;
+    }
+    if (this.busy) {
+      this.shoot.step();
+      this.x = this.shoot.x;
+      this.shown = this.shoot.shown;
+      this.speed = this.shoot.speed;
+      this.words.forEach((w) => w.step());
+      return;
+    }
     let p = this.pose();
     if (this.blend < 1) {
       this.blend = min(1, this.blend + 0.2);
@@ -477,16 +526,7 @@ export class Keeper {
         ? [0, 0]
         : [p.x - this.shown.x, p.y - this.shown.y];
     this.shown = p;
-    // words duck to let him through while he paces
-    const X = this.x * this.sc,
-      by = this.board.L.page.box[1];
-    this.words.forEach((w) =>
-      w.step(
-        this.pacing && by - w.y < 130
-          ? { x: X, half: 118, top: 0.46 }
-          : undefined,
-      ),
-    );
+    this.words.forEach((w) => w.step());
   }
 
   draw() {
@@ -503,19 +543,29 @@ export class Keeper {
       c.drawImage(b.canvas, 0, 0);
       this.still = c.canvas;
     } else b.lay(this.still);
-    // the drawings he leaves while he paces lie under the letters
-    for (const m of this.marks) {
-      const age = this.f - m.f;
-      if (age < 5) continue;
-      x.save();
-      x.globalAlpha = 1 - (age / 28) ** 2;
-      x.scale(this.sc, this.sc);
-      drawSack(x, m.p, m.f, GHOST, { line: 0.7, stamp: FLOUR });
-      x.restore();
-    }
     x.fillStyle = PAL.ink;
-    for (const w of this.words) w.draw(x);
-    field(x, L, this.dip, at, 0);
+    // a letter that is lying flat is behind the screen, or under his feet: not worth a line
+    for (const w of this.words)
+      if (w.up || w.h.some((v) => v > 0.06)) w.draw(x);
+    const sink = this.dip / this.sc,
+      shoot = this.shoot,
+      him = () => {
+        if (this.mood === "gone" && !this.act && !this.busy) return;
+        if (this.busy && shoot.hidden) return;
+        const air = this.shown.y < this.top - 1;
+        figure(
+          x,
+          { ...this.shown, y: this.shown.y + (air ? 0 : sink) },
+          this.speed,
+          this.lively ? n : 3 * round(this.f / 9),
+          this.sc,
+        );
+      };
+    if (this.busy) {
+      if (shoot.back) him();
+      shoot.under(x, n);
+    }
+    field(x, L, this.dip, at, 0, this.raise);
     if (this.progress) {
       x.fillStyle = RED;
       const w = bw * clamp(this.progress);
@@ -541,17 +591,11 @@ export class Keeper {
         }),
       );
     }
-    const sink = this.dip / this.sc;
-    if (this.mood !== "gone" || this.act) {
-      const air = this.shown.y < this.top - 1;
-      figure(
-        x,
-        { ...this.shown, y: this.shown.y + (air ? 0 : sink) },
-        this.speed,
-        this.lively ? n : 3 * round(this.f / 9),
-        this.sc,
-      );
-    }
+    if (this.busy) {
+      shoot.mid(x, n);
+      if (!shoot.back) him();
+      shoot.front(x, n);
+    } else him();
     b.grain();
   }
 }

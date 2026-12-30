@@ -8,11 +8,9 @@ import {
   type Ref,
 } from "react";
 import { recordPage, Refusal } from "@/lib/motion/record";
+import type { Told, Why } from "@/lib/motion/steps";
 import type { Sheet } from "@/lib/motion/types";
 
-/** Form events the character reacts to. */
-export type Told =
-  { t: "typed" | "press" | "wait" | "fail" } | { t: "progress"; to: number };
 export type FormHandle = { fill: (text: string) => void };
 
 export function LinkForm({
@@ -41,9 +39,9 @@ export function LinkForm({
     },
   }));
 
-  const refuse = (why: string) => {
-    setNote(why);
-    onTold({ t: "fail" });
+  const refuse = (text: string, why: Why) => {
+    setNote(text);
+    onTold({ t: "fail", why });
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -60,27 +58,31 @@ export function LinkForm({
         typed
           ? "That doesn’t look like a link. It should be something like example.com."
           : "There’s no link in there yet.",
+        typed ? "link" : "empty",
       );
       input.current?.focus({ preventScroll: true });
       return;
     }
     setNote("");
     setBusy("Sending the link");
-    onTold({ t: "wait" });
+    onTold({ t: "sent", host: new URL(full).hostname });
     const { signal } = (run.current = new AbortController());
     try {
       const { sheet, settle } = await recordPage(full, {
         signal,
         onProgress: (message, to) => {
           setBusy(message);
-          onTold({ t: "progress", to });
+          onTold({ t: "step", step: { at: "watch" }, progress: to });
         },
       });
-      if (!sheet.scenes.length)
-        throw new Refusal(
+      if (!sheet.scenes.length) {
+        refuse(
           "Nothing on that page moved while I was recording. If it’s a video or drawn on canvas, I can’t read it.",
+          "still",
         );
-      onTold({ t: "progress", to: 1 });
+        setBusy("");
+        return;
+      }
       await onSheet(sheet);
       settle();
     } catch (err) {
@@ -89,6 +91,7 @@ export function LinkForm({
         err instanceof Refusal
           ? err.message
           : "I couldn’t reach the recorder. Check your connection and try again.",
+        err instanceof Refusal ? "broke" : "offline",
       );
     }
     setBusy("");

@@ -266,6 +266,49 @@ body:has(.ms)::after {
   }
 }
 
+/* a page with nothing on it but him: a recording that has run out, an address that was never there */
+.gone {
+  position: relative;
+  height: 100svh;
+  min-height: 420px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.gone > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.gone-text {
+  position: relative;
+  max-width: 620px;
+  padding: clamp(64px, 11svh, 120px) var(--edge) 0;
+}
+.gone-text h1 {
+  font: 800 clamp(44px, 9.5vw, 104px) / 0.92 var(--display);
+  text-wrap: balance;
+}
+.gone-text p {
+  margin-top: 18px;
+  max-width: 30em;
+  font-size: clamp(16px, 1.5vw, 20px);
+  line-height: 1.4;
+}
+.gone-text a {
+  display: inline-block;
+  margin-top: 18px;
+  padding: 9px 0;
+  font: 800 clamp(20px, 3vw, 27px) / 1 var(--display);
+  background: linear-gradient(var(--ink), var(--ink)) 0 calc(100% - 3px) / 100%
+    2.5px no-repeat;
+}
+.gone-text a:hover {
+  background-color: var(--ink);
+  color: var(--slip);
+  box-shadow: 0 0 0 8px var(--ink);
+}
+
 /* flour transition */
 .ms-flour {
   display: none;
