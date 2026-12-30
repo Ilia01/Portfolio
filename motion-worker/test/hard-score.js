@@ -183,6 +183,7 @@ const say = (e) =>
   const t = Date.now(),
     sheet = await toSheet(rec, async (n) => n);
   console.log(`recorded in ${rec.ms} ms, worked out in ${Date.now() - t} ms`);
+  // GSAP's `each` of 0.07 from the center puts 0.14 between one pair and the next
   const all = sheet.scenes.flatMap((c) => c.motions);
   let bad = 0;
   for (const [sel, [start, dur, ease, props, more = {}]] of Object.entries(
@@ -232,6 +233,11 @@ const say = (e) =>
     }
     if (wrong.length) bad++;
     console.log(wrong.length ? "WRONG" : "ok   ", sel, wrong.join(", "));
+  }
+  const deep = sheet.scenes[0].layers.map((l) => l.deep).filter(Boolean);
+  if (String(deep) !== "600") {
+    bad++;
+    console.log("WRONG perspective", deep);
   }
   const extra = all.filter((m) => !(m.selector in truth));
   if (extra.length) {

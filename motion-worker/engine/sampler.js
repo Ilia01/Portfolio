@@ -219,7 +219,16 @@
     }
     if (s.rotate !== "none")
       v.rotate = near(v.rotate + (parseFloat(s.rotate) || 0), m.v.rotate);
-    if (t && t.m34) o.deep = Math.round(-t.m33 / t.m34) || undefined;
+    if (t && !t.is2D) {
+      // the last row is the third one divided by the distance, whichever way it's turned
+      const w = Math.hypot(t.m14, t.m24, t.m34);
+      // GSAP lets the distance itself shrink to nothing on the way, so what it began with counts
+      if (w > 1e-5)
+        o.deep = Math.max(
+          o.deep ?? 0,
+          Math.round(Math.hypot(t.m13, t.m23, t.m33) / w),
+        );
+    }
     for (const k in v) if (v[k] !== undefined) P(k, v[k]);
 
     if (o.e instanceof SVGElement && s.strokeDasharray !== "none") {
@@ -281,8 +290,8 @@
       P("radius", parseFloat(s.borderTopLeftRadius) || 0);
       P("spacing", parseFloat(s.letterSpacing) || 0);
       // sizes change with everything around them, only what a script sets counts
-      if (o.e.style.width) P("width", parseFloat(s.width) || 0);
-      if (o.e.style.height) P("height", parseFloat(s.height) || 0);
+      if (o.sized || o.e.style.width) P("width", parseFloat(s.width) || 0);
+      if (o.sized || o.e.style.height) P("height", parseFloat(s.height) || 0);
     }
     m.f = f;
     return m.moved;
@@ -298,6 +307,9 @@
     touched.forEach(heat);
     touched.clear();
     __clock.targets().forEach(heat);
+    if (n % 10 === 1)
+      for (const e of __clock.sized())
+        if (ids.has(e)) els[ids.get(e)].sized = true;
     const all = everything;
     everything = false;
     els.forEach((o, i) => {

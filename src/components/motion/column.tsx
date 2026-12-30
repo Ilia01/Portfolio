@@ -2,8 +2,8 @@
 
 import { memo, useRef } from "react";
 import { easeFn } from "@/lib/motion/ease";
-import { FPS, RAW_HZ, offsetOf } from "@/lib/motion/play";
-import type { Edit, Layer, Motion, Prop } from "@/lib/motion/types";
+import { FPS, RAW_HZ, loopOf, offsetOf, runAt } from "@/lib/motion/play";
+import type { Edit, Layer, Motion, Plain } from "@/lib/motion/types";
 
 type Props = {
   motion: Motion;
@@ -16,6 +16,8 @@ type Props = {
   /** seconds where the next move in the same column begins, and whether one came before */
   until?: number;
   later?: boolean;
+  /** how a place on the sheet is said out loud */
+  say: (t: number) => string;
   onSelect: () => void;
   onEdit: (e: Edit) => void;
 };
@@ -27,8 +29,10 @@ export function progressAt(
   t: number,
 ): number {
   if (m.kind === "tween")
-    return easeFn(m.ease)((t - m.start) / Math.max(m.dur, 0.001));
-  const p = Object.keys(m.members[0].props)[0] as Prop;
+    return easeFn(m.ease)(
+      runAt({ start: m.start, dur: m.dur, loop: loopOf(m) }, t),
+    );
+  const p = Object.keys(m.members[0].props)[0] as Plain;
   const r = layer?.raw?.[p];
   if (!r?.length) return 0;
   const lo = Math.min(...r);
@@ -52,6 +56,7 @@ export const Column = memo(function Column({
   selected,
   until,
   later,
+  say,
   onSelect,
   onEdit,
 }: Props) {
@@ -69,7 +74,12 @@ export const Column = memo(function Column({
   const dots = (mm: Motion, offset: number, cls: string) => {
     const whole = mm.loop && !tween;
     const from = whole ? 0 : mm.start + offset;
-    const to = whole ? rows / FPS : from + mm.dur;
+    // a loop goes on down the sheet, for as many rounds as it has
+    const loop = loopOf(mm);
+    const to =
+      whole || (loop && !loop.times)
+        ? rows / FPS
+        : from + (loop ? loop.period * loop.times! : mm.dur);
     const out = [];
     for (
       let f = Math.max(0, Math.ceil(from * FPS - 0.001));
@@ -80,6 +90,7 @@ export const Column = memo(function Column({
         <circle
           key={f}
           className={cls}
+          data-again={(loop && f / FPS > from + mm.dur) || undefined}
           cx={
             +xFor(
               progressAt(mm, layer, f / FPS - (tween ? offset : 0)),
@@ -94,16 +105,21 @@ export const Column = memo(function Column({
   };
   /** the line it rests on before and after it moves */
   const holds = (mm: Motion, offset: number, cls: string) => {
-    if (!tween && mm.loop) return null;
+    if (mm.loop && (!tween || !loopOf(mm)?.times)) {
+      if (!tween || later) return null;
+      const a = mm.start + offset;
+      return <path className={cls} d={`M${xFor(0, w)},0V${a * scale}`} />;
+    }
     const a = mm.start + offset;
-    const b = a + mm.dur;
+    const loop = loopOf(mm);
+    const b = a + (loop ? loop.period * loop.times! : mm.dur);
     const x = (t: number, p: number) =>
       xFor(tween ? p : progressAt(mm, layer, t), w).toFixed(1);
     const rest = until === undefined ? h : Math.max(b, until) * scale;
     return (
       <path
         className={cls}
-        d={`${later ? "" : `M${x(a, 0)},0V${Math.max(0, a * scale)}`}M${x(b, 1)},${Math.min(h, b * scale)}V${rest}`}
+        d={`${later ? "" : `M${x(a, 0)},0V${Math.max(0, a * scale)}`}M${x(b, loop?.yoyo ? 0 : 1)},${Math.min(h, b * scale)}V${rest}`}
       />
     );
   };
@@ -194,7 +210,7 @@ export const Column = memo(function Column({
                 aria-valuemin={0}
                 aria-valuemax={max}
                 aria-valuenow={now}
-                aria-valuetext={`${now} seconds`}
+                aria-valuetext={say(now)}
                 style={{
                   top: (which === "start" ? m.start : m.start + m.dur) * scale,
                 }}

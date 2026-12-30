@@ -210,7 +210,7 @@ function staggers(moves, layerOf) {
 }
 
 /** The shortest selector that picks these layers and nothing else, or as little else as possible. */
-function selector(members, layerOf) {
+function selector(members, layerOf, places) {
   const want = new Set(members),
     first = layerOf.get(members[0]);
   let best = [Infinity, first.path];
@@ -219,6 +219,11 @@ function selector(members, layerOf) {
     const extra = ids.filter((i) => !want.has(i)).length;
     if (extra < best[0]) best = [extra, sel];
     if (!extra) break;
+  }
+  if (best[0] && members.length < 5) {
+    // name them one by one
+    const each = members.map((i) => places[i]?.[0]?.own && places[i][0].name);
+    if (each.every(Boolean)) return { selector: each.join(", ") };
   }
   return { selector: best[1], extra: best[0] || undefined };
 }
@@ -468,6 +473,7 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
         ].map(r3),
         clip: l.clip && [l.clip.x, l.clip.y, l.clip.r, l.clip.b].map(r3),
         origin: l.origin.map(r3),
+        box: l.box?.map(r3),
         wipe: l.wipe,
         deep: rec.els[l.i].deep,
         init: {},
@@ -570,6 +576,7 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
         ...selector(
           g.members.map((m) => m.i),
           by,
+          rec.places || {},
         ),
         kind: g.kind === "tween" ? "tween" : "raw",
         loop: g.loop && {

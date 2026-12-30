@@ -178,6 +178,9 @@ module.exports.pick = ({ f0, f1, max, swept }) => {
       rect: b,
       clip,
       origin,
+      box: props.some((p) => /^(clip|width|height)$/.test(p))
+        ? [own.left, own.top, own.width, own.height]
+        : undefined,
       text: text.slice(0, 60),
       tag: e.tagName.toLowerCase(),
       cls: e.getAttribute("class") || "",

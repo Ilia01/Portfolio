@@ -2,7 +2,7 @@
 
 import { score, type SoundName } from "@/lib/sack/score";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fills, FPS, lanesOf, withEdit } from "@/lib/motion/play";
+import { fills, FPS, lanesOf, offsetOf, withEdit } from "@/lib/motion/play";
 import { fromHash, toHash } from "@/lib/motion/hash";
 import type { Recorded } from "@/lib/motion/record";
 import type { Edit, Edits, Motion, Scene, Sheet } from "@/lib/motion/types";
@@ -41,7 +41,7 @@ const furthest = (s: Scene) =>
       if (fills(l, s)) return best;
       const p = m.members[0].props;
       const d = (k: "x" | "y" | "rotate") =>
-        Math.abs((p[k]?.[1] ?? 0) - (p[k]?.[0] ?? 0));
+        Math.abs(Number(p[k]?.[1] ?? 0) - Number(p[k]?.[0] ?? 0));
       const [, , w, h] = l.rect;
       const score =
         (d("x") * 2 + d("y") + d("rotate") * 4) *
@@ -52,6 +52,28 @@ const furthest = (s: Scene) =>
   )[0]?.id ?? "";
 
 const home = "https://motion.iliagoginashvili.com";
+/** What a place on the sheet is called: seconds, or how far down the page. */
+const say = (s: Scene, t: number) =>
+  s.by === "scroll"
+    ? `${Math.round(s.from! + t * s.pace!)} px`
+    : `${t.toFixed(2)} s`;
+const nameOf = (s: Scene) =>
+  s.by === "scroll"
+    ? `${s.from} to ${Math.round(s.from! + s.length * s.pace!)} px`
+    : s.y === 0
+      ? "Top"
+      : `${s.y} px`;
+/** The numbers down the side: frames, or px in a scene the scroll drives. */
+const rowName = (s: Scene, f: number) =>
+  s.by === "scroll"
+    ? f % 4
+      ? ""
+      : `${Math.round(s.from! + (f / FPS) * s.pace!)}${f % FPS ? "" : " px"}`
+    : f % FPS === 0
+      ? `${f / FPS} s`
+      : f % 2 === 0
+        ? f
+        : "";
 /** height of one frame on the sheet, in pixels */
 const row = 20;
 
@@ -84,10 +106,15 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     ...motions
       .filter((m) => m.kind === "tween")
       .map(
-        (m) => m.start + m.dur + (m.step ?? 0) * (m.members.length - 1) + 0.1,
+        (m) =>
+          m.start +
+          m.dur +
+          Math.max(...m.members.map((_, i) => offsetOf(m, i))) +
+          0.1,
       ),
   );
   const rows = Math.ceil(longest * FPS);
+  const sayHere = useCallback((t: number) => say(scene, t), [scene]);
   const at = Math.max(
     0,
     motions.findIndex((m) => m.id === selectedId),
@@ -161,7 +188,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     s.heard = t;
     if (line.current)
       line.current.style.transform = `translateY(${t * FPS * row}px)`;
-    if (clock.current) clock.current.textContent = `${t.toFixed(2)} s`;
+    if (clock.current) clock.current.textContent = say(scene, t);
     const kids = marks.current?.children;
     if (kids)
       lanes.forEach((lane, i) => {
@@ -517,21 +544,30 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
               </div>
             </div>
           )}
-          <div className="ms-cell ms-scenes">
-            <span>Scrolled to</span>
-            <div role="group" aria-label="Scrolled to">
-              {sheet.scenes.map((s, i) => (
-                <button
-                  key={s.y}
-                  type="button"
-                  aria-pressed={i === index}
-                  onClick={() => pickScene(i)}
-                >
-                  {s.y === 0 ? "Top" : `${s.y} px`}
-                </button>
-              ))}
-            </div>
-          </div>
+          {(["Scrolled to", "While scrolling"] as const).map((group, by) => {
+            const mine = sheet.scenes
+              .map((s, i) => [s, i] as const)
+              .filter(([s]) => (s.by === "scroll") === !!by);
+            return (
+              mine.length > 0 && (
+                <div className="ms-cell ms-scenes" key={group}>
+                  <span>{group}</span>
+                  <div role="group" aria-label={group}>
+                    {mine.map(([s, i]) => (
+                      <button
+                        key={i}
+                        type="button"
+                        aria-pressed={i === index}
+                        onClick={() => pickScene(i)}
+                      >
+                        {nameOf(s)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            );
+          })}
         </section>
 
         <div className="ms-desk" ref={desk}>
@@ -562,8 +598,11 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
               >
                 {playing ? "Stop" : "Play"}
               </button>
-              <output ref={clock} aria-label="Time">
-                0.00 s
+              <output
+                ref={clock}
+                aria-label={scene.by === "scroll" ? "Scrolled to" : "Time"}
+              >
+                {say(scene, 0)}
               </output>
               <div role="group" aria-label="Speed">
                 {SPEEDS.map((v) => (
@@ -601,6 +640,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                 motion={selected}
                 original={scene.motions[at]}
                 all={motions}
+                scene={scene}
                 nth={
                   lanes[laneAt].length > 1
                     ? [lanes[laneAt].indexOf(at) + 1, lanes[laneAt].length]
@@ -614,7 +654,9 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
 
           <section className="ms-sheet" aria-label="Exposure sheet">
             <div className="ms-heads">
-              <div className="ms-gutter">Frame</div>
+              <div className="ms-gutter">
+                {scene.by === "scroll" ? "Scroll" : "Frame"}
+              </div>
               <div className="ms-heads-clip">
                 <div
                   ref={heads}
@@ -670,7 +712,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
               <div className="ms-gutter ms-frames" aria-hidden="true">
                 {Array.from({ length: rows }, (_, f) => (
                   <i key={f} data-second={f % FPS === 0 || undefined}>
-                    {f % FPS === 0 ? `${f / FPS} s` : f % 2 === 0 ? f : ""}
+                    {rowName(scene, f)}
                   </i>
                 ))}
                 <Drawings move={move} rows={rows} row={row} />
@@ -733,6 +775,7 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                               ? motions[lane[k + 1]].start
                               : undefined
                           }
+                          say={sayHere}
                           onSelect={() => setSelected(motions[n].id)}
                           onEdit={(e) => edit(motions[n].id, e)}
                         />

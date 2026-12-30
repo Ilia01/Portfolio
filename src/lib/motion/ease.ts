@@ -93,6 +93,41 @@ const spring =
     );
   };
 
+/** Slope at every point of a path, the way a smooth line through them would have it. */
+const slopes = (p: number[]) => {
+  const n = p.length / 2;
+  return Array.from({ length: n }, (_, i) => {
+    const a = Math.max(0, i - 1),
+      b = Math.min(n - 1, i + 1);
+    return (p[2 * b + 1] - p[2 * a + 1]) / (p[2 * b] - p[2 * a] || 1);
+  });
+};
+export function through(p: number[]): Fn {
+  const n = p.length / 2,
+    m = slopes(p);
+  return (x) => {
+    if (x <= p[0]) return p[1];
+    if (x >= p[2 * n - 2]) return p[2 * n - 1];
+    let i = 0;
+    while (x > p[2 * i + 2]) i++;
+    const h = p[2 * i + 2] - p[2 * i],
+      t = (x - p[2 * i]) / h,
+      t2 = t * t,
+      t3 = t2 * t;
+    return (
+      (2 * t3 - 3 * t2 + 1) * p[2 * i + 1] +
+      (t3 - 2 * t2 + t) * h * m[i] +
+      (3 * t2 - 2 * t3) * p[2 * i + 3] +
+      (t3 - t2) * h * m[i + 1]
+    );
+  };
+}
+/** GSAP counts the places it rests in, so steps(8) changes 8 times and holds the last one too. */
+const steps =
+  (n: number): Fn =>
+  (x) =>
+    Math.min(n, Math.floor(x * (n + 1) + 1e-6)) / n;
+
 const cache = new Map<string, Fn>();
 export function easeFn(e: Ease | undefined): Fn {
   if (!e) return NAMED.none;
@@ -110,14 +145,18 @@ export function easeFn(e: Ease | undefined): Fn {
               ]
             : e.t === "elastic"
               ? elastic(e.a, e.p)
-              : spring(e.w, e.z);
+              : e.t === "spring"
+                ? spring(e.w, e.z)
+                : e.t === "steps"
+                  ? steps(e.n)
+                  : through(e.p);
     f = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : raw(x));
     cache.set(key, f);
   }
   return f;
 }
 
-const n = (v: number) => String(+v.toFixed(2));
+const n = (v: number, d = 2) => String(+v.toFixed(d));
 
 export function easeLabel(e: Ease | undefined, dur = 1): string {
   if (!e) return "irregular";
@@ -125,13 +164,17 @@ export function easeLabel(e: Ease | undefined, dur = 1): string {
     case "named":
       return e.n;
     case "bezier":
-      return `cubic-bezier(${e.p.map(n).join(", ")})`;
+      return `cubic-bezier(${e.p.map((v) => n(v, 3)).join(", ")})`;
     case "back":
       return `back.${e.m}(${n(e.s)})`;
     case "elastic":
       return `elastic.out(${n(e.a)}, ${n(e.p)})`;
     case "spring":
       return `spring(${Math.round((e.w / dur) ** 2)}, ${n((2 * e.z * e.w) / dur)})`;
+    case "steps":
+      return `steps(${e.n})`;
+    case "path":
+      return "its own curve";
   }
 }
 
@@ -141,13 +184,26 @@ export function easeForGsap(e: Ease | undefined): {
   path?: string;
 } {
   if (!e) return { ease: "none" };
-  if (e.t === "named" || e.t === "back") return { ease: easeLabel(e) };
+  if (e.t === "named" || e.t === "back" || e.t === "steps")
+    return { ease: easeLabel(e) };
   if (e.t === "elastic") return { ease: `elastic.out(${n(e.a)},${n(e.p)})` };
   if (e.t === "bezier")
     return {
       ease: "",
-      path: `M0,0 C${n(e.p[0])},${n(e.p[1])} ${n(e.p[2])},${n(e.p[3])} 1,1`,
+      path: `M0,0 C${n(e.p[0], 3)},${n(e.p[1], 3)} ${n(e.p[2], 3)},${n(e.p[3], 3)} 1,1`,
     };
+  if (e.t === "path") {
+    const { p } = e,
+      m = slopes(p),
+      at = (x: number, y: number) => `${n(x, 3)},${n(y, 3)}`;
+    let d = `M${at(p[0], p[1])}`;
+    for (let i = 0; i < m.length - 1; i++) {
+      const [x, y, u, v] = p.slice(2 * i, 2 * i + 4),
+        h = (u - x) / 3;
+      d += ` C${at(x + h, y + m[i] * h)} ${at(u - h, v - m[i + 1] * h)} ${at(u, v)}`;
+    }
+    return { ease: "", path: d };
+  }
   const f = easeFn(e);
   const pts = Array.from(
     { length: 41 },

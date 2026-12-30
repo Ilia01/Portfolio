@@ -38,6 +38,7 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<number, HTMLDivElement>());
+  const cuts = useRef(new Map<number, HTMLDivElement>());
   const cels = useRef(new Map<number, (t: number) => void>());
   const time = useRef(0);
   const tracks = useMemo(() => tracksFor(scene, edits), [scene, edits]);
@@ -52,6 +53,9 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
       el.style.transform = s.transform;
       el.style.opacity = s.opacity;
       el.style.clipPath = s.clipPath;
+      el.style.filter = s.filter;
+      const cut = cuts.current.get(l.id);
+      if (cut) cut.style.clipPath = s.shape;
     }
   };
   useImperativeHandle(ref, () => ({ seek: paint }));
@@ -90,19 +94,27 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
         }}
         style={{ transformOrigin: `${l.origin[0]}px ${l.origin[1]}px` }}
       >
-        {l.cels ? (
-          <Cel
-            layer={l}
-            hold={(show) => {
-              cels.current.set(l.id, show);
-              show(time.current);
-              return () => void cels.current.delete(l.id);
-            }}
-          />
-        ) : (
-          <Photo layer={l} />
-        )}
-        {kids(l.id).map(draw)}
+        <Cut
+          layer={l}
+          hold={(el) => {
+            if (el) cuts.current.set(l.id, el);
+            else cuts.current.delete(l.id);
+          }}
+        >
+          {l.cels ? (
+            <Cel
+              layer={l}
+              hold={(show) => {
+                cels.current.set(l.id, show);
+                show(time.current);
+                return () => void cels.current.delete(l.id);
+              }}
+            />
+          ) : (
+            <Photo layer={l} />
+          )}
+          {kids(l.id).map(draw)}
+        </Cut>
       </div>
     </Masked>
   );
@@ -153,6 +165,36 @@ function Masked({
       }}
     >
       {children}
+    </div>
+  );
+}
+
+/** Holds a layer's own clip-path, which is measured in its own box and not in the page. */
+function Cut({
+  layer: { box },
+  hold,
+  shape,
+  children,
+}: {
+  layer: Layer;
+  hold?: (el: HTMLDivElement | null) => void;
+  shape?: string;
+  children: React.ReactNode;
+}) {
+  if (!box) return children;
+  const [left, top, width, height] = box;
+  return (
+    <div
+      className="ms-layer"
+      ref={hold}
+      style={{ inset: "auto", left, top, width, height, clipPath: shape }}
+    >
+      <div
+        className="ms-layer"
+        style={{ inset: "auto", left: -left, top: -top }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -251,11 +293,14 @@ function Trail({
         style={{
           transform: s.transform,
           clipPath: s.clipPath,
+          filter: s.filter,
           opacity: 0.2,
           transformOrigin: `${layer.origin[0]}px ${layer.origin[1]}px`,
         }}
       >
-        <Photo layer={layer} />
+        <Cut layer={layer} shape={s.shape}>
+          <Photo layer={layer} />
+        </Cut>
         {inside.map((k) => (
           <Cel key={k.id} layer={k} at={start + (n * motion.dur) / count} />
         ))}

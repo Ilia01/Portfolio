@@ -222,6 +222,13 @@
     },
     /** What the browser itself is animating right now. */
     targets: () => [...own.keys()].map((a) => a.effect?.target),
+    /** The ones whose size is being animated. */
+    sized: () =>
+      [...own.keys()]
+        .filter((a) =>
+          a.effect?.getKeyframes?.().some((k) => "width" in k || "height" in k),
+        )
+        .map((a) => a.effect.target),
     breathe: (ms) => new Promise((r) => R.st(r, ms)),
   };
 })();

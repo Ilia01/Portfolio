@@ -1,21 +1,66 @@
 import { easeFn } from "./ease";
-import type { Edits, Layer, Motion, Prop, Scene, Values } from "./types";
+import type {
+  Edits,
+  Filter,
+  Layer,
+  Loop,
+  Motion,
+  Plain,
+  Scene,
+  Value,
+  Values,
+} from "./types";
 
 export const FPS = 24;
 export const RAW_HZ = 30;
 
-export const withEdit = (m: Motion, edits: Edits): Motion =>
-  edits[m.id] ? { ...m, ...edits[m.id] } : m;
+export const loopOf = (m: Motion): Loop | undefined =>
+  typeof m.loop === "object" ? m.loop : undefined;
+
+export function withEdit(m: Motion, edits: Edits): Motion {
+  const e = edits[m.id];
+  if (!e) return m;
+  const loop = loopOf(m);
+  return {
+    ...m,
+    ...e,
+    // a longer move makes for a longer round
+    ...(loop &&
+      e.dur && {
+        loop: {
+          ...loop,
+          period: loop.period + (e.dur - m.dur) * (loop.yoyo ? 2 : 1),
+        },
+      }),
+  };
+}
 
 /** Offset of each member from the start of its motion, honouring an edited stagger. */
 export const offsetOf = (m: Motion, i: number) =>
-  m.step !== undefined ? m.step * i : m.members[i].at;
+  m.step !== undefined ? m.step * (m.members[i].k ?? i) : m.members[i].at;
 
-type Span = {
-  start: number;
-  dur: number;
-  from: number;
-  to: number;
+type Turn = { start: number; dur: number; loop?: Loop };
+/** When the round that's going on at t began. */
+const begun = ({ start, loop }: Turn, t: number) =>
+  loop && t > start
+    ? start +
+      Math.min(
+        Math.floor((t - start) / loop.period + 1e-6),
+        (loop.times ?? Infinity) - 1,
+      ) *
+        loop.period
+    : start;
+/** How far through its duration it is at t, back down again for a yoyo. */
+export function runAt(m: Turn, t: number) {
+  const x = (t - begun(m, t)) / Math.max(m.dur, 0.001);
+  if (!m.loop?.yoyo) return x;
+  const back = 1 + (m.loop.wait ?? 0) / Math.max(m.dur, 0.001);
+  return x <= back ? Math.min(1, x) : 1 - (x - back);
+}
+
+type Span = Turn & {
+  from: number[];
+  to: number[];
   f: (x: number) => number;
 };
 /** Columns of the sheet: one per element, or more when it does several things at once. */
@@ -26,11 +71,14 @@ export function lanesOf(motions: Motion[]): number[][] {
       lanes = groups.get(key) ?? [];
     groups.set(key, lanes);
     const endOf = (n: number) =>
-      motions[n].kind === "raw"
+      (motions[n].loop && !loopOf(motions[n])?.times) ||
+      (motions[n].kind === "raw" && !motions[n].keys)
         ? Infinity
         : motions[n].start +
           motions[n].dur +
-          offsetOf(motions[n], motions[n].members.length - 1);
+          Math.max(
+            ...motions[n].members.map((_, i) => offsetOf(motions[n], i)),
+          );
     const lane =
       m.kind === "raw"
         ? undefined
@@ -41,7 +89,10 @@ export function lanesOf(motions: Motion[]): number[][] {
   return [...groups.values()].flat();
 }
 
-export type Tracks = Map<number, Partial<Record<Prop, Span[]>>>;
+type Shown = Plain | "clip";
+export type Tracks = Map<number, Partial<Record<Shown, Span[]>>>;
+/** Colours can't be put on a photo afterwards, so they're only in the code. */
+const isShown = (v: Value): v is number | number[] => typeof v !== "string";
 
 export function buildTracks(scene: Scene, edits: Edits): Tracks {
   const map: Tracks = new Map();
@@ -52,14 +103,16 @@ export function buildTracks(scene: Scene, edits: Edits): Tracks {
     m.members.forEach((member, i) => {
       const entry = map.get(member.layer) ?? {};
       for (const [p, v] of Object.entries(member.props) as [
-        Prop,
-        [number, number],
+        Shown,
+        [Value, Value],
       ][]) {
+        if (!isShown(v[0]) || !isShown(v[1])) continue;
         (entry[p] ??= []).push({
           start: m.start + offsetOf(m, i),
           dur: m.dur,
-          from: v[0],
-          to: v[1],
+          from: [v[0]].flat(),
+          to: [v[1]].flat(),
+          loop: loopOf(m),
           f,
         });
       }
@@ -72,13 +125,17 @@ export function buildTracks(scene: Scene, edits: Edits): Tracks {
   return map;
 }
 
-const along = (spans: Span[], t: number) => {
-  let x = spans[0].from;
+const along = (spans: Span[], t: number): number[] => {
+  let now: Span | undefined,
+    at = -Infinity;
   for (const s of spans)
-    if (t >= s.start)
-      x =
-        s.from + (s.to - s.from) * s.f((t - s.start) / Math.max(s.dur, 0.001));
-  return x;
+    if (t >= s.start && begun(s, t) >= at) {
+      now = s;
+      at = begun(s, t);
+    }
+  if (!now) return spans[0].from;
+  const e = now.f(runAt(now, t));
+  return now.from.map((a, k) => a + (now.to[k] - a) * e);
 };
 
 const untouched = new WeakMap<Tracks, Tracks>();
@@ -92,9 +149,10 @@ export function tracksFor(scene: Scene, edits: Edits): Tracks {
 export function valuesAt(layer: Layer, tracks: Tracks, t: number): Values {
   const v: Values = {};
   const mine = tracks.get(layer.id);
-  for (const p of Object.keys(layer.end) as Prop[]) {
+  for (const p of Object.keys(layer.end) as Shown[]) {
     const spans = mine?.[p];
-    if (layer.raw?.[p]?.length) {
+    if (p === "clip") v.clip = spans?.length ? along(spans, t) : layer.end.clip;
+    else if (layer.raw?.[p]?.length) {
       const r = layer.raw[p];
       const i = Math.min(t * RAW_HZ, r.length - 1);
       const a = Math.floor(i);
@@ -102,8 +160,8 @@ export function valuesAt(layer: Layer, tracks: Tracks, t: number): Values {
       v[p] = r[a] + (r[b] - r[a]) * (i - a);
       // edits move it away from the recorded path by as much as they changed the move
       const was = untouched.get(tracks)?.get(layer.id)?.[p];
-      if (spans?.length && was) v[p]! += along(spans, t) - along(was, t);
-    } else if (spans?.length) v[p] = along(spans, t);
+      if (spans?.length && was) v[p]! += along(spans, t)[0] - along(was, t)[0];
+    } else if (spans?.length) v[p] = along(spans, t)[0];
     else v[p] = layer.end[p];
   }
   return v;
@@ -113,22 +171,55 @@ export function valuesAt(layer: Layer, tracks: Tracks, t: number): Values {
 export const fills = ({ rect: [, , w, h] }: Layer, s: Scene) =>
   w * h > s.width * s.height * 0.7;
 
+const FILTERS: Record<Filter, string> = {
+  blur: "px",
+  brightness: "",
+  contrast: "",
+  saturate: "",
+  grayscale: "",
+  sepia: "",
+  invert: "",
+  "hue-rotate": "deg",
+};
+export const isFilter = (p: string): p is Filter => p in FILTERS;
+export const filterOf = (v: Partial<Record<Filter, number>>, d = 2) =>
+  (Object.keys(FILTERS) as Filter[])
+    .filter((p) => v[p] !== undefined)
+    .map((p) => `${p}(${+v[p]!.toFixed(d)}${FILTERS[p]})`)
+    .join(" ");
+/** Puts the numbers back into a clip-path. */
+export const shapeOf = (shape: string, v: number[], d = 2) => {
+  let i = 0;
+  return shape.replace(/#/g, () => String(+(v[i++] ?? 0).toFixed(d)));
+};
+
 /** The layer was photographed at rest, so every value is applied relative to where it ended up. */
 export function styleAt(layer: Layer, v: Values) {
-  const d = (p: Prop) => (v[p] ?? 0) - (layer.end[p] ?? 0);
-  const k = (p: Prop) => (v[p] ?? 1) / (layer.end[p] || 1);
+  const d = (p: Plain) => (v[p] ?? 0) - (layer.end[p] ?? 0);
+  const k = (p: Plain) => (v[p] ?? 1) / (layer.end[p] || 1);
+  const turn = (name: string, p: Plain) =>
+    layer.end[p] === undefined ? "" : ` ${name}(${d(p).toFixed(3)}deg)`;
   const [x, y, w, h] = layer.rect;
   const drawn =
     layer.wipe && layer.end.dash
       ? Math.min(1, Math.max(0, (v.dash ?? 0) / layer.end.dash))
       : 1;
+  const box = layer.box;
+  let shape = "";
+  if (box && v.clip && layer.shape) shape = shapeOf(layer.shape, v.clip);
+  // it was photographed at its last size, so a smaller one is that with less of it showing
+  else if (box && (v.width !== undefined || v.height !== undefined))
+    shape = `inset(0 ${Math.max(0, -d("width")).toFixed(1)}px ${Math.max(0, -d("height")).toFixed(1)}px 0)`;
   return {
-    transform: `translate(${d("x").toFixed(2)}px, ${d("y").toFixed(2)}px) rotate(${d("rotate").toFixed(3)}deg) scale(${k("scaleX").toFixed(4)}, ${k("scaleY").toFixed(4)})`,
+    transform: `${layer.deep ? `perspective(${layer.deep}px) ` : ""}translate3d(${d("x").toFixed(2)}px, ${d("y").toFixed(2)}px, ${layer.deep ? d("z").toFixed(2) : 0}px) rotate(${d("rotate").toFixed(3)}deg)${turn("rotateY", "rotateY")}${turn("rotateX", "rotateX")}${turn("skewX", "skewX")}${turn("skewY", "skewY")} scale(${k("scaleX").toFixed(4)}, ${k("scaleY").toFixed(4)})`,
     opacity: String(
       layer.end.opacity === undefined
         ? 1
         : Math.min(1, Math.max(0, k("opacity"))),
     ),
+    filter: filterOf(v),
+    /** in its own box rather than the whole page */
+    shape,
     clipPath: layer.wipe
       ? `inset(${[
           y + (layer.wipe === "up" ? h * (1 - drawn) : 0),
@@ -151,11 +242,15 @@ const px = (v: number) => `${Math.round(Math.abs(v))} px`;
 export function describe(m: Motion): string {
   const p = m.members[0].props;
   const out: string[] = [];
-  const delta = (k: Prop) => (p[k] ? p[k][1] - p[k][0] : 0);
+  const pair = (k: Plain) => p[k] as [number, number] | undefined;
+  const delta = (k: Plain) => (pair(k) ? pair(k)![1] - pair(k)![0] : 0);
+  const loop = loopOf(m);
   if (m.kind === "raw")
     return m.loop
       ? "Keeps going for as long as the page is open."
-      : "No easing I know fits this one, so it plays exactly as recorded.";
+      : m.keys
+        ? "Goes out and comes back to where it was. No easing does that, so it’s copied point by point."
+        : "No easing I know fits this one, so it plays exactly as recorded.";
   const way: string[] = [];
   if (Math.abs(delta("y")) >= 0.5)
     way.push(`${delta("y") < 0 ? "up" : "down"} ${px(delta("y"))}`);
@@ -164,18 +259,76 @@ export function describe(m: Motion): string {
   if (way.length) out.push(`moves ${way.join(" and ")}`);
   if (Math.abs(delta("rotate")) >= 0.1)
     out.push(`turns ${+Math.abs(delta("rotate")).toFixed(1)}°`);
-  const s = p.scaleX ?? p.scaleY;
+  const flip = Math.max(Math.abs(delta("rotateX")), Math.abs(delta("rotateY")));
+  if (flip >= 0.1) out.push(`flips ${+flip.toFixed(1)}°`);
+  if (Math.abs(delta("skewX")) + Math.abs(delta("skewY")) >= 0.1)
+    out.push(delta("x") || delta("y") ? "straightens out" : "leans over");
+  const s = pair("scaleX") ?? pair("scaleY");
   if (s && Math.abs(s[1] - s[0]) > 0.002)
     out.push(
       `${s[1] > s[0] ? "grows" : "shrinks"} from ${Math.round(s[0] * 100)}% to ${Math.round(s[1] * 100)}%`,
     );
+  for (const [k, more, less] of [
+    ["width", "wider", "narrower"],
+    ["height", "taller", "shorter"],
+  ] as const)
+    if (Math.abs(delta(k)) >= 0.5)
+      out.push(`gets ${px(delta(k))} ${delta(k) > 0 ? more : less}`);
+  if (p.blur) out.push(delta("blur") < 0 ? "comes into focus" : "blurs");
   if (p.opacity) out.push(delta("opacity") > 0 ? "fades in" : "fades out");
-  if (p.dash) out.push("gets drawn in");
+  if (p.dash) out.push(delta("dash") > 0 ? "gets drawn in" : "gets wiped away");
+  if (p.clip) out.push("changes its clip-path");
+  const colour = p.background ?? p.color ?? p.fill ?? p.stroke ?? p.border;
+  if (colour) out.push(`goes from ${colour[0]} to ${colour[1]}`);
+  if (p.radius) out.push("changes its corners");
   if (!out.length) return "Hardly moves at all.";
   const text =
     out.length > 1
       ? `${out.slice(0, -1).join(", ")} and ${out.at(-1)}`
       : out[0];
   const n = m.members.length;
-  return `${text[0].toUpperCase()}${text.slice(1)}.${n > 1 ? ` There are ${n} of these, one after another.` : ""}`;
+  return [
+    `${text[0].toUpperCase()}${text.slice(1)}.`,
+    n > 1 &&
+      (m.on?.each
+        ? `There are ${n} of these, each on its own.`
+        : m.step === 0
+          ? `There are ${n} of these, all at once.`
+          : `There are ${n} of these, ${m.from ? { end: "last one first", center: "from the middle out", edges: "from the ends in", custom: "in no order I can name" }[m.from] : "one after another"}.`),
+    loop &&
+      (loop.times
+        ? `Repeats ${loop.times} times.`
+        : loop.yoyo
+          ? "Goes there and back for as long as the page is open."
+          : "Repeats for as long as the page is open."),
+    colour && "The picture above doesn’t show the colour, the code does.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+const placed = (s: string) => {
+  const [edge, at] = s.split(" "),
+    where =
+      { top: "the top", center: "the middle", bottom: "the bottom" }[at] ??
+      `${at} of the way down`;
+  return `the ${edge === "center" ? "middle" : edge} of it is at ${where} of the window`.replace(
+    "way down of the window",
+    "way down the window",
+  );
+};
+/** What sets it off, in words. */
+export function cue(m: Motion, scene: Scene): string {
+  const { on } = m;
+  if (!on) return "";
+  if (scene.by === "scroll") {
+    const y = scene.from! + m.start * scene.pace!;
+    return `Follows the scroll from ${Math.round(y)} px to ${Math.round(y + m.dur * scene.pace!)} px${
+      typeof on.scrub === "number" ? `, ${on.scrub} s behind it` : ""
+    }.${on.pin ? " The page holds still in the meantime." : ""}`;
+  }
+  if (on.each) return `Each one starts when ${placed(on.start!)}.`;
+  if (on.trigger)
+    return `Waits for ${on.trigger}. It goes when ${placed(on.start!)}.`;
+  return `Starts once the page is ${on.y} px down.`;
 }
