@@ -129,6 +129,8 @@ export type Motion = {
   tag?: string;
   /** the element whose shadow root it's in, where a selector for the page doesn't reach */
   host?: string;
+  /** the iframe it's in. What's in there is a page of its own, and this is code for that page */
+  frame?: string;
   /** in a scene of the mouse: it's the thing the mouse is on, or sits inside it */
   within?: "self" | "inside";
   /** nobody saw it before the click: hidden with visibility or display, or not on the page at all */

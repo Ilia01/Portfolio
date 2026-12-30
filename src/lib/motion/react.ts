@@ -554,7 +554,7 @@ ${own ? `      initial="rest"\n      animate={${state} ? "${state}" : "rest"}\n`
         when = `animate={seen ? ${b.end} : undefined}`;
       }
       out.push(
-        `// ${m.host ? `${m.host}, in its shadow root: ` : ""}${m.selector}
+        `// ${m.host ? `${m.host}, in its shadow root: ` : m.frame ? `on the page inside ${m.frame}: ` : ""}${m.selector}
 export function ${name}(${params.length ? `{ ${params.join(", ")}, ${b.still.length ? "style, " : ""}...props }` : b.still.length ? "{ style, ...props }" : "props"}) {
 ${lines.length ? `${lines.join("\n")}\n` : ""}  return (
     <motion.${tagOf(m)}

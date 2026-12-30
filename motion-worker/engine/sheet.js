@@ -165,6 +165,7 @@ function staggers(moves, layerOf) {
       l.tag,
       l.path,
       l.host,
+      l.frame,
       // letters going green are one wave, going white again is the next
       ...Object.entries(m.props)
         .filter(([p]) => COLOURS.test(p))
@@ -703,6 +704,7 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
         ),
         tag: by.get(g.i).tag,
         host: by.get(g.i).host,
+        frame: by.get(g.i).frame,
         within: by.get(g.i).within,
         via: rec.els[g.i].via,
         kind: g.kind === "tween" ? "tween" : "raw",

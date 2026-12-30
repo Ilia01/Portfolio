@@ -270,7 +270,9 @@ export function toStyles(motions: Motion[], scene: Scene): string {
     );
     const notes: string[] = m.host
       ? [`/* this has to go inside ${m.host}, into its shadow root */`]
-      : [];
+      : m.frame
+        ? [`/* this belongs to the page inside ${m.frame} */`]
+        : [];
     if (!scroll && m.on)
       notes.push(
         `/* ${m.on.trigger || m.on.each ? "add .seen once it scrolls into view" : `add .seen once the page is ${m.on.y}px down`} */`,

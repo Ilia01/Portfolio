@@ -23,6 +23,9 @@ const WANT = {
     ["time", "css", 0.3, 0.8, B(0.7, 0, 0.2, 1), { x: [0, 180] }],
     ["time", "x-open", 0.3, 0.8, B(0.7, 0, 0.2, 1), { x: [0, 150] }],
     ["time", "x-closed", 0.3, 0.8, B(0.7, 0, 0.2, 1), { x: [0, 120] }],
+    // the f in an iframe of this page, and one from another address
+    ["time", ".fr", 0.3, 0.9, EASE, { x: [0, 140] }],
+    ["time", ".fr2", 0.3, 0.9, B(0, 0, 0.58, 1), { x: [0, 130] }],
     ["scroll", ".progress", null, null, "none", { scaleX: [0, 1] }],
     ["scroll", ".view", null, null, "none", { y: [100, 0], opacity: [0, 1] }],
     [

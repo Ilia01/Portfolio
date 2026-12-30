@@ -148,6 +148,7 @@ export function toScript(
     const root = m.host
       ? `document.querySelector(${str(m.host)}).shadowRoot`
       : "document";
+    if (m.frame) notes.push(`// this belongs to the page inside ${m.frame}`);
     if (m.host)
       notes.push(
         `// inside ${m.host}. If its shadow root is closed, this has to go in there as well`,

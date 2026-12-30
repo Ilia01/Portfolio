@@ -11,6 +11,9 @@ const here = [__dirname, path.join(process.cwd(), "motion-worker/engine")].find(
 );
 const src = (f) => fs.readFileSync(path.join(here, f), "utf8");
 
+/** elements in the first frame count from here, in the second from twice this */
+const INDOORS = 1e5;
+
 /** Takes the first of these browsers that can really open a page. */
 async function open(browsers, options) {
   for (const [i, one] of browsers.entries()) {
@@ -112,7 +115,53 @@ async function record(
       __clock.seek(0);
       __sample(window.__f++);
     });
-    const run = (n, still) =>
+    // Frames have a page of their own in them, with its own clock. Those keep up with the one around them.
+    const kids = [],
+      met = new Set([p.mainFrame()]);
+    const adopt = async (f) => {
+      for (const frame of p.frames()) {
+        if (met.has(frame) || kids.length >= 4) continue;
+        met.add(frame);
+        try {
+          const el = await frame.frameElement(),
+            box = await el.boundingBox();
+          if (!box || box.width < 60 || box.height < 40) continue;
+          const there = await frame.evaluate((f) => {
+            if (!window.__sample || !document.body) return false;
+            window.__f = f;
+            __clock.seek(0);
+            __sample(window.__f++);
+            return true;
+          }, f);
+          if (there) kids.push({ frame, el });
+        } catch {
+          // gone again already
+        }
+      }
+    };
+    await adopt(0);
+    const run = async (n, still) => {
+      const f = await alone(n, still);
+      await Promise.all(
+        kids.map((kid) =>
+          kid.frame
+            .evaluate(
+              async ([to, dt]) => {
+                while (window.__f < to) {
+                  __clock.step(dt);
+                  await __clock.breathe(0);
+                  __sample(window.__f++);
+                }
+              },
+              [f, 1000 / hz],
+            )
+            .catch(() => kids.splice(kids.indexOf(kid), 1)),
+        ),
+      );
+      await adopt(f);
+      return f;
+    };
+    const alone = (n, still) =>
       p.evaluate(
         async ([n, still, dt, keep, every]) => {
           let quiet = 0,
@@ -261,6 +310,78 @@ async function record(
       l.rect = { x, y, r: x + w, b: y + h };
       return true;
     };
+    /** What moves inside a frame, in the places it has in the window. */
+    const indoors = async (kid, n, f0, f1) => {
+      try {
+        const at = await kid.el.evaluate((e) => {
+          const b = e.getBoundingClientRect(),
+            up = e.closest("[data-mx]");
+          return {
+            x: b.x + e.clientLeft,
+            y: b.y + e.clientTop,
+            width: e.clientWidth,
+            height: e.clientHeight,
+            up: up ? +up.getAttribute("data-mx") : null,
+            path:
+              ["#" + CSS.escape(e.id), "." + [...e.classList].join(".")]
+                .filter((q) => q.length > 1)
+                .find((q) => document.querySelectorAll(q).length === 1) ??
+              (e.getAttribute("src")
+                ? `iframe[src="${e.getAttribute("src")}"]`
+                : "iframe"),
+          };
+        });
+        // whole and in the window, or there's nothing to photograph
+        if (
+          at.width < 60 ||
+          at.x < 0 ||
+          at.y < 0 ||
+          at.x + at.width > width ||
+          at.y + at.height > height
+        )
+          return [];
+        kid.box = at;
+        const list = await kid.frame.evaluate(pick, { f0, f1, max: 12 }),
+          id = (i) => i + n * INDOORS,
+          move = (v) => v && [v[0] + at.x, v[1] + at.y],
+          slide = (b) => ({
+            x: b.x + at.x,
+            r: b.r + at.x,
+            y: b.y + at.y,
+            b: b.b + at.y,
+          }),
+          edge = {
+            x: at.x,
+            y: at.y,
+            r: at.x + at.width,
+            b: at.y + at.height,
+          },
+          cut = (a, b) => ({
+            x: Math.max(a.x, b.x),
+            y: Math.max(a.y, b.y),
+            r: Math.min(a.r, b.r),
+            b: Math.min(a.b, b.b),
+          });
+        return list.map((l) => ({
+          ...l,
+          i: id(l.i),
+          frame: at.path,
+          parent: l.parent === null ? at.up : id(l.parent),
+          rect: slide(l.rect),
+          clip: l.clip ? cut(slide(l.clip), edge) : edge,
+          origin: move(l.origin),
+          pivot: l.pivot && {
+            ...l.pivot,
+            origin: move(l.pivot.origin),
+            rest: move(l.pivot.rest),
+          },
+          box: l.box && [l.box[0] + at.x, l.box[1] + at.y, l.box[2], l.box[3]],
+          ways: l.ways.map(([sel, m]) => [sel, m.map(id)]),
+        }));
+      } catch {
+        return [];
+      }
+    };
     const shoot = async (y, f0, f1, more) => {
       const sc = { y, f0, f1, width, height, layers: [], images: {}, ...more };
       scenes.push(sc);
@@ -276,6 +397,13 @@ async function record(
       delete sc.only;
       delete sc.not;
       if (sc.who && !sc.layers.length) return scenes.pop();
+      const inside = new Map();
+      if (!sc.by && !sc.wheel)
+        for (const [n, kid] of kids.entries())
+          for (const l of await indoors(kid, n + 1, f0, f1)) {
+            inside.set(l.i, kid);
+            sc.layers.push(l);
+          }
       if (keep) {
         sc.drawings = await p.evaluate(
           (ids) => __takeDrawings(ids),
@@ -285,27 +413,39 @@ async function record(
           content: `html.mx-shoot :is(${drawings}){visibility:hidden!important}`,
         });
       }
-      const cls = (c, on) =>
-        p.evaluate(
+      const cls = (c, on, where = p) =>
+        where.evaluate(
           ([c, on]) => document.documentElement.classList.toggle(c, on),
           [c, on],
         );
+      const within = [...new Set(inside.values())];
+      // what moves in there stays out of every picture but its own
+      for (const kid of within) await cls("mx-plate", true, kid.frame);
       await cls("mx-shoot", true);
       await cls("mx-plate", true);
       sc.images.plate = await p.screenshot({ type: "png" });
       await cls("mx-plate", false);
       await cls("mx-solo", true);
       for (const l of sc.layers) {
-        if (await poses(l, sc)) continue;
+        const kid = inside.get(l.i),
+          on = kid?.frame ?? p,
+          i = l.i % INDOORS,
+          view = kid?.box ?? { x: 0, y: 0, width, height };
+        if (kid) {
+          await kid.el.evaluate((e) => e.classList.add("mx-on"));
+          await cls("mx-plate", false, on);
+          await cls("mx-solo", true, on);
+        } else if (await poses(l, sc)) continue;
         // slides the page so that a layer lying past the edge of the screen can be photographed
         const { x, y, r, b: end } = l.rect,
-          past = (a, b, size) => (a < 0 ? -a : b > size ? size - b : 0),
-          wide = r - x > width,
-          tall = end - y > height,
-          dx = wide ? -x : past(x, r, width),
-          dy = tall ? -y : past(y, end, height),
+          past = (a, b, from, size) =>
+            a < from ? from - a : b > from + size ? from + size - b : 0,
+          wide = r - x > view.width,
+          tall = end - y > view.height,
+          dx = wide ? view.x - x : past(x, r, view.x, view.width),
+          dy = tall ? view.y - y : past(y, end, view.y, view.height),
           out = dx !== 0 || dy !== 0;
-        const k = await p.evaluate(
+        const k = await on.evaluate(
           ([i, out, whole]) => {
             const root = document.documentElement,
               { e, pseudo } = __els[i],
@@ -330,7 +470,7 @@ async function record(
             return (e.getBoundingClientRect().x - a.x) / 100 || 1;
           },
           [
-            l.i,
+            i,
             out,
             [
               l.props.includes("clip") && "clip-path",
@@ -341,14 +481,14 @@ async function record(
         // the layer slides along, the part of the window that is photographed stays
         const photo = async (left, top, w, h) => {
           if (out)
-            await p.evaluate(
+            await on.evaluate(
               ([i, x, y]) =>
                 __els[i].e.style.setProperty(
                   "translate",
                   `${x}px ${y}px`,
                   "important",
                 ),
-              [l.i, (dx - left) / k, (dy - top) / k],
+              [i, (dx - left) / k, (dy - top) / k],
             );
           return p.screenshot({
             type: "png",
@@ -362,16 +502,16 @@ async function record(
           const W = Math.round(r - x),
             H = Math.round(end - y),
             parts = [];
-          for (let top = 0; top < H; top += height)
-            for (let left = 0; left < W; left += width)
+          for (let top = 0; top < H; top += view.height)
+            for (let left = 0; left < W; left += view.width)
               parts.push({
                 left,
                 top,
                 input: await photo(
                   left,
                   top,
-                  Math.min(width, W - left),
-                  Math.min(height, H - top),
+                  Math.min(view.width, W - left),
+                  Math.min(view.height, H - top),
                 ),
               });
           sc.images[l.i] = await sharp({
@@ -386,21 +526,31 @@ async function record(
             .png()
             .toBuffer();
         }
-        await p.evaluate((i) => {
+        await on.evaluate((i) => {
           const e = __els[i].e;
           if (window.__was === null) e.removeAttribute("style");
           else e.setAttribute("style", window.__was);
           e.classList.remove("mx-on", "mx-only-before", "mx-only-after");
           document.documentElement.classList.remove("mx-out");
-        }, l.i);
+        }, i);
+        if (kid) {
+          await kid.el.evaluate((e) => e.classList.remove("mx-on"));
+          await cls("mx-solo", false, on);
+          await cls("mx-plate", true, on);
+        }
       }
-      await p.evaluate(() => {
-        document.documentElement.classList.remove("mx-solo", "mx-shoot");
-        __els.forEach((o) => {
-          o.e.removeAttribute("data-mx");
-          o.e.classList.remove("mx-has-before", "mx-has-after");
+      for (const where of [p, ...within.map((kid) => kid.frame)])
+        await where.evaluate(() => {
+          document.documentElement.classList.remove(
+            "mx-solo",
+            "mx-shoot",
+            "mx-plate",
+          );
+          __els.forEach((o) => {
+            o.e.removeAttribute("data-mx");
+            o.e.classList.remove("mx-has-before", "mx-has-after");
+          });
         });
-      });
     };
     onStep({ at: "watch" }, 0.15);
     const gl = await p.evaluate(() =>
@@ -743,6 +893,34 @@ async function record(
     }
     onStep({ at: "timing" }, 0.9);
     const dump = await p.evaluate(() => __dump());
+    // the frames' elements come after the page's own
+    for (const [n, kid] of kids.entries()) {
+      const more = await kid.frame.evaluate(() => __dump()).catch(() => null),
+        first = dump.els.length,
+        id = (i) =>
+          Math.floor(i / INDOORS) === n + 1 ? first + (i % INDOORS) : i;
+      for (const sc of scenes) {
+        sc.layers = sc.layers.filter((l) => more || id(l.i) === l.i);
+        for (const l of sc.layers) {
+          if (sc.images[l.i]) {
+            const picture = sc.images[l.i];
+            delete sc.images[l.i];
+            sc.images[id(l.i)] = picture;
+          }
+          l.i = id(l.i);
+          if (l.parent !== null) l.parent = id(l.parent);
+          if (l.frame) l.ways = l.ways.map(([sel, m]) => [sel, m.map(id)]);
+        }
+      }
+      if (!more) continue;
+      for (const e of more.els)
+        dump.els.push({ ...e, up: e.up < 0 ? -1 : e.up + first });
+      for (const what of ["tracks", "still"])
+        for (const [k, T] of Object.entries(more[what])) {
+          const [i, prop] = k.split("|");
+          dump[what][`${+i + first}|${prop}`] = T;
+        }
+    }
     return {
       url,
       title,

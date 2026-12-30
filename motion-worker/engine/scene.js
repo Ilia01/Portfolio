@@ -381,7 +381,7 @@ module.exports.pick = ({ f0, f1, max, swept, not }) => {
     st.id = "mx-css";
     st.textContent = text(
       (c) => `html.${c}`,
-      "html.mx-solo,html.mx-solo body{background:transparent!important}html.mx-solo.mx-out,html.mx-solo.mx-out *{overflow:visible!important}",
+      "html.mx-solo,html.mx-solo body{background:transparent!important}html.mx-solo iframe.mx-on{background:none!important;border-color:transparent!important;box-shadow:none!important}html.mx-solo.mx-out,html.mx-solo.mx-out *{overflow:visible!important}",
       (q) => `html.mx-solo ${q}`,
     );
     document.head.append(st);

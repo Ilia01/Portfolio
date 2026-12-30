@@ -327,15 +327,17 @@ export function toGsap(
         ? [
             `// GSAP can’t reach ${m.selector.match(/::\w+$/)![0]}, so this needs an element of its own. The CSS code works as it is`,
           ]
-        : m.host
-          ? [
-              `// inside ${m.host}. If its shadow root is closed, this has to go in there as well`,
-            ]
-          : m.extra
+        : m.frame
+          ? [`// this belongs to the page inside ${m.frame}`]
+          : m.host
             ? [
-                `// this also finds ${m.extra} other${m.extra > 1 ? "s" : ""} that didn’t move like this, so narrow it down`,
+                `// inside ${m.host}. If its shadow root is closed, this has to go in there as well`,
               ]
-            : [];
+            : m.extra
+              ? [
+                  `// this also finds ${m.extra} other${m.extra > 1 ? "s" : ""} that didn’t move like this, so narrow it down`,
+                ]
+              : [];
 
   /** Where a scroll starts and ends, moved along when someone changed it. */
   const triggerOf = (m: Motion, pin: boolean): Entry[] => {
