@@ -103,6 +103,8 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     done?: boolean;
   } | null>(null);
 
+  const grabs = useRef(0);
+
   const lanes = useMemo(() => lanesOf(scene.motions), [scene]);
   const colW = narrow
     ? 74
@@ -442,9 +444,8 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
         .matches
     )
       return;
-    setHeld((h) =>
-      which ? { which, key: (h?.key ?? 0) + 1 } : h && { ...h, done: true },
-    );
+    const key = which ? ++grabs.current : 0;
+    setHeld((h) => (which ? { which, key } : h && { ...h, done: true }));
   }, []);
 
   const edit = useCallback(
@@ -920,7 +921,9 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
                     hold={held.which}
                     side={laneAt > lanes.length / 2 ? -1 : 1}
                     done={!!held.done}
-                    onGone={() => setHeld(null)}
+                    onGone={() =>
+                      setHeld((h) => (h?.key === held.key ? null : h))
+                    }
                     x={
                       (laneAt + 0.5) * colW -
                       (scroller.current?.scrollLeft ?? 0)
