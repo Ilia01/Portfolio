@@ -504,6 +504,10 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
     ({ sheet, id }: Recorded) => bring(sheet, "", id),
     [bring],
   );
+  const example = useCallback(async () => {
+    const r = await fetch("/motion/portfolio/sheet.json");
+    if (r.ok) await bring((await r.json()) as Sheet, "portfolio");
+  }, [bring]);
   const openSample = async (slug: string) => {
     if (slug === sample) return;
     const r = await fetch(`/motion/${slug}/sheet.json`);
@@ -610,7 +614,9 @@ export function MotionTool({ first, kept }: { first: Sheet; kept?: string }) {
   return (
     <>
       <main>
-        {!kept && <Opening ref={opening} onSheet={arrive} />}
+        {!kept && (
+          <Opening ref={opening} onSheet={arrive} onExample={example} />
+        )}
 
         <section
           className="ms-slate"

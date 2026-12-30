@@ -239,12 +239,9 @@ body:has(.ms)::after {
   gap: 12px;
   padding: 0 calc(var(--edge) - 8px) 12px;
 }
-/* the clapper's stick comes up over the bottom edge, higher to the right. These stay clear of it */
-.op-controls > :first-child {
-  margin-bottom: calc(1.3vw + 2px);
-}
-.op-controls > .op-end {
-  margin-bottom: calc(5.3vw - 2px);
+/* the clapper's stick comes up over the bottom edge. These stay clear of it */
+.op-controls > * {
+  margin-bottom: calc(2.8vw - 2px);
 }
 .op-controls > * {
   padding: 9px 8px;
@@ -410,14 +407,14 @@ body:has(.ms)::after {
   transform-origin: 0 100%;
 }
 .ms-slate[data-open]::before {
-  rotate: -3deg;
+  rotate: -1.6deg;
 }
 .ms-slate[data-shut]::before {
   animation: clap 0.42s;
 }
 @keyframes clap {
   0% {
-    rotate: -3deg;
+    rotate: -1.6deg;
     animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6);
   }
   45% {
