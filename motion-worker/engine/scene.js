@@ -1,0 +1,145 @@
+// Runs in the page once a scene has settled. Works out which elements moved, and prepares each one
+// to be photographed alone so the interface can replay it with different timing.
+module.exports.pick = ({ f0, f1, max }) => {
+  const moved = new Map();
+  const T = window.__tracks;
+  for (const k in T) {
+    const [i, p] = k.split("|");
+    if (p.startsWith("clip") || p === "dashoffset") continue;
+    const S = T[k];
+    let v0,
+      lo = Infinity,
+      hi = -Infinity;
+    for (const [f, v] of S) {
+      if (f <= f0) v0 = v;
+      else if (f <= f1) {
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+      }
+    }
+    if (hi === -Infinity) continue;
+    if (v0 !== undefined) {
+      lo = Math.min(lo, v0);
+      hi = Math.max(hi, v0);
+    }
+    if (
+      hi - lo >
+      (p === "opacity" ? 0.02 : p.startsWith("scale") ? 0.003 : 0.4)
+    )
+      (moved.get(+i) || moved.set(+i, []).get(+i)).push(p);
+  }
+  const W = innerWidth,
+    H = innerHeight,
+    box = (r) => ({ x: r.left, y: r.top, r: r.right, b: r.bottom }),
+    cut = (a, b) => ({
+      x: Math.max(a.x, b.x),
+      y: Math.max(a.y, b.y),
+      r: Math.min(a.r, b.r),
+      b: Math.min(a.b, b.b),
+    });
+  const cssPath = (e) => {
+    if (e.id) return "#" + CSS.escape(e.id);
+    const c = [...e.classList]
+      .filter((x) => /^[a-z][\w-]*$/i.test(x))
+      .slice(0, 2);
+    const s = c.length ? "." + c.join(".") : e.tagName.toLowerCase();
+    const P = e.parentElement?.closest("[id],[class]");
+    const pc =
+      P &&
+      (P.id
+        ? "#" + CSS.escape(P.id)
+        : [...P.classList].filter((x) => /^[a-z][\w-]*$/i.test(x))[0]);
+    return (pc ? (pc[0] === "#" ? pc : "." + pc) + " " : "") + s;
+  };
+  const out = [];
+  for (const [i, props] of moved) {
+    const e = window.__els[i].e;
+    if (!e.isConnected) continue;
+    const s = getComputedStyle(e);
+    if (s.visibility === "hidden" || s.display === "none" || +s.opacity < 0.02)
+      continue;
+    const own = e.getBoundingClientRect();
+    let b = box(own);
+    if (own.width < 1 || own.height < 1) continue;
+    for (const d of e.querySelectorAll("*")) {
+      const r = d.getBoundingClientRect();
+      if (
+        r.width &&
+        r.height &&
+        !moved.has(window.__els.findIndex((o) => o.e === d))
+      )
+        b = {
+          x: Math.min(b.x, r.left),
+          y: Math.min(b.y, r.top),
+          r: Math.max(b.r, r.right),
+          b: Math.max(b.b, r.bottom),
+        };
+    }
+    b = cut(
+      { x: b.x - 6, y: b.y - 6, r: b.r + 6, b: b.b + 6 },
+      { x: 0, y: 0, r: W, b: H },
+    );
+    if (b.r - b.x < 3 || b.b - b.y < 3) continue;
+    let clip = null;
+    for (
+      let a = e.parentElement;
+      a && a !== document.body;
+      a = a.parentElement
+    ) {
+      const A = window.__els.findIndex((o) => o.e === a);
+      if (getComputedStyle(a).overflow !== "visible")
+        clip = clip
+          ? cut(clip, box(a.getBoundingClientRect()))
+          : box(a.getBoundingClientRect());
+      if (moved.has(A)) break;
+    }
+    const [ox, oy] = s.transformOrigin.split(" ").map(parseFloat);
+    const text = ((e.innerText ?? e.textContent) || "")
+      .trim()
+      .split(/[\n\t]/)[0]
+      .replace(/\s+/g, " ")
+      .trim();
+    out.push({
+      i,
+      props,
+      z: out.length,
+      area: (b.r - b.x) * (b.b - b.y),
+      rect: b,
+      clip,
+      origin: [own.left + ox, own.top + oy],
+      text: text.slice(0, 60),
+      tag: e.tagName.toLowerCase(),
+      cls: typeof e.className === "string" ? e.className : "",
+      path: cssPath(e),
+      svg: e instanceof SVGElement,
+    });
+  }
+  let L = out;
+  if (L.length > max) {
+    const keep = new Set(
+      [...L]
+        .sort((a, b) => b.area - a.area)
+        .slice(0, max)
+        .map((l) => l.i),
+    );
+    L = L.filter((l) => keep.has(l.i));
+  }
+  const set = new Set(L.map((l) => l.i));
+  const idx = new Map(L.map((l) => [window.__els[l.i].e, l.i]));
+  for (const l of L) {
+    l.parent = null;
+    for (let a = window.__els[l.i].e.parentElement; a; a = a.parentElement)
+      if (idx.has(a) && set.has(idx.get(a))) {
+        l.parent = idx.get(a);
+        break;
+      }
+    window.__els[l.i].e.setAttribute("data-mx", l.i);
+  }
+  if (!document.getElementById("mx-css")) {
+    const st = document.createElement("style");
+    st.id = "mx-css";
+    st.textContent = `html.mx-plate [data-mx],html.mx-plate [data-mx] *{visibility:hidden!important}html.mx-solo,html.mx-solo body{background:transparent!important}html.mx-solo *,html.mx-solo *::before,html.mx-solo *::after{visibility:hidden!important}html.mx-solo .mx-on,html.mx-solo .mx-on *,html.mx-solo .mx-on::before,html.mx-solo .mx-on::after,html.mx-solo .mx-on *::before,html.mx-solo .mx-on *::after{visibility:visible!important}html.mx-solo .mx-on [data-mx],html.mx-solo .mx-on [data-mx] *,html.mx-solo .mx-on [data-mx]::before,html.mx-solo .mx-on [data-mx]::after{visibility:hidden!important}`;
+    document.head.append(st);
+  }
+  return L;
+};

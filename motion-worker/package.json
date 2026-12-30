@@ -1,0 +1,22 @@
+{
+  "name": "motion-worker",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Opens a page on a controlled clock and measures how it moves.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:fixture": "esbuild test/entry.js --bundle --outfile=test/bundle.js --log-level=error",
+    "test": "npm run build:fixture && node test/score.js && node test/guard.js"
+  },
+  "dependencies": {
+    "playwright": "1.63.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "animejs": "^5.1.0",
+    "esbuild": "^0.25.0",
+    "gsap": "^3.15.0",
+    "motion": "^15.0.3"
+  }
+}
