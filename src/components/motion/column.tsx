@@ -13,6 +13,9 @@ type Props = {
   row: number;
   rows: number;
   selected: boolean;
+  /** seconds where the next move in the same column begins, and whether one came before */
+  until?: number;
+  later?: boolean;
   onSelect: () => void;
   onEdit: (e: Edit) => void;
 };
@@ -47,6 +50,8 @@ export const Column = memo(function Column({
   row,
   rows,
   selected,
+  until,
+  later,
   onSelect,
   onEdit,
 }: Props) {
@@ -62,8 +67,9 @@ export const Column = memo(function Column({
   } | null>(null);
 
   const dots = (mm: Motion, offset: number, cls: string) => {
-    const from = tween ? mm.start + offset : 0;
-    const to = tween ? from + mm.dur : rows / FPS;
+    const whole = mm.loop && !tween;
+    const from = whole ? 0 : mm.start + offset;
+    const to = whole ? rows / FPS : from + mm.dur;
     const out = [];
     for (
       let f = Math.max(0, Math.ceil(from * FPS - 0.001));
@@ -74,19 +80,33 @@ export const Column = memo(function Column({
         <circle
           key={f}
           className={cls}
-          cx={xFor(progressAt(mm, layer, f / FPS - offset), w)}
+          cx={
+            +xFor(
+              progressAt(mm, layer, f / FPS - (tween ? offset : 0)),
+              w,
+            ).toFixed(2)
+          }
           cy={f * row}
           r={3}
         />,
       );
     return out;
   };
-  const holds = (mm: Motion, offset: number, cls: string) => (
-    <path
-      className={cls}
-      d={`M${xFor(0, w)},0V${Math.max(0, (mm.start + offset) * scale)}M${xFor(1, w)},${Math.min(h, (mm.start + offset + mm.dur) * scale)}V${h}`}
-    />
-  );
+  /** the line it rests on before and after it moves */
+  const holds = (mm: Motion, offset: number, cls: string) => {
+    if (!tween && mm.loop) return null;
+    const a = mm.start + offset;
+    const b = a + mm.dur;
+    const x = (t: number, p: number) =>
+      xFor(tween ? p : progressAt(mm, layer, t), w).toFixed(1);
+    const rest = until === undefined ? h : Math.max(b, until) * scale;
+    return (
+      <path
+        className={cls}
+        d={`${later ? "" : `M${x(a, 0)},0V${Math.max(0, a * scale)}`}M${x(b, 1)},${Math.min(h, b * scale)}V${rest}`}
+      />
+    );
+  };
 
   const begin = (mode: "move" | "start" | "end") => (e: React.PointerEvent) => {
     onSelect();
@@ -132,7 +152,6 @@ export const Column = memo(function Column({
       data-selected={selected || undefined}
       data-edited={edited || undefined}
       style={{ width: w }}
-      onPointerDown={onSelect}
     >
       <svg width={w} height={h} aria-hidden="true">
         {edited && tween && (
@@ -141,7 +160,7 @@ export const Column = memo(function Column({
             {dots(original, 0, "ms-dot")}
           </g>
         )}
-        {tween && holds(m, 0, "ms-hold")}
+        {holds(m, 0, "ms-hold")}
         {shown.slice(1).map((_, i) => (
           <g key={i} className="ms-follow">
             {dots(m, offsetOf(m, i + 1), "ms-dot")}

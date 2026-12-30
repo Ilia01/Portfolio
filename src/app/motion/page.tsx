@@ -29,7 +29,7 @@ const sample = async (slug: string): Promise<Sheet> =>
   );
 
 export default async function MotionPage() {
-  const first = await sample("services");
+  const first = await sample("shoti");
   return (
     <div className={`ms ${archivo.variable}`}>
       <MotionTool first={first} />

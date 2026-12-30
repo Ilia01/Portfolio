@@ -10,6 +10,8 @@ type Props = {
   motion: Motion;
   original: Motion;
   all: Motion[];
+  /** which move this is in its column, and out of how many */
+  nth?: number[];
   onEdit: (e: Edit) => void;
   onReset: () => void;
 };
@@ -20,6 +22,7 @@ export function Inspector({
   motion: m,
   original,
   all,
+  nth,
   onEdit,
   onReset,
 }: Props) {
@@ -44,6 +47,11 @@ export function Inspector({
     <section className="ms-inspect" aria-label="Selected motion">
       <header>
         <h2>{m.name}</h2>
+        {nth && (
+          <p>
+            Move {nth[0]} of {nth[1]} in this column.
+          </p>
+        )}
         <p>{describe(m)}</p>
       </header>
 

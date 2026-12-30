@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -9,13 +10,16 @@ import {
 } from "react";
 import {
   FPS,
-  buildTracks,
+  tracksFor,
   offsetOf,
   styleAt,
   valuesAt,
   type Tracks,
 } from "@/lib/motion/play";
 import type { Edits, Layer, Motion, Scene } from "@/lib/motion/types";
+
+/** size the recorder keeps drawings at */
+const CEL_SCALE = 0.75;
 
 export type StageHandle = { seek: (t: number) => void };
 
@@ -33,11 +37,13 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<number, HTMLDivElement>());
+  const cels = useRef(new Map<number, (t: number) => void>());
   const time = useRef(0);
-  const tracks = useMemo(() => buildTracks(scene, edits), [scene, edits]);
+  const tracks = useMemo(() => tracksFor(scene, edits), [scene, edits]);
 
   const paint = (t: number) => {
     time.current = t;
+    cels.current.forEach((show) => show(t));
     for (const l of scene.layers) {
       const el = nodes.current.get(l.id);
       if (!el) continue;
@@ -68,7 +74,12 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
   const draw = (l: Layer): React.ReactNode => (
     <Masked key={l.id} layer={l} scene={scene}>
       {trails && selected && (
-        <Trail layer={l} motion={selected} tracks={tracks} />
+        <Trail
+          layer={l}
+          inside={kids(l.id).filter((k) => k.cels)}
+          motion={selected}
+          tracks={tracks}
+        />
       )}
       <div
         className="ms-layer"
@@ -78,7 +89,18 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
         }}
         style={{ transformOrigin: `${l.origin[0]}px ${l.origin[1]}px` }}
       >
-        <Photo layer={l} />
+        {l.cels ? (
+          <Cel
+            layer={l}
+            hold={(show) => {
+              cels.current.set(l.id, show);
+              show(time.current);
+              return () => void cels.current.delete(l.id);
+            }}
+          />
+        ) : (
+          <Photo layer={l} />
+        )}
         {kids(l.id).map(draw)}
       </div>
     </Masked>
@@ -146,13 +168,69 @@ function Photo({ layer: { rect, img } }: { layer: Layer }) {
   );
 }
 
+/** A canvas from the page, showing whichever drawing was up at the time. */
+function Cel({
+  layer: { rect, img, cels = [] },
+  at = 0,
+  hold,
+}: {
+  layer: Layer;
+  at?: number;
+  hold?: (show: (t: number) => void) => () => void;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const w = Math.round(rect[2] * CEL_SCALE),
+    h = Math.round(rect[3] * CEL_SCALE);
+  useEffect(() => {
+    const x = ref.current!.getContext("2d")!,
+      sheet = new Image();
+    let up = -2,
+      ready = false,
+      now = at;
+    const show = (t: number) => {
+      now = t;
+      if (!ready) return;
+      let n = -1;
+      while (n < cels.length - 1 && cels[n + 1][0] <= t + 0.001) n++;
+      if (n === up) return;
+      up = n;
+      x.clearRect(0, 0, w, h);
+      const c = cels[n];
+      if (c?.length > 1)
+        x.drawImage(sheet, c[1], c[2], c[3], c[4], c[5], c[6], c[3], c[4]);
+    };
+    sheet.onload = () => {
+      ready = true;
+      show(now);
+    };
+    sheet.src = img;
+    const drop = hold?.(show);
+    return () => {
+      sheet.onload = null;
+      drop?.();
+    };
+    // the drawings of a layer never change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [img, at]);
+  return (
+    <canvas
+      ref={ref}
+      width={w}
+      height={h}
+      style={{ left: rect[0], top: rect[1], width: rect[2], height: rect[3] }}
+    />
+  );
+}
+
 /** Repeated exposures of the selected motion, two frames apart: wide gaps mean it is moving fast. */
 function Trail({
   layer,
+  inside,
   motion,
   tracks,
 }: {
   layer: Layer;
+  inside: Layer[];
   motion: Motion;
   tracks: Tracks;
 }) {
@@ -160,14 +238,14 @@ function Trail({
   if (i < 0 || motion.kind !== "tween") return null;
   const start = motion.start + offsetOf(motion, i);
   const count = Math.min(14, Math.max(2, Math.floor((motion.dur * FPS) / 2)));
-  return Array.from({ length: count }, (_, k) => {
+  return Array.from({ length: count }, (_, n) => {
     const s = styleAt(
       layer,
-      valuesAt(layer, tracks, start + (k * motion.dur) / count),
+      valuesAt(layer, tracks, start + (n * motion.dur) / count),
     );
     return (
       <div
-        key={k}
+        key={n}
         className="ms-layer ms-trail"
         style={{
           transform: s.transform,
@@ -177,6 +255,9 @@ function Trail({
         }}
       >
         <Photo layer={layer} />
+        {inside.map((k) => (
+          <Cel key={k.id} layer={k} at={start + (n * motion.dur) / count} />
+        ))}
         <i
           style={{
             left: layer.rect[0],

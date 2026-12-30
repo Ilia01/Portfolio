@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { score, type SoundName } from "@/lib/sack/score";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FPS, withEdit } from "@/lib/motion/play";
+import { FPS, lanesOf, withEdit } from "@/lib/motion/play";
 import type { Edit, Edits, Motion, Scene, Sheet } from "@/lib/motion/types";
 import { Acting, Drawings, toMove, type ActingHandle } from "./acting";
 import { Column, progressAt, xFor } from "./column";
@@ -15,7 +15,7 @@ import { Opening, type OpeningHandle } from "./opening";
 import { Stage, type StageHandle } from "./stage";
 
 const SAMPLES = [
-  { slug: "services", label: "Furniture Catalog Rescue" },
+  { slug: "shoti", label: "How shoti is made" },
   { slug: "portfolio", label: "My portfolio" },
 ];
 const SPEEDS = [1, 0.5, 0.25];
@@ -30,7 +30,7 @@ const pictures = (s: Scene) =>
     }),
   );
 
-/** Opens on the motion that travels furthest: it makes the clearest trail. */
+/** Opens on the biggest thing that travels furthest: it makes the clearest trail. */
 const furthest = (s: Scene) =>
   s.motions.reduce<[Motion | undefined, number]>(
     (best, m) => {
@@ -38,7 +38,12 @@ const furthest = (s: Scene) =>
       const p = m.members[0].props;
       const d = (k: "x" | "y" | "rotate") =>
         Math.abs((p[k]?.[1] ?? 0) - (p[k]?.[0] ?? 0));
-      const score = d("x") * 2 + d("y") + d("rotate") * 4;
+      const [, , w, h] = s.layers.find(
+        (l) => l.id === m.members[0].layer,
+      )!.rect;
+      const score =
+        (d("x") * 2 + d("y") + d("rotate") * 4) *
+        Math.min(400, Math.sqrt(w * h));
       return score > best[1] ? [m, score] : best;
     },
     [s.motions[0], -1],
@@ -49,7 +54,7 @@ const row = 20;
 
 export function MotionTool({ first }: { first: Sheet }) {
   const [sheet, setSheet] = useState(first);
-  const [sample, setSample] = useState("services");
+  const [sample, setSample] = useState("shoti");
   const [index, setIndex] = useState(0);
   const [edits, setEdits] = useState<Edits>({});
   const scene = sheet.scenes[index];
@@ -61,9 +66,10 @@ export function MotionTool({ first }: { first: Sheet }) {
   const [open, setOpen] = useState(false);
   const [room, setRoom] = useState(0);
 
+  const lanes = useMemo(() => lanesOf(scene.motions), [scene]);
   const colW = narrow
     ? 74
-    : Math.min(150, Math.max(92, Math.floor(room / scene.motions.length)));
+    : Math.min(150, Math.max(92, Math.floor(room / lanes.length)));
   const motions = useMemo(
     () => scene.motions.map((m) => withEdit(m, edits)),
     [scene, edits],
@@ -118,12 +124,12 @@ export function MotionTool({ first }: { first: Sheet }) {
     heard: 0,
     wait: 0,
   });
-  const live = useRef({ motions, rows, speed, scene, colW });
-  live.current = { motions, rows, speed, scene, colW };
+  const live = useRef({ motions, lanes, rows, speed, scene, colW });
+  live.current = { motions, lanes, rows, speed, scene, colW };
 
   const paint = useCallback(() => {
     const t = T.current.shown;
-    const { motions, scene, colW } = live.current;
+    const { motions, lanes, scene, colW } = live.current;
     stage.current?.seek(t);
     acting.current?.seek(t);
     // with sound on, each motion plays a note when it starts
@@ -143,8 +149,12 @@ export function MotionTool({ first }: { first: Sheet }) {
     if (clock.current) clock.current.textContent = `${t.toFixed(2)} s`;
     const kids = marks.current?.children;
     if (kids)
-      motions.forEach((m, i) => {
+      lanes.forEach((lane, i) => {
         const k = kids[i] as HTMLElement | undefined;
+        const m = lane.reduce(
+          (up, n) => (motions[n].start <= t ? motions[n] : up),
+          motions[lane[0]],
+        );
         if (k)
           k.style.transform = `translateX(${
             i * colW +
@@ -412,9 +422,12 @@ export function MotionTool({ first }: { first: Sheet }) {
     });
   };
 
-  const selectAt = (i: number) => {
-    const n = (i + motions.length) % motions.length;
-    setSelected(motions[n].id);
+  /** Steps through the moves, column by column. */
+  const step = (i: number) => {
+    const all = lanes.flat(),
+      next = all[(all.indexOf(at) + i + all.length) % all.length],
+      n = lanes.findIndex((l) => l.includes(next));
+    setSelected(motions[next].id);
     const el = scroller.current;
     if (el) {
       const x = n * colW;
@@ -424,7 +437,8 @@ export function MotionTool({ first }: { first: Sheet }) {
     }
   };
 
-  const host = sheet.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const laneAt = lanes.findIndex((l) => l.includes(at));
+  const host = sheet.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
   return (
     <>
@@ -456,6 +470,9 @@ export function MotionTool({ first }: { first: Sheet }) {
                   {s.label}
                 </button>
               ))}
+              {sample === "shoti" && (
+                <a href="/motion/shoti">Watch it with sound</a>
+              )}
             </div>
           </div>
           <div className="ms-cell ms-scenes">
@@ -540,6 +557,11 @@ export function MotionTool({ first }: { first: Sheet }) {
                 motion={selected}
                 original={scene.motions[at]}
                 all={motions}
+                nth={
+                  lanes[laneAt].length > 1
+                    ? [lanes[laneAt].indexOf(at) + 1, lanes[laneAt].length]
+                    : undefined
+                }
                 onEdit={(e) => edit(selected.id, e)}
                 onReset={() => reset(selected.id)}
               />
@@ -556,7 +578,7 @@ export function MotionTool({ first }: { first: Sheet }) {
                   aria-label="Motions"
                   aria-orientation="horizontal"
                   tabIndex={0}
-                  aria-activedescendant={`ms-h-${at}`}
+                  aria-activedescendant={`ms-h-${laneAt}`}
                   onKeyDown={(e) => {
                     const d =
                       e.key === "ArrowRight"
@@ -566,27 +588,32 @@ export function MotionTool({ first }: { first: Sheet }) {
                           : 0;
                     if (d) {
                       e.preventDefault();
-                      selectAt(at + d);
+                      step(d);
                     }
                   }}
                 >
-                  {motions.map((m, i) => (
-                    <div
-                      key={m.id}
-                      id={`ms-h-${i}`}
-                      role="option"
-                      aria-selected={i === at}
-                      data-edited={!!edits[m.id] || undefined}
-                      style={{ width: colW }}
-                      onClick={() => setSelected(m.id)}
-                      title={m.name}
-                    >
-                      <span>{m.name}</span>
-                      {m.members.length > 1 && (
-                        <small>×{m.members.length}</small>
-                      )}
-                    </div>
-                  ))}
+                  {lanes.map((lane, i) => {
+                    const m = motions[lane[0]];
+                    return (
+                      <div
+                        key={m.id}
+                        id={`ms-h-${i}`}
+                        role="option"
+                        aria-selected={i === laneAt}
+                        data-edited={
+                          lane.some((n) => edits[motions[n].id]) || undefined
+                        }
+                        style={{ width: colW }}
+                        onClick={() => i !== laneAt && setSelected(m.id)}
+                        title={m.name}
+                      >
+                        <span>{m.name}</span>
+                        {m.members.length > 1 && (
+                          <small>×{m.members.length}</small>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -617,23 +644,56 @@ export function MotionTool({ first }: { first: Sheet }) {
               >
                 <div
                   className="ms-cols"
-                  style={{ width: Math.max(1, motions.length) * colW }}
+                  style={{ width: Math.max(1, lanes.length) * colW }}
                 >
-                  {motions.map((m, i) => (
-                    <Column
-                      key={m.id}
-                      motion={m}
-                      original={scene.motions[i]}
-                      layer={scene.layers.find(
-                        (l) => l.id === m.members[0].layer,
-                      )}
-                      width={colW}
-                      row={row}
-                      rows={rows}
-                      selected={i === at}
-                      onSelect={() => setSelected(m.id)}
-                      onEdit={(e) => edit(m.id, e)}
-                    />
+                  {lanes.map((lane, i) => (
+                    <div
+                      key={lane[0]}
+                      className="ms-lane"
+                      data-selected={i === laneAt || undefined}
+                      style={{ width: colW, height: rows * row }}
+                      onPointerDown={(e) => {
+                        // picks the move nearest to the finger
+                        const f =
+                            (e.clientY -
+                              e.currentTarget.getBoundingClientRect().top) /
+                            (FPS * row),
+                          far = (n: number) =>
+                            Math.max(
+                              motions[n].start - f,
+                              f - motions[n].start - motions[n].dur,
+                              0,
+                            );
+                        setSelected(
+                          motions[
+                            lane.reduce((b, n) => (far(n) < far(b) ? n : b))
+                          ].id,
+                        );
+                      }}
+                    >
+                      {lane.map((n, k) => (
+                        <Column
+                          key={motions[n].id}
+                          motion={motions[n]}
+                          original={scene.motions[n]}
+                          layer={scene.layers.find(
+                            (l) => l.id === motions[n].members[0].layer,
+                          )}
+                          width={colW}
+                          row={row}
+                          rows={rows}
+                          selected={n === at}
+                          later={k > 0}
+                          until={
+                            k < lane.length - 1
+                              ? motions[lane[k + 1]].start
+                              : undefined
+                          }
+                          onSelect={() => setSelected(motions[n].id)}
+                          onEdit={(e) => edit(motions[n].id, e)}
+                        />
+                      ))}
+                    </div>
                   ))}
                 </div>
               </div>
@@ -641,8 +701,8 @@ export function MotionTool({ first }: { first: Sheet }) {
                 <div className="ms-line-clip">
                   <div ref={rail}>
                     <div ref={marks}>
-                      {motions.map((m) => (
-                        <b key={m.id} />
+                      {lanes.map((l) => (
+                        <b key={l[0]} />
                       ))}
                     </div>
                   </div>
@@ -675,8 +735,9 @@ export function MotionTool({ first }: { first: Sheet }) {
               time, and measure where everything is. That way it doesn’t matter
               what the animation was built with. On my test animations the
               timing came out within 20 milliseconds. On real pages, small slow
-              movements can still come out a bit short. Canvas and video don’t
-              work, and neither does anything that waits for a hover or a click.
+              movements can still come out a bit short. Video doesn’t work,
+              canvas only does on my own pages, and I never see anything that
+              waits for a hover or a click.
             </p>
           </div>
         </section>

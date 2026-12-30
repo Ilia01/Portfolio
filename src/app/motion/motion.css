@@ -330,6 +330,12 @@ body:has(.ms)::after {
   white-space: nowrap;
   cursor: pointer;
 }
+.ms-cell [role="group"] a {
+  align-self: center;
+  margin-left: 9px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .ms [role="group"] button:hover {
   background: var(--lift);
 }
@@ -407,7 +413,8 @@ body:has(.ms)::after {
   transform-origin: 0 0;
   user-select: none;
 }
-.ms-page img {
+.ms-page img,
+.ms-page canvas {
   position: absolute;
   max-width: none;
 }
@@ -724,16 +731,24 @@ body:has(.ms)::after {
 .ms-cols {
   display: flex;
 }
-.ms-col {
+.ms-lane {
   position: relative;
   flex: none;
   border-right: 1px solid var(--rule);
+}
+.ms-col {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ms-col > div {
+  pointer-events: auto;
 }
 .ms-col svg {
   display: block;
   overflow: visible;
 }
-.ms-col[data-selected] {
+.ms-lane[data-selected] {
   background:
     url("./ink/rows.svg") -300px -2px / 1200px 240px,
     var(--slip);
@@ -790,7 +805,8 @@ body:has(.ms)::after {
   background: var(--ink);
   opacity: 0;
 }
-.ms-col:hover .ms-edge::before {
+.ms-body:hover ~ .ms-edge::before,
+.ms-edge:hover::before {
   opacity: 0.45;
 }
 .ms-col[data-selected] .ms-edge::before {

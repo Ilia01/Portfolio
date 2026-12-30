@@ -18,6 +18,29 @@ type Span = {
   to: number;
   f: (x: number) => number;
 };
+/** Columns of the sheet: one per element, or more when it does several things at once. */
+export function lanesOf(motions: Motion[]): number[][] {
+  const groups = new Map<number, number[][]>();
+  motions.forEach((m, i) => {
+    const key = m.members[0].layer,
+      lanes = groups.get(key) ?? [];
+    groups.set(key, lanes);
+    const endOf = (n: number) =>
+      motions[n].kind === "raw"
+        ? Infinity
+        : motions[n].start +
+          motions[n].dur +
+          offsetOf(motions[n], motions[n].members.length - 1);
+    const lane =
+      m.kind === "raw"
+        ? undefined
+        : lanes.find((l) => endOf(l[l.length - 1]) <= m.start + 0.02);
+    if (lane) lane.push(i);
+    else lanes.push([i]);
+  });
+  return [...groups.values()].flat();
+}
+
 export type Tracks = Map<number, Partial<Record<Prop, Span[]>>>;
 
 export function buildTracks(scene: Scene, edits: Edits): Tracks {
@@ -49,26 +72,39 @@ export function buildTracks(scene: Scene, edits: Edits): Tracks {
   return map;
 }
 
+const along = (spans: Span[], t: number) => {
+  let x = spans[0].from;
+  for (const s of spans)
+    if (t >= s.start)
+      x =
+        s.from + (s.to - s.from) * s.f((t - s.start) / Math.max(s.dur, 0.001));
+  return x;
+};
+
+const untouched = new WeakMap<Tracks, Tracks>();
+/** Tracks for the scene, remembering what was recorded next to what was edited. */
+export function tracksFor(scene: Scene, edits: Edits): Tracks {
+  const tracks = buildTracks(scene, edits);
+  untouched.set(tracks, buildTracks(scene, {}));
+  return tracks;
+}
+
 export function valuesAt(layer: Layer, tracks: Tracks, t: number): Values {
   const v: Values = {};
   const mine = tracks.get(layer.id);
   for (const p of Object.keys(layer.end) as Prop[]) {
     const spans = mine?.[p];
-    if (spans?.length) {
-      let x = spans[0].from;
-      for (const s of spans)
-        if (t >= s.start)
-          x =
-            s.from +
-            (s.to - s.from) * s.f((t - s.start) / Math.max(s.dur, 0.001));
-      v[p] = x;
-    } else if (layer.raw?.[p]?.length) {
+    if (layer.raw?.[p]?.length) {
       const r = layer.raw[p];
       const i = Math.min(t * RAW_HZ, r.length - 1);
       const a = Math.floor(i);
       const b = Math.min(a + 1, r.length - 1);
       v[p] = r[a] + (r[b] - r[a]) * (i - a);
-    } else v[p] = layer.end[p];
+      // edits move it away from the recorded path by as much as they changed the move
+      const was = untouched.get(tracks)?.get(layer.id)?.[p];
+      if (spans?.length && was) v[p]! += along(spans, t) - along(was, t);
+    } else if (spans?.length) v[p] = along(spans, t);
+    else v[p] = layer.end[p];
   }
   return v;
 }
@@ -90,7 +126,17 @@ export function styleAt(layer: Layer, v: Values) {
         : Math.min(1, Math.max(0, k("opacity"))),
     ),
     clipPath: layer.wipe
-      ? `inset(${y}px ${(1440 - x - w * drawn).toFixed(1)}px ${900 - y - h}px ${x}px)`
+      ? `inset(${[
+          y + (layer.wipe === "up" ? h * (1 - drawn) : 0),
+          1440 -
+            x -
+            w +
+            (/up|down|left/.test(String(layer.wipe)) ? 0 : w * (1 - drawn)),
+          900 - y - h + (layer.wipe === "down" ? h * (1 - drawn) : 0),
+          x + (layer.wipe === "left" ? w * (1 - drawn) : 0),
+        ]
+          .map((v) => `${v.toFixed(1)}px`)
+          .join(" ")})`
       : "",
   };
 }

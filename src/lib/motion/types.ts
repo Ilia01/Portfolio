@@ -18,12 +18,15 @@ export type Layer = {
   /** left, top, right, bottom of whatever masks this layer */
   clip: [number, number, number, number] | null;
   origin: [number, number];
-  wipe: boolean;
+  /** the way a line gets drawn; older recordings only say that it does */
+  wipe: boolean | "right" | "left" | "up" | "down";
   init: Values;
   end: Values;
   /** Samples at 30 per second, for movement no easing explains */
   raw?: Partial<Record<Prop, number[]>>;
   img: string;
+  /** drawings from a canvas: seconds, then x, y, width, height in img and x, y on the layer, in img pixels */
+  cels?: number[][];
 };
 
 export type Member = {

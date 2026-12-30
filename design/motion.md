@@ -8,8 +8,11 @@ Paste a link, get the page's animations written out as an exposure sheet, change
 every step it reads the position, scale, rotation, opacity and clip of each element. The fitter then works out
 start, duration and easing from those samples, so it doesn't matter which library made the animation.
 
-`npm test` in `motion-worker` runs 21 animations with known timing (GSAP, Motion, anime.js, CSS, WAAPI) and
-checks that the recorder can't reach private addresses. On those 21:
+When no single easing fits a movement, it gets cut at its corners and each part is tried on its own. That's how a
+hop comes out as `power2.out` then `power2.in`, and a landing as a squash and an `elastic.out`.
+
+`npm test` in `motion-worker` runs 21 animations with known timing (GSAP, Motion, anime.js, CSS, WAAPI), two
+chains of moves with no pause between them, and checks that the recorder can't reach private addresses. On those 21:
 
 - start is at most 12 ms off
 - duration is at most 19 ms off
@@ -18,7 +21,7 @@ checks that the recorder can't reach private addresses. On those 21:
 Known limits:
 
 - small movements with a long tail can read 8–14% short on real pages
-- canvas, WebGL and video aren't measured
+- WebGL and video aren't measured, and canvas only with the `drawings` option below
 - hover, click and drag animations aren't recorded
 - a heavy page takes 20–30 s
 
@@ -38,15 +41,41 @@ and that blind is the real page. He lands on the real input.
 - With reduced motion there's no film, the page just shows the final picture.
 - Sound is off until someone turns it on.
 
+- A column is one thing on the page. If it does several things one after another they share the column.
+
+## Shoti (`/motion/shoti`)
+
+The first example: how shoti bread is made, in four scenes, with the flour sack doing the work. Scrolling changes
+the scene.
+
+- GSAP moves the elements, and `Track` in `lib/shoti/stage.ts` holds the same moves so the drawings can ask where
+  things are on any frame. He is drawn on twos and stays put between drawings.
+- Each scene is enlarged around the ground line with `--z`, so he fills the screen on wide windows.
+- Scene lengths and cues live in `lib/shoti/scenes`. After changing them, rebuild the sound (below) and record again.
+
+To record it, with the site running on port 3000:
+
+```
+cd motion-worker
+node scripts/sample.js http://localhost:3000/motion/shoti https://iliagoginashvili.com/motion/shoti shoti \
+  '{"intro":7.8,"stay":9.2,"quiet":1.6,"skip":0.2,"drawings":".scene canvas"}'
+```
+
+`drawings` keeps every new drawing on those canvases and packs them into one picture per canvas. Build the site
+again afterwards, the page has the first recording built in.
+
 ## Rebuilding assets
 
 - `design/ink/make.ts` writes the border and line SVGs with the same brush that draws the character.
 - `design/film-sound/sound.py` makes the soundtrack from `events.json`, the film's cue list.
 - `design/film-sound/sprite.py` makes the single sounds. The order has to match `NAMES` in `lib/sack/score.ts`.
 
+- `design/shoti/art.mjs` renders the still pictures. `events.mjs` writes `events.json` from the scenes, and
+  `sound.py events.json out.wav out.mp3` makes the soundtrack from it.
+
 ## Tested
 
 Chromium at 1440, 1920, 820, 390 and 320 px wide, and a phone in landscape. Keyboard, skip, paste, bad links,
-playback, editing, replay and reduced motion.
+playback, editing, replay and reduced motion. Shoti also without JavaScript and with the sound file missing.
 
 Still to test: Safari, Firefox, real phones, and recording an outside site from the page itself.
