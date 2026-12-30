@@ -536,7 +536,7 @@ kit(
   1,
 );
 
-/* for the pages round the sheet: the sound, nails, film, and Shoti's own ink */
+/* for the pages round the sheet: the sound, film on a line, and Shoti's own ink */
 const NAVY = "#1b1a2e",
   CREAM = "#fdfcf6",
   PAGE = "#dceadb";
@@ -651,140 +651,49 @@ kit("dab-navy", 220, 60, (seed) =>
     "pts" in p ? { ...p, fill: NAVY } : { ...p, ink: NAVY },
   ),
 );
-// a nail in the wall, seen a little from the side, and what hangs on it by a loop of thread
-kit(
-  "nail",
-  26,
-  30,
-  () => [
-    {
-      line: [
-        [11, 13],
-        [18, 8],
-      ],
-      width: 4.6,
-      seed: 3,
-      ink: INK,
-      opt: { from: 1, to: 0.8 },
-    },
+// a length of film: holes down both edges, cut off a bit roughly at the ends
+const film = (s: number): Part[] => {
+  const r = rng(s + 3),
+    hole = (x: number, y: number): Part => ({
+      fill: PAGE,
+      pts: quad(
+        [
+          [x, y],
+          [x + 12 + r(), y + 0.5 * r()],
+          [x + 12, y + 8.6],
+          [x + 0.8 * r(), y + 8],
+        ],
+        s + x,
+        0.5,
+      ),
+    });
+  return [
     {
       fill: INK,
-      pts: arc(19, 7.4, 5.4, 0, 6.3).map(([x, y]) => [
-        x,
-        7.4 + (y - 7.4) * 1.15,
-      ]),
+      pts: quad(
+        [
+          [2, 1.5],
+          [130, 1],
+          [130.5, 94.5],
+          [1.5, 95],
+        ],
+        s,
+        1.1,
+      ),
     },
-    {
-      line: [
-        [13, 16],
-        [18, 27],
-      ],
-      width: 4,
-      seed: 5,
-      ink: "#b9cfbc",
-      opt: { from: 0.8, to: 0.1 },
-    },
-  ],
-  1,
-);
-// a length of film: holes down both edges, cut off a bit roughly at the ends
-const film =
-  (upright: boolean) =>
-  (s: number): Part[] => {
-    const turn = (p: P): P => (upright ? [p[1], p[0]] : p),
-      r = rng(s + 3),
-      hole = (x: number, y: number): Part => ({
-        fill: PAGE,
-        pts: quad(
-          [
-            [x, y],
-            [x + 12 + r(), y + 0.5 * r()],
-            [x + 12, y + 8.6],
-            [x + 0.8 * r(), y + 8],
-          ],
-          s + x,
-          0.5,
-        ).map(turn),
-      });
-    return [
-      {
-        fill: INK,
-        pts: quad(
-          [
-            [2, 1.5],
-            [130, 1],
-            [130.5, 94.5],
-            [1.5, 95],
-          ],
-          s,
-          1.1,
-        ).map(turn),
-      },
-      ...[0, 1, 2, 3].flatMap((i) => [
-        hole(24 + i * 24, 5),
-        hole(24 + i * 24, 82.4),
-      ]),
-    ];
-  };
-kit("film", 132, 96, film(false), 1);
-kit("film-up", 96, 132, film(true), 1);
+    ...[0, 1, 2, 3].flatMap((i) => [
+      hole(24 + i * 24, 5),
+      hole(24 + i * 24, 82.4),
+    ]),
+  ];
+};
+kit("film", 132, 96, film, 1);
 // one picture on the film: a window with thin edges
 kit("cell", 120, 80, (s) => frame(120, 80, s, 1.5, HEAVY, 3));
 kit("cell-lit", 120, 80, (s) => [
   { fill: SLIP, pts: inside(120, 80, s, 3) },
   ...frame(120, 80, s, 1.8, INK, 3),
 ]);
-// a card with something drawn on it
-kit(
-  "card",
-  300,
-  300,
-  (s) => [
-    { fill: "#eaf3e9", pts: inside(300, 300, s + 4) },
-    ...frame(300, 300, s + 4, 2.4),
-  ],
-  1,
-);
-// a note sticking out from under something: no edge along the top
-kit(
-  "note",
-  300,
-  120,
-  (s) => [
-    {
-      fill: "#eaf3e9",
-      pts: [
-        [5, 0],
-        [295, 0],
-        ...edge([295, 0], [294, 114], s + 2, 0.7),
-        ...edge([294, 114], [6, 115], s + 3, 0.9),
-        ...edge([6, 115], [5, 0], s + 4, 0.7),
-      ],
-    },
-    {
-      line: across(3, 297, 114.5, 9),
-      width: 2.8,
-      seed: s + 5,
-      ink: INK,
-      opt: { from: 0.4, to: 0.5 },
-    },
-    {
-      line: down(5.5, -2, 116, 9),
-      width: 1.8,
-      seed: s + 9,
-      ink: INK,
-      opt: { from: 1, to: 0.5 },
-    },
-    {
-      line: down(294.5, -2, 116, 9),
-      width: 2.4,
-      seed: s + 14,
-      ink: INK,
-      opt: { from: 1, to: 0.4 },
-    },
-  ],
-  1,
-);
 // a clothes peg, for whatever hangs on a line
 kit(
   "peg",

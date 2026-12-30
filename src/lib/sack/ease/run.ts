@@ -63,6 +63,7 @@ export class Run {
         new Player(c, a, i ? undefined : this.word, {
           letters: i === this.acts.length - 1,
           label: this.labels?.[i],
+          bell: !!this.labels && !i,
           shelf: this.shelf,
         }),
     );
@@ -135,6 +136,9 @@ export class Run {
     this.onEnd?.();
   };
   private cues(f: number) {
+    // a race starts on the bell
+    if (this.labels && f === this.acts[0]?.lead)
+      score.hit("ding", 0.45 * this.loud, -0.4);
     for (const a of this.acts) {
       const w = a.stage.w;
       for (const c of a.cues ?? [])

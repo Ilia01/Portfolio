@@ -8,7 +8,6 @@
 .ez-top strong {
   font-weight: 700;
 }
-.ez-top a:last-child,
 .ez a:not([class]):not(.ez-top a):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -292,8 +291,28 @@
   height: 40px;
   min-width: 96px;
 }
+/* the curve, on a card pinned up next to the code */
 .ez-under figure {
-  margin: -4px 0 0;
+  position: relative;
+  align-self: start;
+  margin: 2px 0 0;
+  padding: 20px 14px 14px 12px;
+  border: 1px solid transparent;
+  border-image: url("../ink/poster.svg") 14 50 50 14 fill / 8px 26px 26px 8px /
+    3px;
+  rotate: 0.6deg;
+}
+.ez-strip:nth-of-type(2n) figure {
+  rotate: -0.5deg;
+}
+.ez-under figure::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: calc(50% - 10px);
+  width: 20px;
+  height: 25px;
+  background: url("../ink/nail.svg") 0 0 / 100% 100% no-repeat;
 }
 .ez-curve {
   display: block;
@@ -347,18 +366,22 @@
   touch-action: none;
 }
 .ez-arm {
-  stroke: var(--ink);
-  stroke-width: 1.6;
+  fill: var(--ink);
 }
+/* a handle: a disc of paper with an inked edge, redrawn for as long as it's held */
 .ez-knob {
-  fill: var(--slip);
-  stroke: var(--ink);
-  stroke-width: 3.5;
   cursor: grab;
-}
-.ez-knob:focus-visible {
   outline: none;
-  stroke-width: 6;
+  pointer-events: all;
+}
+.ez-knob circle + circle {
+  fill: var(--slip);
+}
+.ez-own figure::before {
+  left: 9px;
+}
+.ez-knob:active {
+  cursor: grabbing;
 }
 .ez-foot {
   margin-top: 0;

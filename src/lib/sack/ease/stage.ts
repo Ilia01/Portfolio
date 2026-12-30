@@ -71,6 +71,176 @@ export function stageFor(
   };
 }
 
+/** A or B on a paper tag, tied to its mark by a bit of thread. */
+function tag(
+  x: Ctx,
+  name: string,
+  from: P,
+  [cx, cy]: P,
+  size: number,
+  i: number,
+) {
+  const w = size * 0.5,
+    h = size * 0.58,
+    lean = i ? 0.07 : -0.06,
+    c = Math.cos(lean),
+    s = Math.sin(lean),
+    at = (u: number, v: number): P => [
+      cx + u * w * c - v * h * s,
+      cy + u * w * s + v * h * c,
+    ],
+    // the corners by the thread are cut off
+    edge: P[] = [
+      at(-0.5, -1),
+      at(0.5, -1),
+      at(1, -0.55),
+      at(1, 1),
+      at(-1, 1),
+      at(-1, -0.55),
+    ];
+  x.fillStyle = PAL.ink;
+  brush(
+    x,
+    [from, [(from[0] + cx) / 2 + 3, (from[1] + cy) / 2], at(0, -0.8)],
+    2,
+    70 + i,
+    {
+      from: 1,
+      to: 1,
+    },
+  );
+  x.fillStyle = PAL.cloth;
+  x.beginPath();
+  edge.forEach((p, k) => (k ? x.lineTo(...p) : x.moveTo(...p)));
+  x.closePath();
+  x.fill();
+  x.fillStyle = PAL.ink;
+  edge.forEach((p, k) =>
+    brush(x, [p, edge[(k + 1) % edge.length]], 2.6, 80 + i * 9 + k, {
+      from: 0.9,
+      to: 0.9,
+    }),
+  );
+  x.save();
+  x.translate(cx, cy);
+  x.rotate(lean);
+  x.font = `800 ${size * 0.86}px Brush, Sheet`;
+  x.textAlign = "center";
+  x.fillText(name, 0, size * 0.36);
+  x.restore();
+}
+
+/** The posts of a race: a plain one to start from, a chequered one to get to. */
+function post(x: Ctx, X: number, ground: number, end: boolean, sc: number) {
+  const top = ground - 152 * sc,
+    w = 7 * sc;
+  x.fillStyle = PAL.ink;
+  if (!end) {
+    brush(
+      x,
+      [
+        [X, ground],
+        [X + 1, (ground + top) / 2],
+        [X, top],
+      ],
+      5,
+      51,
+      { from: 0.9, to: 0.8 },
+    );
+    return;
+  }
+  for (let k = 0, y = ground; y > top; y -= w * 2, k++) {
+    const o = k % 2 ? 0 : -w * 2;
+    x.fillStyle = PAL.cloth;
+    x.fillRect(X - w * 2, y - w * 2, w * 4, w * 2);
+    x.fillStyle = PAL.ink;
+    x.fillRect(X + o + w * 0.1, y - w * 1.9, w * 1.8, w * 1.8);
+  }
+  for (const side of [-1, 1])
+    brush(
+      x,
+      [
+        [X + side * w * 2, ground],
+        [X + side * w * 2 + 0.6, (ground + top) / 2],
+        [X + side * w * 2, top - 2],
+      ],
+      2.6,
+      53 + side,
+      { from: 0.9, to: 0.9 },
+    );
+}
+
+/** The bell over the start. It swings for a second once they're off. */
+export function bell(
+  x: Ctx,
+  X: number,
+  ground: number,
+  sc: number,
+  k: number,
+  n: number,
+) {
+  const top = ground - 152 * sc,
+    hang: P = [X - 52 * sc, top + 5];
+  // a good size of bell
+  sc *= 1.3;
+  const a = k < 0 ? 0 : 0.6 * Math.sin(k * 1.25) * Math.exp(-k / 9),
+    c = Math.cos(a),
+    s = Math.sin(a),
+    at = (u: number, v: number): P => [
+      hang[0] + (u * c - v * s) * sc,
+      hang[1] + (u * s + v * c) * sc,
+    ],
+    seed = 60 + (k < 0 || k > 30 ? 0 : n);
+  x.fillStyle = PAL.ink;
+  // the arm it hangs from
+  brush(
+    x,
+    [
+      [X, top + 3],
+      [X - 22 * sc, top],
+      [hang[0] - 4, top + 2],
+    ],
+    4,
+    58,
+    { from: 0.9, to: 0.8 },
+  );
+  const shape: P[] = [
+    at(-4, 3),
+    at(-9, 12),
+    at(-12, 27),
+    at(-17, 34),
+    at(17, 34),
+    at(12, 27),
+    at(9, 12),
+    at(4, 3),
+  ];
+  x.fillStyle = PAL.cloth;
+  x.beginPath();
+  shape.forEach((p, i) => (i ? x.lineTo(...p) : x.moveTo(...p)));
+  x.closePath();
+  x.fill();
+  x.fillStyle = PAL.ink;
+  brush(x, [...shape, shape[0]], 2.8, seed, { from: 1, to: 1 });
+  brush(x, [hang, at(0, 3)], 3, seed + 1, { from: 1, to: 1 });
+  // the clapper lags behind
+  const lag = k < 0 ? 0 : -0.5 * Math.sin(k * 1.25 - 0.9) * Math.exp(-k / 9),
+    tip = at(Math.sin(lag) * 30, 30 + Math.cos(lag) * 12);
+  brush(x, [at(0, 26), tip], 3, seed + 2, { from: 1, to: 1 });
+  x.beginPath();
+  x.arc(tip[0], tip[1], 3.6 * sc, 0, 7);
+  x.fill();
+  // and it can be seen ringing
+  if (k >= 0 && k < 10 && k % 4 < 2)
+    for (const side of [-1, 1])
+      brush(
+        x,
+        [at(side * 24, 10), at(side * 30, 18), at(side * 25, 27)],
+        2.2,
+        seed + 5 + side,
+        { from: 0.6, to: 0.6 },
+      );
+}
+
 /** One frame, as the acting sees it. */
 export type Shot = {
   /** frame of the whole performance, and frames since the timed part began */
@@ -335,6 +505,8 @@ export class Player {
       bare?: boolean;
       /** written at the start line */
       label?: string;
+      /** the lane the bell hangs over */
+      bell?: boolean;
     } = {},
   ) {}
   /** how far down the canvas the stage begins */
@@ -413,11 +585,15 @@ export class Player {
         { from: 0.9, to: 0.8 },
       );
       if (this.opt.letters !== false)
-        x.fillText(
+        tag(
+          x,
           name,
-          at[0] + o[0] * (26 + size * 0.5),
-          at[1] + o[1] * (26 + size * 0.5) + size * 0.36,
+          [at[0] + d[0] * 20, at[1] + d[1] * 20],
+          [at[0] + o[0] * (30 + size * 0.5), at[1] + o[1] * (30 + size * 0.5)],
+          size,
+          i,
         );
+      if (stage.fixed) post(x, on[0], stage.ground, !!i, stage.sc);
     });
   }
 
@@ -521,6 +697,7 @@ export class Player {
     }
     this.marked = s.k;
     this.lay(x, this.pencil);
+    if (this.opt.bell) bell(x, act.path(0)[0], stage.ground, stage.sc, s.k, n);
     this.ticks(x, s.k);
     const him = act.poses[f];
     act.props?.(x, s, him, n, false);
