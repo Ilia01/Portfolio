@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
       "./node_modules/@sparticuz/chromium/bin/*",
     ],
   },
+  headers: async () => [
+    // the picture of the city hardly ever changes, so a second visit needn't ask for it again
+    { source: "/tbilisi/p/:path*.webp", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
+  ],
   rewrites: async () => ({
     beforeFiles: [
       { source: "/tbilisi", destination: "/tbilisi/index.html" },

@@ -1,5 +1,4 @@
-// Things that run on the streets: the trip drawn on the ground.
-import * as THREE from 'three'
+// How long a line is, and where you are after so many metres of it.
 
 export const measure = (pts) => {
   const d = [0]
@@ -17,58 +16,4 @@ export function along(r, at) {
   }
   const t = (d - r.d[a]) / (r.d[b] - r.d[a] || 1)
   return [r.pts[a][0] + (r.pts[b][0] - r.pts[a][0]) * t, r.pts[a][1] + (r.pts[b][1] - r.pts[a][1]) * t]
-}
-
-// A line of steady thickness on screen. Where a building stands in front it shows through faintly.
-export function trail(world, pts, { color, wide, dots = 0, edge = 0 }) {
-  const r = { pts, d: measure(pts) }
-  const long = r.d[r.d.length - 1]
-  const n = Math.max(2, Math.ceil(long / 18))
-  const p = Array.from({ length: n + 1 }, (_, i) => along(r, (i / n) * long))
-  const pos = []
-  const run = []
-  const ix = []
-  p.forEach((c, i) => {
-    const a = p[Math.max(0, i - 2)]
-    const b = p[Math.min(n, i + 2)]
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-    for (const s of [-1, 1]) {
-      pos.push(c[0], world.deck(...c) + 1.5, -c[1])
-      run.push((-(b[1] - a[1]) / l) * s, ((b[0] - a[0]) / l) * s, (i / n) * long, s)
-    }
-    if (i) ix.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1)
-  })
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('run', new THREE.Float32BufferAttribute(run, 4))
-  geo.setIndex(ix)
-  const own = { uW: { value: 10 }, uDots: { value: dots }, uUpto: { value: 0 }, uFast: { value: 0 }, uCol: { value: new THREE.Color(color) }, uEdge: { value: edge }, uSee: { value: 1 } }
-  const make = (see) =>
-    world.mat(
-      `attribute vec4 run; uniform float uW; varying vec4 R; varying vec3 P;
-      void main(){ R = run; P = position + vec3(run.x, 0., -run.y) * uW * .5 + vec3(0., uW * .12, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.); }`,
-      `varying vec4 R; varying vec3 P; uniform float uW, uDots, uUpto, uFast, uSee, uEdge; uniform vec3 uCol;
-      void main(){
-        if (R.z > uFast || cutAt(P) < 0.) discard;
-        // solid as far as the slowest bus has got, faint up to where the quickest one is
-        float a = R.z > uUpto ? .42 : 1.;
-        if (uDots > 0.) {
-          vec2 q = vec2((fract(R.z / (uW * uDots)) - .5) * uDots * 2., R.w);
-          a *= 1. - smoothstep(.72, .95, length(q));
-        }
-        if (a < .02) discard;
-        vec3 c = mix(uCol, vec3(.008, .014, .10), step(1. - uEdge, abs(R.w)));
-        gl_FragColor = vec4(pow(c, vec3(1. / 2.2)), a * uSee);
-      }`,
-      { transparent: true, depthWrite: false, depthTest: see === 1, side: THREE.DoubleSide, extra: { ...own, uSee: { value: see } } },
-    )
-  const group = new THREE.Group()
-  ;[0.5, 1].forEach((see, i) => {
-    const m = new THREE.Mesh(geo, make(see))
-    m.renderOrder = 5 + i
-    m.frustumCulled = false
-    group.add(m)
-  })
-  group.userData = { own, long, wide }
-  return group
 }

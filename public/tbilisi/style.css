@@ -1,62 +1,77 @@
 @font-face { font-family: "Noto Georgian"; src: url(fonts/ka.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62.5% 100%; font-display: swap; unicode-range: U+10A0-10FF, U+1C90-1CBA, U+1CBD-1CBF, U+2D00-2D2F }
 @font-face { font-family: "Noto Georgian"; src: url(fonts/en.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62.5% 100%; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+2010-2044, U+2190-2215 }
-body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(120% 90% at 42% 38%, #a3b0d4, #8896c2 62%, #7585b6); opacity: var(--dusk, 0) }
 * { box-sizing: border-box; margin: 0 }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none }
-body { font: 500 17px/1.4 "Noto Georgian", sans-serif; font-stretch: 88%; color: #131f5c; background: radial-gradient(120% 90% at 42% 38%, #dbe3ee, #c3cfdf 62%, #a9b8cd) }
-canvas { position: fixed; inset: 0; width: 100%; height: 100% }
-#city { touch-action: none; cursor: grab }
-#over { pointer-events: none }
-main { position: fixed; inset: 0; pointer-events: none }
-button, input { font: inherit; color: inherit; border: 0; background: none; pointer-events: auto; cursor: pointer }
-#ends { position: absolute; left: 4vw; top: 22px; pointer-events: auto }
-#ends label { display: flex; align-items: baseline; gap: 12px; min-height: 40px }
-#ends span { width: 62px; flex: none }
-#ends input { width: min(320px, 56vw); padding: 2px 0 4px; border-bottom: 2px solid #131f5c; font-size: 23px; font-weight: 700; font-stretch: 78%; cursor: text }
-#ends input:focus { outline: 0; border-color: #ffc21a; box-shadow: 0 2px #ffc21a }
-#ends input::placeholder { color: #55629c; opacity: 1; font-weight: 500 }
-#away { position: absolute; right: -48px; top: 40px; width: 44px; height: 44px; font-size: 28px; line-height: 1 }
-#found { position: absolute; left: 74px; right: 0; top: 84px; margin: 0; padding: 6px 0; list-style: none; background: #131f5c; color: #fff; z-index: 2 }
-#found li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; cursor: pointer }
-#found [aria-selected=true] { background: #ffc21a; color: #131f5c }
-#found small { font-size: 14px; opacity: .8 }
-#when { touch-action: none; cursor: ew-resize; position: absolute; left: 0; top: 0; padding: 0 14px; background: #fff; font-weight: 750; font-stretch: 74%; font-size: 18px; white-space: nowrap; will-change: transform }
-#when::after { content: ''; position: absolute; inset: -8px 0 }
-nav { position: absolute; right: 4vw; top: 22px; display: flex; gap: 22px; pointer-events: auto }
-nav > * { display: grid; place-items: center; min-height: 40px; color: inherit; font-size: 16px; font-weight: 600; text-decoration: none; padding: 0 }
-nav > *:hover, #tools button:hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px }
-#note { position: absolute; right: 4vw; top: 70px; width: min(420px, 90vw); padding: 16px 18px; background: #131f5c; color: #fff; font-size: 16px; pointer-events: auto; z-index: 3 }
+body { font: 500 17px/1.35 "Noto Georgian", sans-serif; font-stretch: 86%; color: #fff; background: #cbb999 }
+button, input { font: inherit; font-stretch: inherit; color: inherit; border: 0; background: none; padding: 0; border-radius: 0 }
+button { cursor: pointer }
+:focus-visible { outline: 3px solid #ffc21a; outline-offset: 2px }
 [hidden] { display: none !important }
-/* down in the streets only what you need there stays */
-.close :is(nav, #tools p, #when), .close:not(.shutting) #tell { opacity: 0; visibility: hidden }
-.close #ends { background: #e3e9f1; box-shadow: 0 0 0 12px #e3e9f1 }
-.close #tools { display: flex; gap: 8px }
-.close #tools p { display: none }
-.close #tools button { background: #e3e9f1; padding: 0 16px }
-.close #tools [aria-pressed=true] { background: #131f5c; color: #fff; box-shadow: none }
-.close #tell { background: #131f5c; color: #fff; padding: 10px 14px }
-:focus-visible { outline: 3px solid #ffc21a; outline-offset: 3px }
-#tools { position: absolute; right: 4vw; bottom: 22px; display: grid; gap: 4px; justify-items: end }
-#tools p { display: flex; gap: 20px }
-#tools button { min-height: 44px; font-size: 18px; font-weight: 650 }
-#tools [aria-pressed=true] { box-shadow: inset 0 -3px #131f5c }
-#tell { position: absolute; left: 4vw; bottom: 24px; max-width: 16em; font-size: 18px; font-weight: 600; text-wrap: pretty }
-.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-#wait { position: fixed; inset: 0; display: grid; place-items: center; font-size: min(13vw, 150px); font-weight: 800; font-stretch: 70%; transition: opacity .5s }
-.ready #wait { opacity: 0; pointer-events: none }
-#city, #over, #tools, #when { transition: opacity .7s }
-body:not(.ready) :is(#city, #over, #tools, #when) { opacity: 0 }
-.shutting #city { cursor: crosshair }
-@media (orientation: landscape) and (max-height: 680px), (orientation: landscape) and (max-width: 1100px) {
-  #tell { max-width: 28vw; font-size: 16px; line-height: 1.3 } #ends input { width: 24vw; font-size: 19px } #ends span { width: 56px } #ends label { min-height: 36px } #found { left: 68px; top: 76px }
-  nav { gap: 16px } nav > * { font-size: 14px } #tools button { font-size: 16px }
+#city { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; opacity: 0; transition: opacity .35s }
+.ready #city { opacity: 1 }
+#over { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
+#city:active { cursor: grabbing }
+#city:focus-visible { outline-offset: -4px }
+
+nav { position: fixed; right: 20px; top: 16px; display: flex; background: #131f5c }
+nav > * { display: grid; place-items: center; min-height: 44px; padding: 0 14px; color: inherit; font-size: 15px; font-weight: 600; text-decoration: none }
+nav > *:hover, #picks button:hover, #zoom button:hover { background: #ffc21a; color: #131f5c }
+#more { position: fixed; right: 20px; top: 68px; width: min(420px, calc(100vw - 40px)); padding: 18px 20px; background: #131f5c; font-size: 16px; line-height: 1.45; z-index: 3 }
+#zoom { position: fixed; right: 20px; top: 50%; display: grid; background: #131f5c; translate: 0 -100% }
+#zoom button { width: 44px; height: 44px; font-size: 26px; font-weight: 600; line-height: 1 }
+
+#panel { position: fixed; inset: auto 0 0; background: #131f5c; padding: 78px 40px 26px; display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); gap: 0 64px; align-items: start }
+/* the day, its traffic as hills along the top edge */
+#day { position: absolute; inset: 0 40px auto; height: 58px }
+#hills { position: absolute; left: 0; bottom: 14px; width: 100%; height: 40px; fill: #34479c }
+#l-hour { position: absolute; left: 0; bottom: -12px; font-size: 14px; color: #c3cdf5 }
+#jam { position: absolute; left: 69%; bottom: -12px; translate: -50%; font-size: 14px; color: #c3cdf5 }
+#hour { position: absolute; inset: 0 0 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: none }
+#day::after { content: ''; position: absolute; inset: auto 0 13px; height: 2px; background: #6f82d6 }
+#clock { position: absolute; bottom: 7px; translate: -50%; padding: 1px 11px; background: #fff; color: #131f5c; font-size: 19px; font-weight: 800; font-stretch: 72%; pointer-events: none; z-index: 1 }
+#hour:focus-visible ~ #clock { outline: 3px solid #ffc21a; outline-offset: 2px }
+
+#ends { position: relative }
+#ends .small { display: flex; gap: 10px; align-items: baseline; font-size: 18px; color: #c3cdf5 }
+#from { width: 100%; min-height: 32px; font-weight: 700; color: #fff }
+#to { width: 100%; font-size: clamp(34px, 4vw, 58px); line-height: 1.25; font-weight: 800; font-stretch: 68%; border-bottom: 3px solid #fff; padding-right: 48px; text-overflow: ellipsis }
+#to::placeholder { color: #fff; opacity: 1 }
+#to:focus, #from:focus { outline: 0 }
+#to:focus { border-color: #ffc21a }
+#to:focus::placeholder { opacity: .45 }
+#from:focus { box-shadow: 0 2px #ffc21a }
+#away { position: absolute; right: 0; bottom: 10px; width: 44px; height: 44px; font-size: 34px; line-height: 1; display: none }
+.trip #away { display: block }
+#found { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); padding: 6px 0; list-style: none; background: #fff; color: #131f5c; z-index: 4 }
+#found li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 46px; padding: 6px 16px; font-size: 18px; font-weight: 600; cursor: pointer }
+#found [aria-selected=true], #found li:hover { background: #ffc21a }
+#found small { font-size: 14px }
+
+#verdict { font-size: clamp(22px, 2.2vw, 32px); font-weight: 800; font-stretch: 72%; line-height: 1.2; text-wrap: balance }
+#picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px }
+#picks button { min-height: 44px; padding: 0 16px; background: #34479c; font-weight: 650 }
+#bars, .trip #picks { display: none }
+.trip #bars { display: grid; gap: 6px; margin-top: 10px; position: relative }
+#bars p { display: grid; grid-template-columns: 92px 1fr 118px; gap: 14px; align-items: center }
+#bars b { font-size: 17px; font-weight: 650 }
+#bars span { font-size: 21px; font-weight: 800; font-stretch: 72%; white-space: nowrap }
+/* solid as far as it takes on a good day, striped up to a bad one, the white line is where they are now */
+#bars i { height: 22px; position: relative; background: linear-gradient(#fff, #fff) var(--t, 0%) 0 / 0 100% no-repeat, #0d1645 }
+#bars i::before, #bars i::after { content: ''; position: absolute; inset: 0 auto 0 0; transition: width .3s, left .3s }
+#bus i::before { width: var(--b); background: repeating-linear-gradient(115deg, #ffc21a 0 5px, #131f5c 5px 9px) }
+#bus i::after { width: var(--a); background: #ffc21a }
+#metro i::before { width: var(--b); background: #fff }
+#reason { margin-top: 10px; font-size: 16px; color: #dbe2ff; text-wrap: pretty }
+
+@media (max-width: 760px) {
+  #panel { padding: 74px 18px max(16px, env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr); gap: 12px }
+  #day { inset: 0 18px auto; height: 50px }
+  #to { font-size: 34px }
+  nav { right: 0; top: 0; } nav > * { font-size: 14px; padding: 0 12px } #me { display: none }
+  #more { right: 0; top: 44px; width: 100vw } #zoom { display: none }
+  #verdict { font-size: 21px } #picks { margin-top: 8px; flex-wrap: nowrap; overflow-x: auto; margin-inline: -18px; padding-inline: 18px; scrollbar-width: none } #picks button { flex: none }
+  #bars p { grid-template-columns: 80px 1fr 96px; gap: 10px } #bars b { font-size: 15px } #bars span { font-size: 19px } #reason { font-size: 15px; margin-top: 6px }
 }
-@media (orientation: landscape) and (max-height: 460px) {
-  #me { display: none } #tell { font-size: 14px } #ends { top: 10px } nav { top: 8px } #tools { bottom: 8px }
-}
-@media (max-width: 760px) and (orientation: portrait) {
-  #ends { left: 18px; top: 10px } #ends input { font-size: 19px; width: 62vw } #ends span { width: 54px } #ends label { min-height: 34px }
-  #found { top: 72px; left: 0 } #tools { right: 18px; left: 18px; bottom: 8px; display: flex; justify-content: space-between } #tools button { font-size: 16px }
-  nav { right: 18px; top: 92px; gap: 16px } nav > * { font-size: 14px; min-height: 30px } #me { display: none } #note { right: 18px; top: 126px }
-  #tell { left: 18px; right: 18px; bottom: 58px; max-width: none; font-size: 15px; line-height: 1.3 }
+@media (max-height: 520px) and (orientation: landscape) {
+  #panel { padding: 50px 24px 10px; gap: 0 28px } #day { height: 40px; inset: 0 24px auto } #l-hour, #reason { display: none } #jam { display: none } #to { font-size: 28px } #zoom { display: none } #verdict { font-size: 19px } .trip #bars { margin-top: 4px; gap: 2px } #picks { margin-top: 6px }
 }

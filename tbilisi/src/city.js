@@ -8,7 +8,12 @@ const WAIT_TRAIN = 2.5
 const WAIT_BUS = 8
 const CHANGE = 5
 
-const raw = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer
+const raw = (s) => {
+  const t = atob(s)
+  const a = new Uint8Array(t.length)
+  for (let i = 0; i < a.length; i++) a[i] = t.charCodeAt(i)
+  return a.buffer
+}
 
 export async function openCity() {
   const c = await (await fetch('/tbilisi/city.json')).json()

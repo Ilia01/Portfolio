@@ -3,36 +3,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>სად მიდიხარ? თბილისი</title>
-<meta name="description" content="თბილისი, რომელსაც ხელში იჭერ: ატრიალებ, ხდი და ქვემოთ მეტროს ნახულობ. აირჩიე, სად მიდიხარ, და ნახე, რომელს რამდენი დრო უნდა.">
-<meta name="theme-color" content="#c3cfdf">
+<meta name="description" content="აირჩიე, სად მიდიხარ თბილისში, და ნახე, ავტობუსი მიგიყვანს უფრო მალე თუ მეტრო.">
+<meta name="theme-color" content="#131f5c">
 <meta property="og:title" content="სად მიდიხარ?">
-<meta property="og:description" content="Tbilisi as a model you can turn, lift open and travel across. The bus above, the metro below.">
+<meta property="og:description" content="All of Tbilisi in one picture. Say where you’re going and see whether the bus or the metro gets you there first.">
 <meta property="og:image" content="https://www.iliagoginashvili.com/tbilisi/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/tbilisi/icon.svg">
 <link rel="preload" href="/tbilisi/fonts/ka.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/tbilisi/tbilisi.bin" as="fetch" crossorigin>
 <link rel="stylesheet" href="/tbilisi/style.css">
-<h1 id="wait">სად მიდიხარ?</h1>
 <canvas id="city" tabindex="0" role="application"></canvas>
 <canvas id="over" aria-hidden="true"></canvas>
-<main>
+<nav><a id="me" href="/">ილია გოგინაშვილი</a><button type="button" id="about" aria-expanded="false" aria-controls="more"></button><button type="button" id="lang"></button></nav>
+<p id="more" hidden></p>
+<div id="zoom"><button type="button" id="in" aria-label="+">+</button><button type="button" id="out" aria-label="−">−</button></div>
+<section id="panel">
+  <div id="day">
+    <svg id="hills" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <span id="jam"></span>
+    <label id="l-hour" for="hour"></label>
+    <input id="hour" type="range" min="6" max="24" step="0.25">
+    <output id="clock" for="hour"></output>
+  </div>
   <form id="ends" autocomplete="off">
-    <label><span id="l-from">საიდან</span><input id="from" type="text" role="combobox" aria-expanded="false" aria-controls="found" spellcheck="false"></label>
-    <label><span id="l-to">სად</span><input id="to" type="text" role="combobox" aria-expanded="false" aria-controls="found" spellcheck="false" placeholder="მოედანი, სადგური, ქუჩა"></label>
-    <button id="away" type="button" aria-label="თავიდან" hidden>×</button>
+    <label class="small"><span id="l-from">საიდან</span><input id="from" type="text" role="combobox" aria-expanded="false" aria-controls="found" spellcheck="false"></label>
+    <input id="to" type="text" role="combobox" aria-expanded="false" aria-controls="found" aria-label="სად" spellcheck="false" placeholder="სად მიდიხარ?">
+    <button id="away" type="button">×</button>
     <ul id="found" role="listbox" hidden></ul>
   </form>
-  <button id="when" type="button"></button>
-  <div id="tools">
-    <button type="button" id="whole" hidden></button>
-    <button type="button" id="shutter" aria-pressed="false">ჩაკეტე ქუჩა</button>
-    <p><button type="button" id="km" aria-pressed="true">მანძილი</button><button type="button" id="mins" aria-pressed="false">დრო</button></p>
+  <div id="answer">
+    <p id="verdict" role="status"></p>
+    <div id="picks"></div>
+    <div id="bars">
+      <p id="bus"><b id="b-bus"></b><i></i><span id="n-bus"></span></p>
+      <p id="metro"><b id="b-metro"></b><i></i><span id="n-metro"></span></p>
+    </div>
+    <p id="reason"></p>
   </div>
-  <p id="tell" role="status"></p>
-  <nav><a id="me" href="/">ილია გოგინაშვილი</a><button type="button" id="about" aria-expanded="false" aria-controls="note"></button><button type="button" id="lang"></button></nav>
-  <div id="note" hidden><p></p></div>
-  <p id="say" class="unseen" aria-live="polite"></p>
-</main>
+</section>
 <script type="module" src="/tbilisi/app.js"></script>
 </html>
