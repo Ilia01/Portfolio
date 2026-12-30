@@ -23,16 +23,35 @@ const bucket =
         secretAccessKey: MOTION_BUCKET_SECRET,
         service: "s3",
         region: new URL(MOTION_BUCKET).hostname.split(".")[1] ?? "us-east-1",
-        retries: 2,
       })
     : undefined;
 
-const ask = (id: string, init?: RequestInit) =>
-  bucket!.fetch(`${MOTION_BUCKET}/${id}`, {
-    ...init,
-    signal: AbortSignal.timeout(20_000),
+/** Signed first and sent separately: B2 wants to know the size, and a signed Request goes out without one. */
+async function ask(
+  id: string,
+  method: "GET" | "HEAD" | "PUT",
+  body?: Uint8Array<ArrayBuffer>,
+) {
+  const { url, headers } = await bucket!.sign(`${MOTION_BUCKET}/${id}`, {
+    method,
+    headers: body && { "content-type": "application/octet-stream" },
   });
+  const send = () =>
+    fetch(url, {
+      method,
+      headers,
+      body,
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+  const r = await send();
+  // B2 answers 503 when it wants the same thing sent again
+  return r.status >= 500 ? send() : r;
+}
 const file = (id: string) => path.join(folder!, id);
+
+const refusal = async (r: Response) =>
+  `the bucket said ${r.status} ${(await r.text()).match(/<Code>(.*?)</)?.[1] ?? ""}`;
 
 /** gsap.com-Jx0c… The site is only there for whoever reads the link, the rest can't be guessed. */
 const newId = (url: string) =>
@@ -50,12 +69,8 @@ export async function keep(url: string, bytes: Uint8Array<ArrayBuffer>) {
   if (!(bucket || folder) || bytes.length > MOST) return;
   const id = newId(url);
   if (bucket) {
-    const r = await ask(id, {
-      method: "PUT",
-      body: bytes,
-      headers: { "content-type": "application/octet-stream" },
-    });
-    if (!r.ok) throw new Error(`the bucket said ${r.status}`);
+    const r = await ask(id, "PUT", bytes);
+    if (!r.ok) throw new Error(await refusal(r));
   } else {
     await mkdir(folder!, { recursive: true });
     await writeFile(file(id), bytes);
@@ -65,9 +80,9 @@ export async function keep(url: string, bytes: Uint8Array<ArrayBuffer>) {
 
 /** From the bucket, unless it isn't there or its time is up. */
 async function fetched(id: string, method: "GET" | "HEAD") {
-  const r = await ask(id, { method });
+  const r = await ask(id, method);
   if (r.status === 404) return;
-  if (!r.ok) throw new Error(`the bucket said ${r.status}`);
+  if (!r.ok) throw new Error(await refusal(r));
   return old(new Date(r.headers.get("last-modified")!)) ? undefined : r;
 }
 
