@@ -2,7 +2,7 @@
 
 import { score, type SoundName } from "@/lib/sack/score";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FPS, lanesOf, withEdit } from "@/lib/motion/play";
+import { fills, FPS, lanesOf, withEdit } from "@/lib/motion/play";
 import type { Edit, Edits, Motion, Scene, Sheet } from "@/lib/motion/types";
 import { Acting, Drawings, toMove, type ActingHandle } from "./acting";
 import { Column, progressAt, xFor } from "./column";
@@ -34,12 +34,12 @@ const furthest = (s: Scene) =>
   s.motions.reduce<[Motion | undefined, number]>(
     (best, m) => {
       if (m.kind !== "tween") return best;
+      const l = s.layers.find((l) => l.id === m.members[0].layer)!;
+      if (fills(l, s)) return best;
       const p = m.members[0].props;
       const d = (k: "x" | "y" | "rotate") =>
         Math.abs((p[k]?.[1] ?? 0) - (p[k]?.[0] ?? 0));
-      const [, , w, h] = s.layers.find(
-        (l) => l.id === m.members[0].layer,
-      )!.rect;
+      const [, , w, h] = l.rect;
       const score =
         (d("x") * 2 + d("y") + d("rotate") * 4) *
         Math.min(400, Math.sqrt(w * h));

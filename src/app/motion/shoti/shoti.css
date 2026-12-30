@@ -36,20 +36,27 @@ html:has(.sh) {
   position: absolute;
   width: calc(var(--u0) * 100);
 }
+/* the camera moves and enlarges everything in a scene about the middle of the screen */
+.sh .camera,
+.sh .layer {
+  position: absolute;
+  inset: 0;
+}
 .sh .floor {
   position: absolute;
-  inset: calc(50% + var(--u) * 262) 0 0;
+  left: calc(50% - var(--u) * 7800);
+  top: calc(50% + var(--u) * 262);
+  width: calc(var(--u) * 15600);
+  height: calc(var(--u) * 5000);
   background: #f2c14e;
 }
 .sh .floor::before {
   content: "";
   position: absolute;
-  left: 50%;
-  top: calc(var(--u) * -14);
-  width: calc(var(--u) * 2600);
+  inset: calc(var(--u) * -14) 0 auto;
   height: calc(var(--u) * 40);
-  translate: -50% 0;
-  background: url("/motion/shoti-art/ground.webp") center / 100% 100%;
+  background: url("/motion/shoti-art/ground.webp") center /
+    calc(var(--u) * 2600) 100%;
 }
 .sh header {
   position: absolute;
@@ -68,12 +75,9 @@ html:has(.sh) {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
-/* a scene can be shown larger: its unit grows and the ground line stays where it is */
 .sh .scene {
   position: absolute;
   inset: 0;
-  --u: calc(var(--u0) * var(--z, 1));
-  --lift: calc(var(--u0) * 270 * (1 - var(--z, 1)));
 }
 .sh .scene:not(.scene-1),
 .sh [data-wait] .scene {
@@ -82,11 +86,15 @@ html:has(.sh) {
 .sh .art {
   position: absolute;
   left: calc(50% + var(--u) * (var(--x) - var(--w) / 2));
-  top: calc(50% + var(--lift, 0px) + var(--u) * (var(--y) - var(--h) / 2));
+  top: calc(50% + var(--u) * (var(--y) - var(--h) / 2));
   width: calc(var(--u) * var(--w));
   height: calc(var(--u) * var(--h));
 }
+.sh .gone {
+  opacity: 0;
+}
 .sh .art img,
+.sh .art svg,
 .sh .art canvas {
   display: block;
   width: 100%;
@@ -95,37 +103,11 @@ html:has(.sh) {
 .sh .art canvas {
   position: absolute;
 }
-/* the title falls at its full size, then makes room */
-.sh .title {
-  position: absolute;
-  inset: 0;
-  transform-origin: 50% calc(50% + var(--u0) * 270);
-}
 .sh .tilt {
-  display: block;
-  height: 100%;
   rotate: calc(var(--tilt) * 1deg);
 }
-.sh :is(.flour-pile, .flame, .flicker, .letter) {
-  transform-origin: 50% 94%;
-}
-.sh .scene-2 .dough {
-  transform-origin: 33.75% 78.6%;
-}
-.sh .scene-2 .sack {
-  transform-origin: 50% 55.9%;
-}
-/* the oven comes up from behind the ground line */
-.sh .pit {
-  position: absolute;
-  inset: 0 0 calc(50% - var(--u0) * 268);
-  overflow: hidden;
-}
-.sh .pit .art {
-  top: calc(100% + var(--u) * (var(--y) - var(--h) / 2 - 270) + var(--u0) * 2);
-}
-.sh .fx,
-.sh .fx canvas,
+.sh .over,
+.sh .over canvas,
 .sh .wipe {
   position: absolute;
   inset: 0;
@@ -134,8 +116,9 @@ html:has(.sh) {
   pointer-events: none;
 }
 .sh .steam {
+  stroke-dashoffset: 1.1;
   stroke: #fdfcf6;
-  stroke-width: 15;
+  stroke-width: 24;
   stroke-linecap: round;
   stroke-dasharray: 1 2;
 }

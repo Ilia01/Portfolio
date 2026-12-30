@@ -7,72 +7,72 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import * as bowlScene from "@/lib/shoti/scenes/flour";
-import * as doughScene from "@/lib/shoti/scenes/dough";
-import * as homeScene from "@/lib/shoti/scenes/home";
-import * as ovenScene from "@/lib/shoti/scenes/oven";
+import { SCENES } from "@/lib/shoti/scenes";
 import type { Show } from "@/lib/shoti/show";
 import { sound } from "@/lib/shoti/sound";
-import { GROUND } from "@/lib/shoti/stage";
+import type { Node } from "@/lib/shoti/stage";
 
-/** Position and size in stage units, measured from the middle of the screen. */
-type Box = number[];
-const at = ([x, y, w, h]: Box, tilt?: number) =>
-  ({ "--x": x, "--y": y, "--w": w, "--h": h, "--tilt": tilt }) as CSSProperties;
+const CAPTIONS = [
+  "Shoti starts with flour, | water, salt and yeast.",
+  "Pull the dough until | it’s pointy at both ends.",
+  "Slap it on the wall | of a hot clay oven.",
+  "The ends never | make it home.",
+];
 
-function Art({
-  name,
-  className,
-  box,
-  tilt,
-  inner,
-}: {
-  name: string;
-  className: string;
-  box: Box;
-  tilt?: number;
-  inner?: string;
-}) {
-  const img = (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      className={inner ?? (tilt === undefined ? undefined : "tilt")}
-      src={`/motion/shoti-art/${name}.webp`}
-      alt=""
-    />
-  );
+const STEAM = [
+  "M90 220C50 170 130 130 90 80S100 30 84 10",
+  "M210 220C168 166 254 126 212 74S226 26 206 4",
+  "M330 220C290 170 370 130 330 80S342 32 326 12",
+];
+
+/** One thing in a scene: a picture, a canvas that is drawn on frame by frame, or a group of them. */
+function Part({ node }: { node: Node }) {
+  const { name, box, art, cel, origin, tilt, sharp, gone, steam, inside } =
+      node,
+    style = {
+      ...(box && {
+        "--x": box[0],
+        "--y": box[1],
+        "--w": box[2],
+        "--h": box[3],
+      }),
+      ...(origin && { transformOrigin: `${origin[0]}% ${origin[1]}%` }),
+      ...(tilt !== undefined && { "--tilt": tilt }),
+    } as CSSProperties;
   return (
-    <div className={`${className} art`} style={at(box, tilt)}>
-      {inner ? <span className="tilt">{img}</span> : img}
+    <div
+      className={`${name} ${box ? "art" : "layer"}${gone ? " gone" : ""}`}
+      style={style}
+    >
+      {art && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          className={tilt === undefined ? undefined : "tilt"}
+          src={`/motion/shoti-art/${art}.webp`}
+          alt=""
+        />
+      )}
+      {steam && (
+        <svg viewBox="0 0 420 230" fill="none" aria-hidden="true">
+          {STEAM.map((d) => (
+            <path key={d} className="steam" d={d} pathLength={1} />
+          ))}
+        </svg>
+      )}
+      {cel && (
+        <canvas
+          data-cel={cel}
+          data-box={box?.join(",")}
+          data-sharp={sharp}
+          aria-hidden="true"
+        />
+      )}
+      {inside?.map((n, i) => (
+        <Part key={i} node={n} />
+      ))}
     </div>
   );
 }
-
-/** A canvas that is drawn on frame by frame. Its box says which part of the stage it covers. */
-function Cel({
-  name,
-  className,
-  box,
-}: {
-  name: string;
-  className?: string;
-  box?: Box;
-}) {
-  const canvas = (
-    <canvas data-cel={name} data-box={box?.join(",")} aria-hidden="true" />
-  );
-  return box ? (
-    <div className={`${className} art`} style={at(box)}>
-      {canvas}
-    </div>
-  ) : (
-    <div className="fx">{canvas}</div>
-  );
-}
-/** The sack: room for him to lean, jump and fall over in. */
-const Sack = ({ home }: { home: number[] }) => (
-  <Cel name="sack" className="sack" box={[home[0], home[1] - 140, 680, 680]} />
-);
 
 const Caption = ({ children }: { children: string }) => (
   <p className="caption">
@@ -148,113 +148,23 @@ export function Shoti() {
       </noscript>
       <div className="stage">
         <i className="unit" />
-        <div className="floor" />
-        <section className="scene scene-1">
-          <h1 className="ms-sr">შოთი, shoti</h1>
-          <div className="title">
-            {bowlScene.LETTERS.map((x, i) => (
-              <Art
-                key={x}
-                name={`letter-${i + 1}`}
-                className="letter"
-                box={[x, -262, 334, 371]}
-              />
-            ))}
-          </div>
-          <Art
-            name="bowl"
-            className="bowl"
-            box={[...bowlScene.BOWL, 400, 193]}
-          />
-          <Art
-            name="pile"
-            className="flour-pile"
-            box={[...bowlScene.PILE, 308, 119]}
-          />
-          <Sack home={bowlScene.HOME} />
-          <Cel name="fx" />
-          <Caption>Shoti starts with flour, | water, salt and yeast.</Caption>
-        </section>
-        <section className="scene scene-2">
-          <Cel name="dough" className="dough" box={doughScene.DOUGH_BOX} />
-          {doughScene.OTHERS.map(([x, y, tilt], i) => (
-            <Art
-              key={i}
-              name="raw-loaf"
-              className="shoti"
-              box={[x, y, 440, 167]}
-              tilt={tilt}
-            />
-          ))}
-          <Sack home={doughScene.HOME} />
-          <Cel name="fx" />
-          <Caption>Pull the dough until | it’s pointy at both ends.</Caption>
-        </section>
-        <section className="scene scene-3">
-          <div className="pit">
-            <Art name="oven" className="oven" box={ovenScene.OVEN} />
-          </div>
-          {ovenScene.FIRE.map(([x, k], i) => (
-            <div
-              key={i}
-              className="flame art"
-              style={at([x, GROUND - 92 * k, 116 * k, 187 * k])}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                className="flicker"
-                src={`/motion/shoti-art/flame-${(i % 2) + 1}.webp`}
-                alt=""
-              />
+        {SCENES.map((scene, k) => (
+          <section key={scene.name} className={`scene scene-${k + 1}`}>
+            {k === 0 && <h1 className="ms-sr">შოთი, shoti</h1>}
+            <div className="camera">
+              <div className="floor" />
+              {scene.nodes.map((n, i) => (
+                <Part key={i} node={n} />
+              ))}
             </div>
-          ))}
-          <Sack home={ovenScene.HOME} />
-          {ovenScene.WALL.map(([x, y, tilt], i) => (
-            <Art
-              key={i}
-              name="raw-loaf"
-              className="dough"
-              box={[x, y, 270, 103]}
-              tilt={tilt}
-              inner="splat"
-            />
-          ))}
-          <Cel name="fx" />
-          <Caption>Slap it on the wall | of a hot clay oven.</Caption>
-        </section>
-        <section className="scene scene-4">
-          <svg
-            className="steams art"
-            style={at([-150, -22, 300, 164])}
-            viewBox="0 0 420 230"
-            fill="none"
-            aria-hidden="true"
-          >
-            {[
-              "M90 220C50 170 130 130 90 80S100 30 84 10",
-              "M210 220C168 166 254 126 212 74S226 26 206 4",
-              "M330 220C290 170 370 130 330 80S342 32 326 12",
-            ].map((d) => (
-              <path key={d} className="steam" d={d} pathLength={1} />
+            {scene.over?.map((name) => (
+              <div key={name} className="over">
+                <canvas data-cel={name} aria-hidden="true" />
+              </div>
             ))}
-          </svg>
-          {homeScene.PILE.map(([x, y, tilt], i) => (
-            <Art
-              key={i}
-              name="loaf"
-              className="loaf"
-              box={[x, y, ...homeScene.LOAF_SIZE]}
-              tilt={tilt}
-            />
-          ))}
-          <Cel name="loaf" className="shoti" box={homeScene.CARRY_BOX} />
-          <Sack home={homeScene.HOME} />
-          {homeScene.CRUMBS.map(([x, y], i) => (
-            <Art key={i} name="crumb" className="crumb" box={[x, y, 26, 23]} />
-          ))}
-          <Cel name="fx" />
-          <Caption>The ends never | make it home.</Caption>
-        </section>
+            <Caption>{CAPTIONS[k]}</Caption>
+          </section>
+        ))}
         <canvas className="wipe" aria-hidden="true" />
         <header>
           <strong>Shoti</strong>

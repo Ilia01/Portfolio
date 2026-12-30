@@ -2,19 +2,20 @@
 import type { gsap as Gsap } from "gsap";
 import { flour as flourWipe } from "../sack/kit";
 import { SCENES } from "./scenes";
-import { FPS, GROUND, Track, type Scene, type Take } from "./stage";
+import { fetchPictures, whenPictures } from "./pictures";
+import { FPS, Track, type Scene, type Take, type View } from "./stage";
 
 type Cel = {
   name: string;
   canvas: HTMLCanvasElement;
   x: CanvasRenderingContext2D;
-  /** middle and size in stage units; the whole stage when left out */
-  box?: number[];
   dirty: boolean;
   at: string;
 };
 /** frames a drawing is held once a scene is over */
 const REST_HOLD = 4;
+/** the most pixels one canvas gets */
+const MOST_PIXELS = 4.4e6;
 /** the flour covers the screen by the first, and has cleared by the second */
 const COVERED = 6,
   GONE = 22;
@@ -31,8 +32,9 @@ export class Show {
   private stage: HTMLElement;
   private cloud: HTMLCanvasElement;
   private resized = 0;
-  /** pixels to one unit of the scene that is up */
+  /** pixels to one stage unit */
   private scale = 1;
+  private loaded: () => void;
 
   constructor(
     private root: HTMLElement,
@@ -42,6 +44,10 @@ export class Show {
     private onScene: (scene: number) => void,
   ) {
     Track.easeOf = (name) => gsap.parseEase(name);
+    // plain 2D transforms, so that pictures stay sharp while the camera moves in
+    gsap.config({ force3D: false });
+    this.loaded = whenPictures(() => (this.drawn = -1));
+    fetchPictures();
     this.stage = root.querySelector<HTMLElement>(".stage")!;
     this.cloud = root.querySelector<HTMLCanvasElement>(".wipe")!;
     this.parts = [...root.querySelectorAll<HTMLElement>(".scene")];
@@ -49,26 +55,14 @@ export class Show {
     window.addEventListener("resize", this.resize);
   }
 
-  /** one stage unit in pixels, before a scene is enlarged */
+  /** one stage unit in pixels */
   private unit = () =>
     this.root.querySelector<HTMLElement>(".unit")!.offsetWidth / 100;
-  /** Wide screens show a scene larger, about the ground line, as far as it still fits. */
-  private zoom() {
+  private view(): View {
     const u = this.unit(),
-      fit = SCENES[Math.max(0, this.now)].fit,
-      w = this.stage.clientWidth / 2 / u,
-      h = this.stage.clientHeight / 2 / u;
-    return Math.max(1, Math.min(fit.most, w / fit.w, (h + GROUND) / fit.h));
-  }
-  private view() {
-    const u = this.unit(),
-      z = this.zoom();
-    return {
-      w: this.stage.clientWidth / 2 / u / z,
-      h: (this.stage.clientHeight / 2 / u + GROUND) / z - GROUND,
-      z,
-      clear: 96 / u,
-    };
+      W = this.stage.clientWidth,
+      H = this.stage.clientHeight;
+    return { w: W / 2 / u, h: H / 2 / u, clear: 96 / u, tall: H > W * 1.15 };
   }
 
   /** Changes scene: at once on the first call, behind a cloud of flour after that. */
@@ -95,11 +89,10 @@ export class Show {
       return clear();
     }
     const u = this.unit(),
-      z = this.zoom(),
       from = this.take?.leave ?? [0, 0];
     wipe.from = [
-      this.stage.clientWidth / 2 + from[0] * u * z,
-      this.stage.clientHeight / 2 + GROUND * u + (from[1] - GROUND) * u * z,
+      this.stage.clientWidth / 2 + from[0] * u,
+      this.stage.clientHeight / 2 + from[1] * u,
     ];
     wipe.seed = n;
     wipe.t = 0;
@@ -157,15 +150,18 @@ export class Show {
     const { gsap } = this,
       scene: Scene = SCENES[this.now],
       part = this.parts[this.now],
-      view = this.view(),
-      u = this.unit() * view.z,
-      take = scene.make(view);
-    part.style.setProperty("--z", String(view.z));
+      u = this.unit(),
+      take = scene.make(this.view());
     this.scale = u;
     this.line?.kill();
-    gsap.set(part.querySelectorAll("*"), { clearProps: "transform,opacity" });
+    gsap.set(part.querySelectorAll("*:not(img)"), {
+      clearProps: "transform,opacity",
+    });
     const line = gsap.timeline({ paused: true });
-    for (const [selector, track] of take.tracks)
+    for (const [selector, track] of [
+      [".camera", take.camera] as Take["tracks"][number],
+      ...take.tracks,
+    ])
       part.querySelectorAll<HTMLElement>(selector).forEach((el, i) => {
         const t = typeof track === "function" ? track(i) : track,
           px = (prop: string, v: number) =>
@@ -210,30 +206,24 @@ export class Show {
     this.tick();
   }
 
+  /** Sizes each canvas for the closest the camera gets to it. */
   private fit(part: HTMLElement) {
-    const { w, h, z } = this.view(),
-      u = this.unit() * z,
+    const { w, h } = this.view(),
+      u = this.unit(),
       ratio = Math.min(window.devicePixelRatio || 1, 2),
-      tall = this.stage.clientHeight / u,
-      whole = [0, tall / 2 - h, w * 2, tall];
+      closest = this.take!.camera.closest();
     this.cels = [...part.querySelectorAll<HTMLCanvasElement>("[data-cel]")].map(
       (canvas) => {
         const box = canvas.dataset.box?.split(",").map(Number),
-          [cx, cy, bw, bh] = box ?? whole,
-          k = u * ratio;
+          [cx, cy, bw, bh] = box ?? [0, 0, w * 2, h * 2],
+          sharp = box ? Math.min(closest, +(canvas.dataset.sharp ?? 9)) : 1,
+          k = Math.min(u * ratio * sharp, Math.sqrt(MOST_PIXELS / (bw * bh)));
         canvas.width = Math.round(bw * k);
         canvas.height = Math.round(bh * k);
         canvas.style.left = canvas.style.top = "0px";
         const x = canvas.getContext("2d")!;
         x.setTransform(k, 0, 0, k, -(cx - bw / 2) * k, -(cy - bh / 2) * k);
-        return {
-          name: canvas.dataset.cel!,
-          canvas,
-          x,
-          box,
-          dirty: false,
-          at: "",
-        };
+        return { name: canvas.dataset.cel!, canvas, x, dirty: false, at: "" };
       },
     );
   }
@@ -287,6 +277,7 @@ export class Show {
   };
 
   end() {
+    this.loaded();
     window.clearTimeout(this.resized);
     window.removeEventListener("resize", this.resize);
     this.gsap.ticker.remove(this.tick);

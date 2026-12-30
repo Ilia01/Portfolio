@@ -109,6 +109,10 @@ export function valuesAt(layer: Layer, tracks: Tracks, t: number): Values {
   return v;
 }
 
+/** A background or a camera: about as big as the page itself. */
+export const fills = ({ rect: [, , w, h] }: Layer, s: Scene) =>
+  w * h > s.width * s.height * 0.7;
+
 /** The layer was photographed at rest, so every value is applied relative to where it ended up. */
 export function styleAt(layer: Layer, v: Values) {
   const d = (p: Prop) => (v[p] ?? 0) - (layer.end[p] ?? 0);

@@ -6,6 +6,7 @@ import {
   closed,
   CRUST,
   CRUST_DARK,
+  flame,
   INK,
   line,
   loaf,
@@ -16,63 +17,160 @@ import {
   type Ctx,
 } from "../../src/lib/shoti/shapes";
 
-const letter = (ch: string, seed: number) => (x: Ctx, w: number, h: number) => {
-  x.font = "900 330px Georgian";
-  x.textAlign = "center";
-  x.lineJoin = "round";
-  x.fillStyle = x.strokeStyle = INK;
-  x.save();
-  x.translate(w / 2 + 9, h * 0.72 + 9);
-  x.rotate(((seed % 3) - 1) * 0.02);
-  x.lineWidth = 16;
-  x.strokeText(ch, 0, 0);
-  x.fillText(ch, 0, 0);
-  x.translate(-9, -9);
-  x.strokeText(ch, 0, 0);
-  x.fillStyle = WHITE;
-  x.fillText(ch, 0, 0);
-  x.restore();
-};
-const fire = (seed: number) => (x: Ctx) => {
-  const k = seed % 2 ? 1 : -1,
-    at = (px: number, py: number): P => [70 + px * k, py];
-  solid(
+const FLOUR_SHADE = "#cfe0ea";
+/** where flour lies on top of each letter: from, to (across its width) and how high */
+const HEAPS: [number, number, number][][] = [
+  [
+    [0.3, 0.74, 34],
+    [0.02, 0.22, 16],
+  ],
+  [
+    [0.04, 0.52, 30],
+    [0.6, 0.97, 22],
+  ],
+  [
+    [0.06, 0.4, 24],
+    [0.5, 0.96, 34],
+  ],
+  [[0.1, 0.9, 30]],
+];
+const letter =
+  (ch: string, seed: number, floured = false) =>
+  (x: Ctx, w: number, h: number) => {
+    const glyph = (c: Ctx, face: boolean) => {
+      c.font = "900 330px Georgian";
+      c.textAlign = "center";
+      c.lineJoin = "round";
+      c.fillStyle = c.strokeStyle = INK;
+      c.save();
+      c.translate(w / 2 + 9, h * 0.72 + 9);
+      c.rotate(((seed % 3) - 1) * 0.02);
+      c.lineWidth = 16;
+      if (!face) {
+        c.strokeText(ch, 0, 0);
+        c.fillText(ch, 0, 0);
+      }
+      c.translate(-9, -9);
+      if (!face) c.strokeText(ch, 0, 0);
+      c.fillStyle = WHITE;
+      c.fillText(ch, 0, 0);
+      c.restore();
+    };
+    glyph(x, false);
+    if (!floured) return;
+    // the face of the letter alone, to find its top and to keep the dust on it
+    const mask = document.createElement("canvas");
+    mask.width = w;
+    mask.height = h;
+    const m = mask.getContext("2d")!;
+    glyph(m, true);
+    const px = m.getImageData(0, 0, w, h).data,
+      solidAt = (cx: number, cy: number) =>
+        px[(Math.round(cy) * w + Math.round(cx)) * 4 + 3] > 128,
+      top = (cx: number) => {
+        for (let y = 0; y < h; y++) if (solidAt(cx, y)) return y;
+        return h;
+      };
+    let left = w,
+      right = 0;
+    for (let cx = 0; cx < w; cx++)
+      if (top(cx) < h) {
+        left = Math.min(left, cx);
+        right = cx;
+      }
+    const r = rng(seed * 7 + 2);
+    r();
+    // dust on the face
+    x.fillStyle = FLOUR_SHADE;
+    for (let i = 0; i < 70; i++) {
+      const cx = left + r() * (right - left),
+        cy = top(cx) + 6 + r() * r() * 220,
+        big = i < 7 ? 7 + r() * 9 : 1.5 + r() * 4,
+        wide = big * (1 + r());
+      if (
+        ![-1, 0, 1].every((k) => solidAt(cx + k * (wide + 3), cy)) ||
+        ![-1, 1].every((k) => solidAt(cx, cy + k * (big + 3)))
+      )
+        continue;
+      x.beginPath();
+      x.ellipse(cx, cy, wide, big, 0, 0, 7);
+      x.fill();
+    }
+    // and loose flour on the dark edge
+    x.fillStyle = WHITE;
+    for (let i = 0; i < 40; i++) {
+      const cx = left - 6 + r() * (right - left + 24),
+        cy = top(Math.min(right, Math.max(left, cx))) - 8 + r() * 250,
+        big = 1.2 + r() * 3;
+      x.beginPath();
+      x.ellipse(cx, cy, big * 1.4, big, r() * 3, 0, 7);
+      x.fill();
+    }
+    HEAPS[seed - 1].forEach(([a, b, high], i) => {
+      const x0 = left + a * (right - left),
+        x1 = left + b * (right - left),
+        over: P[] = [],
+        under: P[] = [];
+      for (let k = 0; k <= 8; k++) {
+        const t = k / 8,
+          cx = x0 + (x1 - x0) * t,
+          y = top(cx);
+        if (k % 2 === 0) under.push([cx, y + 5]);
+        if (k > 0 && k < 8)
+          over.push([
+            cx,
+            y - high * Math.sin(Math.PI * t) ** 0.7 * (0.8 + 0.4 * r()) - 3,
+          ]);
+      }
+      solid(x, [...over, ...under.reverse()], {
+        fill: WHITE,
+        dark: FLOUR_SHADE,
+        seed: seed * 10 + i,
+        w: 7,
+      });
+    });
+  };
+const BOWL_BODY: P[] = [
+  [506, 130],
+  [430, 214],
+  [350, 246],
+  [280, 250],
+  [210, 246],
+  [130, 214],
+  [54, 130],
+];
+/** the white bands painted round the bowl; the other way up when it is turned over */
+const bands = (x: Ctx, flip: (p: P) => P) => {
+  line(
     x,
-    [
-      at(0, 12),
-      at(16, 62),
-      at(48, 100),
-      at(52, 160),
-      at(28, 204),
-      at(0, 212),
-      at(-30, 204),
-      at(-54, 158),
-      at(-40, 116),
-      at(-26, 128),
-      at(-20, 70),
-    ],
-    {
-      fill: "#ff7a2f",
-      dark: "#e2491f",
-      seed,
-      w: 8,
-      inside: () => {
-        x.fillStyle = "#ffd257";
-        trace(
-          x,
-          closed([
-            at(4, 92),
-            at(26, 140),
-            at(24, 190),
-            at(0, 210),
-            at(-24, 188),
-            at(-20, 150),
-          ]),
-        );
-        x.fill();
-      },
-    },
+    (
+      [
+        [40, 112],
+        [160, 134],
+        [280, 140],
+        [400, 134],
+        [520, 112],
+      ] as P[]
+    ).map(flip),
+    15,
+    21,
+    WHITE,
+    { from: 0.8, to: 0.8 },
   );
+  for (let i = 0; i < 9; i++)
+    line(
+      x,
+      (
+        [
+          [96 + i * 46, 158 + Math.sin((i / 8) * 3.14) * 8],
+          [106 + i * 46, 176 + Math.sin((i / 8) * 3.14) * 8],
+        ] as P[]
+      ).map(flip),
+      12,
+      40 + i,
+      WHITE,
+      { from: 0.8, to: 0.6 },
+    );
 };
 
 export const ART: Record<
@@ -83,61 +181,15 @@ export const ART: Record<
   "letter-2": [360, 400, letter("ო", 2)],
   "letter-3": [360, 400, letter("თ", 3)],
   "letter-4": [360, 400, letter("ი", 4)],
-  bowl: [
+  "letter-1-floured": [360, 400, letter("შ", 1, true)],
+  "letter-2-floured": [360, 400, letter("ო", 2, true)],
+  "letter-3-floured": [360, 400, letter("თ", 3, true)],
+  "letter-4-floured": [360, 400, letter("ი", 4, true)],
+  // the bowl comes in two layers, so that things can go into it
+  "bowl-back": [
     560,
     270,
-    (x) => {
-      solid(
-        x,
-        [
-          [24, 40],
-          [140, 26],
-          [280, 22],
-          [420, 26],
-          [536, 40],
-          [506, 130],
-          [430, 214],
-          [350, 246],
-          [280, 250],
-          [210, 246],
-          [130, 214],
-          [54, 130],
-        ],
-        {
-          fill: CLAY,
-          dark: CLAY_DARK,
-          seed: 3,
-          w: 11,
-          inside: () => {
-            line(
-              x,
-              [
-                [40, 112],
-                [160, 134],
-                [280, 140],
-                [400, 134],
-                [520, 112],
-              ],
-              15,
-              21,
-              WHITE,
-              { from: 0.8, to: 0.8 },
-            );
-            for (let i = 0; i < 9; i++)
-              line(
-                x,
-                [
-                  [96 + i * 46, 158 + Math.sin((i / 8) * 3.14) * 8],
-                  [106 + i * 46, 176 + Math.sin((i / 8) * 3.14) * 8],
-                ],
-                12,
-                40 + i,
-                WHITE,
-                { from: 0.8, to: 0.6 },
-              );
-          },
-        },
-      );
+    (x) =>
       solid(
         x,
         [
@@ -151,6 +203,58 @@ export const ART: Record<
           [140, 62],
         ],
         { fill: "#7a3218", seed: 13, w: 9 },
+      ),
+  ],
+  "bowl-front": [
+    560,
+    270,
+    (x) =>
+      solid(
+        x,
+        [[24, 42], [140, 62], [280, 68], [420, 62], [536, 42], ...BOWL_BODY],
+        {
+          fill: CLAY,
+          dark: CLAY_DARK,
+          seed: 3,
+          w: 11,
+          inside: () => bands(x, (p) => p),
+        },
+      ),
+  ],
+  "bowl-down": [
+    560,
+    270,
+    (x) => {
+      const flip = ([px, py]: P): P => [px, 268 - py];
+      solid(
+        x,
+        (
+          [
+            [24, 30],
+            [140, 16],
+            [280, 12],
+            [420, 16],
+            [536, 30],
+            ...BOWL_BODY,
+          ] as P[]
+        ).map(flip),
+        {
+          fill: CLAY,
+          dark: CLAY_DARK,
+          seed: 3,
+          w: 11,
+          inside: () => bands(x, flip),
+        },
+      );
+      line(
+        x,
+        [
+          [214, 34],
+          [280, 40],
+          [346, 34],
+        ],
+        7,
+        19,
       );
     },
   ],
@@ -297,9 +401,12 @@ export const ART: Record<
       );
     },
   ],
-  "flame-1": [140, 226, fire(1)],
-  "flame-2": [140, 226, fire(2)],
+  "flame-1": [140, 226, (x) => flame(x, 1)],
+  "flame-2": [140, 226, (x) => flame(x, 2)],
+  "loaf-half": [500, 190, (x) => loaf(x, false, false, true)],
   loaf: [500, 190, (x) => loaf(x, false)],
+  "loaf-bitten": [500, 190, (x) => loaf(x, true)],
+  "loaf-ends": [500, 190, (x) => loaf(x, true, true)],
   crumb: [
     34,
     30,

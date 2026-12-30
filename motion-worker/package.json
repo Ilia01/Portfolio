@@ -2,15 +2,11 @@
   "name": "motion-worker",
   "private": true,
   "version": "0.1.0",
-  "description": "Opens a page on a controlled clock and measures how it moves.",
+  "description": "Opens a page on a controlled clock and measures how it moves. Uses the browser and sharp installed for the site.",
   "main": "live.js",
   "scripts": {
     "build:fixture": "esbuild test/entry.js --bundle --outfile=test/bundle.js --log-level=error",
     "test": "npm run build:fixture && node test/score.js && node test/guard.js"
-  },
-  "dependencies": {
-    "playwright-core": "1.63.0",
-    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "animejs": "^5.1.0",

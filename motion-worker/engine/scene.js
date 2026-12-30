@@ -41,6 +41,31 @@ module.exports.pick = ({ f0, f1, max }) => {
       r: Math.min(a.r, b.r),
       b: Math.min(a.b, b.b),
     });
+  // everything of a big moving thing that was ever in the window, placed where it ends up
+  const everSeen = (i, [ox, oy]) => {
+    const at = (p, f, none) => {
+      let v = none;
+      for (const [g, x] of T[i + "|" + p] || []) {
+        if (g > f) break;
+        v = x;
+      }
+      return v;
+    };
+    const end = ["x", "y"].map((p) => at(p, f1, 0)),
+      size = ["scaleX", "scaleY"].map((p) => at(p, f1, 1));
+    const r = { x: 0, y: 0, r: W, b: H };
+    for (let f = f0; f <= f1; f += 5) {
+      const kx = size[0] / (at("scaleX", f, 1) || 1),
+        ky = size[1] / (at("scaleY", f, 1) || 1),
+        x = ox + at("x", f, 0) - end[0],
+        y = oy + at("y", f, 0) - end[1];
+      r.x = Math.min(r.x, ox - x * kx);
+      r.r = Math.max(r.r, ox + (W - x) * kx);
+      r.y = Math.min(r.y, oy - y * ky);
+      r.b = Math.max(r.b, oy + (H - y) * ky);
+    }
+    return cut(r, { x: -2 * W, y: -H, r: 3 * W, b: 2 * H });
+  };
   const cssPath = (e) => {
     if (e.id) return "#" + CSS.escape(e.id);
     const c = [...e.classList]
@@ -60,7 +85,12 @@ module.exports.pick = ({ f0, f1, max }) => {
     const e = window.__els[i].e;
     if (!e.isConnected) continue;
     const s = getComputedStyle(e);
-    if (s.visibility === "hidden" || s.display === "none" || +s.opacity < 0.02)
+    if (s.visibility === "hidden" || s.display === "none") continue;
+    // faded out by now, but it was there: the photo is taken at full strength anyway
+    if (
+      +s.opacity < 0.02 &&
+      !(T[i + "|opacity"] || []).some(([f, v]) => f > f0 && f <= f1 && v > 0.5)
+    )
       continue;
     const own = e.getBoundingClientRect();
     let b = box(own);
@@ -83,7 +113,9 @@ module.exports.pick = ({ f0, f1, max }) => {
     // something that ends up partly off the screen was on it before, so its photo needs all of it
     const seen = cut(b, { x: 0, y: 0, r: W, b: H }),
       whole = b.r - b.x <= W * 1.5 && b.b - b.y <= H * 1.5;
-    if (!whole) b = seen;
+    const [ox, oy] = s.transformOrigin.split(" ").map(parseFloat),
+      origin = [own.left + ox, own.top + oy];
+    if (!whole) b = cut(b, everSeen(i, origin));
     else if (seen.r - seen.x < 3 || seen.b - seen.y < 3) {
       // it, or something it sits in, has to have moved there
       let slid = false;
@@ -108,7 +140,6 @@ module.exports.pick = ({ f0, f1, max }) => {
           : box(a.getBoundingClientRect());
       if (moved.has(A)) break;
     }
-    const [ox, oy] = s.transformOrigin.split(" ").map(parseFloat);
     let wipe = false;
     if (props.includes("dash")) {
       wipe = "right";
@@ -141,7 +172,7 @@ module.exports.pick = ({ f0, f1, max }) => {
       area: (b.r - b.x) * (b.b - b.y),
       rect: b,
       clip,
-      origin: [own.left + ox, own.top + oy],
+      origin,
       text: text.slice(0, 60),
       tag: e.tagName.toLowerCase(),
       cls: e.getAttribute("class") || "",

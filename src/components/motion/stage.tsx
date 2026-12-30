@@ -9,6 +9,7 @@ import {
   type Ref,
 } from "react";
 import {
+  fills,
   FPS,
   tracksFor,
   offsetOf,
@@ -73,7 +74,7 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
     scene.layers.filter((l) => l.parent === parent);
   const draw = (l: Layer): React.ReactNode => (
     <Masked key={l.id} layer={l} scene={scene}>
-      {trails && selected && (
+      {trails && selected && !fills(l, scene) && (
         <Trail
           layer={l}
           inside={kids(l.id).filter((k) => k.cels)}

@@ -19,8 +19,27 @@ sys.dont_write_bytecode = True
 import sound as S  # noqa: E402
 
 B, SR = S.B, S.SR
-SUSTAINED = {"slide", "sigh", "jiggle", "stretch", "tumble", "rise"}
-SOFT = {"whoosh", "fire", "steam", "pour"}  # swell from the frame on
+SUSTAINED = {
+    "crackle",
+    "slide",
+    "push",
+    "tip",
+    "rise",
+    "inhale",
+    "stretch",
+    "skid",
+    "tremble",
+    "oven",
+}
+SOFT = {
+    "whip",
+    "fire",
+    "steam",
+    "cloud",
+    "settle",
+    "trickle",
+    "drift",
+}  # swell from the frame on
 BANDS = [(20, 200), (200, 1000), (1000, 2000), (2000, 6000), (6000, 24000)]
 
 
@@ -138,7 +157,7 @@ def main():
             )
         )
 
-    print("== silences held before snap and crunch")
+    print("== silences held before slide, snap and crunch")
     for k, s in enumerate(scenes):
         for c in S.prepare(s, k):
             if c["type"] in S.HOLD:
@@ -217,7 +236,7 @@ def main():
     print("== notes (strongest partials 150 to 1500 Hz, as midi)")
     for k, s in enumerate(scenes):
         for pos, c in enumerate(S.prepare(s, k)):
-            if c["type"] not in ("letter", "loaf", "caption", "resolve", "smug"):
+            if c["type"] not in ("letter", "caption", "tock"):
                 continue
             x = S.premix_scene(scenes, k, solo=pos, room=False).mean(axis=1)
             i = int(round(c["f"] / fps * SR)) + int(0.1 * SR)
@@ -250,7 +269,7 @@ def main():
         rest = S.premix_scene(scenes, k, only=set(S.VOICES) - {"fire"})
         fire = (full - rest).mean(axis=1)
         for pos, c in enumerate(cues):
-            if c["type"] in ("fire", "rise"):
+            if c["type"] in ("fire", "oven"):
                 continue
             x = S.premix_scene(scenes, k, solo=pos).mean(axis=1)
             i = int(round(c["f"] / fps * SR))

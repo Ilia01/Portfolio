@@ -1,17 +1,9 @@
 /** The sack as he appears on this page: posed by keys, carried by a track, drawn at a home spot. */
-import { inbetween, Trail, type Key } from "../sack/act";
-import {
-  body,
-  brush,
-  drawSack,
-  REST,
-  rng,
-  wobble,
-  type P,
-  type Pose,
-} from "../sack/draw";
+import { inbetween, mixPose, Trail, type Key } from "../sack/act";
+import { body, brush, drawSack, REST, type P, type Pose } from "../sack/draw";
 import { figure, PAL } from "../sack/kit";
 import { FLOUR } from "../sack/stamp";
+import { stamp } from "./pictures";
 import type { Ctx } from "./shapes";
 import { type Track } from "./stage";
 
@@ -53,18 +45,6 @@ export function act(
 }
 export const poseAt = (part: Part, f: number) =>
   part.poses[Math.max(0, Math.min(part.poses.length - 1, Math.round(f)))];
-
-/** A standing pose keeps breathing once the scene is over. */
-export function breathe(p: Pose, f: number): Pose {
-  const a = (f / 24) * 2.1;
-  return {
-    ...p,
-    h: p.h + 1.6 * Math.sin(a),
-    top: p.top + 0.012 * Math.sin(a),
-    la: p.la + 0.05 * Math.sin(a - 0.6),
-    ra: p.ra + 0.05 * Math.sin(a - 0.6),
-  };
-}
 
 export type Him = {
   /** frame number, which picks the wobble of the line */
@@ -130,180 +110,234 @@ export function hand(
     home[1] + (t?.y ?? 0) + tip[1] * SIZE,
   ];
 }
-/** The top of his head, for things that sit on it or pour out of it. */
-export function crown(
-  home: P,
-  travel: Track | undefined,
-  p: Pose,
-  f: number,
-): P {
-  const top = body(p).at(0, 1),
-    t = travel?.at(f);
-  return [
-    home[0] + (t?.x ?? 0) + top[0] * SIZE,
-    home[1] + (t?.y ?? 0) + top[1] * SIZE,
-  ];
-}
-
-/** Keys for the end of a jump in from the side: stretched, tucked, reaching, flat, and up again. */
-export function arrive(land: number, dir: 1 | -1): Key[] {
-  return [
-    [
-      0,
-      {
-        h: 122,
-        lean: dir * 24,
-        bottom: 0.8,
-        top: 0.86,
-        la: -1,
-        ra: -1,
-        turn: dir * 0.35,
-        rot: dir * 0.25,
-        lf: [-dir * 9, 8],
-        rf: [-dir * 9, 5],
-      },
-      "hold",
-    ],
-    [land - 14, {}],
-    [
-      land - 7,
-      {
-        h: 90,
-        lean: dir * 4,
-        bend: -dir * 6,
-        bottom: 1,
-        top: 1.04,
-        la: 0.3,
-        ra: 0.3,
-        lf: [4, -6],
-        rf: [-5, -8],
-        rot: -dir * 0.06,
-      },
-      "in",
-    ],
-    [
-      land - 1,
-      {
-        h: 130,
-        lean: -dir * 10,
-        bend: 0,
-        bottom: 0.8,
-        top: 0.84,
-        la: 1.2,
-        ra: 1.2,
-        lf: [dir * 5, 7],
-        rf: [dir * 5, 7],
-        rot: -dir * 0.1,
-      },
-      "even",
-    ],
-    [
-      land,
-      {
-        h: 72,
-        bottom: 1.2,
-        top: 1.08,
-        lean: dir * 5,
-        la: -0.25,
-        ra: -0.25,
-        lf: [0, 0],
-        rf: [0, 0],
-        rot: 0,
-      },
-      "out",
-    ],
-    [
-      land + 4,
-      { h: 114, bottom: 0.9, top: 0.94, lean: dir * 2, la: 0.9, ra: 0.9 },
-    ],
-    [land + 8, { h: 96, bottom: 1.02, top: 1, la: 0.3, ra: 0.3, lean: 0 }],
-    [land + 11, { h: 100, bottom: 1 }],
-  ];
+/** how much of his face shows when he lies draped, and how much longer he lies than he stands */
+export const CLOTH_FLAT = 0.45,
+  CLOTH_SIZE = 1.25;
+/**
+ * Him with the flour out of him: a limp sheet lying about a point, turned by an angle, his printed
+ * side to us. His corners are at both ends, bend is how far the middle is pushed up, and flat is how
+ * much of his face shows: little when he is seen edge on.
+ */
+export function drawCloth(
+  x: Ctx,
+  [cx, cy]: P,
+  angle: number,
+  p: Partial<Pose>,
+  n: number,
+  flat = CLOTH_FLAT,
+  size = CLOTH_SIZE,
+) {
+  const pose = { ...REST, la: -0.2, ra: -0.2, ...p, x: 0, y: 0 };
+  x.save();
+  x.translate(cx, cy);
+  x.rotate(angle);
+  x.scale(SIZE * size * flat, SIZE * size);
+  x.translate(0, pose.h / 2);
+  drawSack(
+    x,
+    { ...pose, bend: pose.bend / flat, lean: pose.lean / flat },
+    n,
+    PAL,
+    { stamp: FLOUR },
+  );
+  x.restore();
 }
 
 /**
- * Flour knocked out sideways by something landing: one low sheet with a torn top, curling up at both
- * ends, and loose flour flying off it. age runs 0..1; slope is how steeply the ground falls away.
+ * Him lying over the heap or the dough as an empty sheet: one limp shape, his two top corners at the
+ * right end and his feet at the left. The top edge follows the dome under him, which is half wide at
+ * the rim and high above it, with its crown at (cx, crown). ears lifts each top corner, 0..1; swing
+ * throws the hem sideways; tight pulls it up as the dome grows.
  */
-export function drawDust(
+export function drawDrape(
   x: Ctx,
   cx: number,
-  cy: number,
-  size: number,
-  age: number,
-  seed: number,
-  spread = 1,
-  slope = 0,
+  crown: number,
+  half: number,
+  high: number,
+  n: number,
+  { ears = [0, 0], swing = 0, tight = 0 } = {},
 ) {
-  if (age < 0 || age >= 1) return;
-  const out = 1 - (1 - age) ** 2.4,
-    w = size * spread * (0.55 + 0.95 * out),
-    h = size * Math.sin(Math.PI * (0.22 + 0.78 * age)) * (1 - 0.35 * age),
-    torn = wobble(seed),
-    fine = wobble(seed + 50),
-    ground = (t: number) => cy + slope * w * Math.abs(t) ** 1.2,
-    top: P[] = [],
-    base: P[] = [];
-  for (let k = 0; k <= 44; k++) {
-    const t = k / 22 - 1,
-      a = Math.abs(t),
-      curl = Math.exp(-(((a - 0.62) / 0.26) ** 2)),
-      up =
-        (0.3 + 0.7 * curl) *
-        (1 + 0.45 * torn(t * 5 + 9) + 0.16 * fine(t * 13 + 30)) *
-        (1 - a ** 3);
-    // the ends lean outwards as they rise
-    top.push([
-      cx + t * w * (1 + 0.22 * curl * (1 - a ** 3)),
-      ground(t) - h * Math.max(0, up),
-    ]);
-    base.push([cx + t * w, ground(t) + 4 * (1 - a)]);
-  }
+  const REACH = 168,
+    COUNT = 36,
+    us = Array.from({ length: COUNT + 1 }, (_, k) => (k / COUNT) * 2 - 1),
+    fall = (u: number) =>
+      high *
+      0.9 *
+      (1 -
+        Math.sqrt(
+          1 - Math.min(0.97, Math.abs(u * REACH) / (half * 1.05)) ** 2,
+        )),
+    top = (u: number): P => [cx + u * REACH, crown + fall(u)],
+    hem = (u: number): P => [
+      cx + u * (REACH + 10) + swing * 7 * (1 - 0.5 * u * u),
+      crown +
+        fall(u) +
+        (118 - 30 * tight) * (1 + 0.14 * (1 - u * u)) +
+        (20 - 8 * tight) * Math.abs(Math.sin(Math.PI * (1.7 * u + 0.3))) +
+        swing * 5 * Math.sin(u * 2 + 1),
+    ],
+    /** a point on him: along, -1..1, and down from the top edge, 0..1 */
+    on = (u: number, v: number): P => {
+      const a = top(u),
+        b = hem(u);
+      return [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v];
+    },
+    add = ([px, py]: P, dx: number, dy: number): P => [px + dx, py + dy],
+    upper = us.map(top),
+    lower = us.map(hem).reverse(),
+    // his top corners, limp unless he lifts them, and his feet
+    earA = add(top(1), 40 - 6 * ears[0], 22 - 84 * ears[0]),
+    earB = add(hem(1), 36 - 4 * ears[1], 10 - 70 * ears[1]),
+    footA = add(hem(-1), -34, 12),
+    footB = add(top(-1), -40, 20),
+    right = [earA, add(on(1, 0.5), 6, -14 * (ears[0] + ears[1])), earB],
+    left = [footA, add(on(-1, 0.5), -5, 4), footB],
+    all = [...upper, ...right, ...lower, ...left];
+  const trace = (pts: P[]) => {
+    x.beginPath();
+    pts.forEach((q, k) => (k ? x.lineTo(...q) : x.moveTo(...q)));
+    x.closePath();
+  };
   x.fillStyle = PAL.cloth;
-  x.beginPath();
-  [...top, ...base.reverse()].forEach((q, k) =>
-    k ? x.lineTo(...q) : x.moveTo(...q),
-  );
+  trace(all);
   x.fill();
+  x.save();
+  trace(all);
+  x.clip();
+  // shade on the right, under the fall of the cloth
+  x.fillStyle = PAL.shade;
+  trace([
+    ...us
+      .filter((u) => u > 0.05)
+      .map((u) =>
+        on(u, 0.52 + 0.16 * Math.sin(u * 5 + 0.6) - 0.3 * (u - 0.05)),
+      ),
+    add(earB, 40, 40),
+    add(hem(0.05), 0, 40),
+  ]);
+  x.fill();
+  // his name, lying along the dome
+  x.fillStyle = PAL.stamp;
+  x.beginPath();
+  for (const ring of FLOUR)
+    ring.forEach((q, k) => {
+      const v = on(q[0] * 0.47 - 0.1, 0.5 + q[1] * 0.3);
+      if (k) x.lineTo(...v);
+      else x.moveTo(...v);
+    });
+  x.fill("evenodd");
+  x.restore();
   x.fillStyle = PAL.ink;
-  brush(x, top, 5 * (1 - 0.65 * age), seed, {
-    from: 0.05,
-    to: 0.05,
-    rough: 0.3,
-  });
-  drawSpecks(x, cx, cy, w, size, age, seed, slope);
+  const o = { side: 1 },
+    seed = n * 13 + 5;
+  brush(x, [footB, ...upper, earA], 7, seed + 1, o);
+  brush(x, right, 7, seed + 2, o);
+  brush(x, [earB, ...lower, footA], 8, seed + 3, o);
+  brush(x, left, 7, seed + 4, o);
+  // folds running down from the crown
+  [
+    [-0.66, 0.62, -0.05],
+    [-0.36, 0.8, -0.03],
+    [0.12, 0.5, 0.03],
+    [0.4, 0.74, 0.05],
+    [0.62, 0.6, 0.06],
+  ].forEach(([u, far, drift], k) =>
+    brush(
+      x,
+      [0, 0.25, 0.5, 0.75, 1].map((t) =>
+        on(u + drift * t * t, 0.07 + (far - 0.07 * tight) * t),
+      ),
+      4.6,
+      seed + 20 + k,
+      { from: 0.9, to: 0.05 },
+    ),
+  );
+  // the sewn edge, by his top corners
+  for (let k = 0; k < 6; k++)
+    brush(
+      x,
+      [0.1, 0.16, 0.22].map((t) =>
+        on(0.83 - 0.03 * Math.sin(k), 0.06 + k * 0.15 + t * 0.4),
+      ),
+      3.6,
+      seed + 40 + k,
+      { from: 0.8, to: 0.7 },
+    );
 }
 
-/** Loose flour flying up and out on both sides of a point, w away from it. */
-export function drawSpecks(
+/** One way of moving until a frame, then another, with a few frames to get from one to the other. */
+export const then =
+  (a: (f: number) => Pose, at: number, b: (f: number) => Pose, over = 4) =>
+  (f: number): Pose =>
+    f <= at - over
+      ? a(f)
+      : f >= at
+        ? b(f)
+        : mixPose(a(f), b(f), (f - at + over) / over);
+
+export const STACK_LOAF = [260, 99];
+/**
+ * Loaves carried on his head, the first one lowest. sway leans the pile over, more the higher up,
+ * and squash presses it down on to him.
+ */
+export function drawStack(
   x: Ctx,
-  cx: number,
-  cy: number,
-  w: number,
-  size: number,
-  age: number,
-  seed: number,
-  slope = 0,
+  [cx, cy]: P,
+  loaves: string[],
+  sway = 0,
+  squash = 0,
 ) {
-  if (age < 0 || age >= 1) return;
-  x.fillStyle = PAL.cloth;
-  const r = rng(seed + 7);
-  for (let k = 0; k < 16; k++) {
-    const side = k % 2 ? 1 : -1,
-      far = 0.45 + r() * 0.85,
-      high = 0.5 + r() * 1.1,
-      big = (0.02 + 0.045 * r()) * size * (1 - age ** 2),
-      tilt = r() * 3;
-    x.beginPath();
-    x.ellipse(
-      cx + side * w * far,
-      cy + slope * w * far - size * high * 2.6 * age * (1.15 - age),
-      big * 1.5,
-      big,
-      tilt,
-      0,
-      7,
+  loaves.forEach((name, i) => {
+    const up = 22 + i * 34 * (1 - squash * 0.3);
+    stamp(
+      x,
+      name,
+      [cx + sway * (i + 0.6) * 16, cy - up, ...STACK_LOAF],
+      sway * 0.12 * (i + 1) + (i % 2 ? 0.03 : -0.04),
+      1 + squash * 0.08,
+      1 - squash * 0.18,
     );
-    x.fill();
-  }
+  });
+}
+
+/** A point of him on the stage when he leans over about his feet: across (-1..1) and up (0..1) his body. */
+export function spot(
+  home: P,
+  p: Pose,
+  tilt: number,
+  across: number,
+  up: number,
+): P {
+  return turned(home, p, tilt, body(p).at(across, up));
+}
+/** The tip of one of his top corners. */
+export function corner(
+  home: P,
+  p: Pose,
+  tilt: number,
+  side: "left" | "right",
+): P {
+  const b = body(p);
+  return turned(home, p, tilt, side === "left" ? b.tl : b.tr);
+}
+function turned(home: P, p: Pose, tilt: number, at: P): P {
+  const dx = (at[0] - p.x) * SIZE,
+    dy = (at[1] - p.y) * SIZE,
+    c = Math.cos(tilt),
+    s = Math.sin(tilt);
+  return [
+    home[0] + p.x * SIZE + dx * c - dy * s,
+    home[1] + p.y * SIZE + dx * s + dy * c,
+  ];
+}
+/** A small flame on a point, and the black it leaves. */
+export function drawFlame(x: Ctx, [cx, cy]: P, n: number, size = 1) {
+  const lick = 1 + 0.18 * Math.sin(n * 2.3);
+  stamp(
+    x,
+    n % 4 < 2 ? "flame-1" : "flame-2",
+    [cx, cy - 34 * size * lick, 50 * size, 81 * size * lick],
+    0.12 * Math.sin(n * 1.7),
+  );
 }

@@ -1,6 +1,7 @@
 const fs = require("fs"),
   path = require("path");
 const { chromium } = require("playwright-core");
+const sharp = require("sharp");
 const { pick } = require("./scene");
 // inside the site's build this file is somewhere else, the scripts for the page are not
 const here = [__dirname, path.join(process.cwd(), "motion-worker/engine")].find(
@@ -149,12 +150,15 @@ async function record(
       await cls("mx-solo", true);
       for (const l of sc.layers) {
         // slides the page so that a layer lying past the edge of the screen can be photographed
-        const past = (a, b, size) => (a < 0 ? -a : b > size ? size - b : 0),
-          dx = past(l.rect.x, l.rect.r, width),
-          dy = past(l.rect.y, l.rect.b, height),
+        const { x, y, r, b: end } = l.rect,
+          past = (a, b, size) => (a < 0 ? -a : b > size ? size - b : 0),
+          wide = r - x > width,
+          tall = end - y > height,
+          dx = wide ? -x : past(x, r, width),
+          dy = tall ? -y : past(y, end, height),
           out = dx !== 0 || dy !== 0;
-        await p.evaluate(
-          ([i, dx, dy, out]) => {
+        const k = await p.evaluate(
+          ([i, out]) => {
             const root = document.documentElement,
               e = document.querySelector(`[data-mx="${i}"]`),
               set = (k, v) => e.style.setProperty(k, v, "important");
@@ -165,25 +169,60 @@ async function record(
             const s = getComputedStyle(e);
             if (s.opacity !== "1") set("opacity", "1");
             if (parseFloat(s.strokeDashoffset)) set("stroke-dashoffset", "0");
-            if (!out) return;
+            if (!out) return 1;
             const a = e.getBoundingClientRect();
             set("translate", "100px 0");
             // the layer may sit inside something scaled
-            const k = (e.getBoundingClientRect().x - a.x) / 100 || 1;
-            set("translate", `${dx / k}px ${dy / k}px`);
+            return (e.getBoundingClientRect().x - a.x) / 100 || 1;
           },
-          [l.i, dx, dy, out],
+          [l.i, out],
         );
-        sc.images[l.i] = await p.screenshot({
-          type: "png",
-          omitBackground: true,
-          clip: {
-            x: l.rect.x + dx,
-            y: l.rect.y + dy,
-            width: l.rect.r - l.rect.x,
-            height: l.rect.b - l.rect.y,
-          },
-        });
+        // the layer slides along, the part of the window that is photographed stays
+        const photo = async (left, top, w, h) => {
+          if (out)
+            await p.evaluate(
+              ([i, x, y]) =>
+                document
+                  .querySelector(`[data-mx="${i}"]`)
+                  .style.setProperty("translate", `${x}px ${y}px`, "important"),
+              [l.i, (dx - left) / k, (dy - top) / k],
+            );
+          return p.screenshot({
+            type: "png",
+            omitBackground: true,
+            clip: { x: x + dx, y: y + dy, width: w, height: h },
+          });
+        };
+        if (!wide && !tall) sc.images[l.i] = await photo(0, 0, r - x, end - y);
+        else {
+          // bigger than the window: taken window by window
+          const W = Math.round(r - x),
+            H = Math.round(end - y),
+            parts = [];
+          for (let top = 0; top < H; top += height)
+            for (let left = 0; left < W; left += width)
+              parts.push({
+                left,
+                top,
+                input: await photo(
+                  left,
+                  top,
+                  Math.min(width, W - left),
+                  Math.min(height, H - top),
+                ),
+              });
+          sc.images[l.i] = await sharp({
+            create: {
+              width: W,
+              height: H,
+              channels: 4,
+              background: { r: 0, g: 0, b: 0, alpha: 0 },
+            },
+          })
+            .composite(parts)
+            .png()
+            .toBuffer();
+        }
         await p.evaluate((i) => {
           const e = document.querySelector(`[data-mx="${i}"]`);
           if (window.__was === null) e.removeAttribute("style");

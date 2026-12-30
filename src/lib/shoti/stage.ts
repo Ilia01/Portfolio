@@ -75,19 +75,64 @@ export type Cue = {
   n?: number;
   i?: number;
 };
-/** half the width of the screen and how far the top is above the middle, in stage units; z is how much the scene is enlarged */
+/** The screen in stage units, measured from its middle: half its width, half its height, and the room the header takes. */
 export type View = {
   w: number;
   h: number;
-  z: number;
-  /** room to leave at the top for the header, in units of a scene shown at its plain size */
   clear: number;
+  /** a phone held upright */
+  tall: boolean;
 };
-/** the room a scene needs, half its width and its height above the ground, and the most it may be enlarged */
-export type Fit = { w: number; h: number; most: number };
+/** a part of the world: left, top, right, bottom */
+export type Box = [x0: number, y0: number, x1: number, y1: number];
+export type Shot = { x: number; y: number; scaleX: number; scaleY: number };
+/**
+ * Where the camera has to be to show a part of the world as large as it will go.
+ * A shot on the floor keeps the ground where the caption expects it.
+ */
+export function frame(
+  view: View,
+  [x0, y0, x1, y1]: Box,
+  { floor = false, most = 4 } = {},
+): Shot {
+  const room = 2 * view.h - view.clear,
+    k = Math.min(
+      most,
+      (2 * view.w) / (x1 - x0),
+      floor ? (view.h + GROUND - view.clear) / (GROUND - y0) : room / (y1 - y0),
+    );
+  return {
+    x: (-k * (x0 + x1)) / 2,
+    y: floor ? GROUND * (1 - k) : view.clear / 2 - (k * (y0 + y1)) / 2,
+    scaleX: k,
+    scaleY: k,
+  };
+}
+/** Moves a camera from shot to shot; without an ease it cuts. */
+export class Camera extends Track {
+  constructor(first: Shot) {
+    super(first);
+  }
+  move(f0: number, f1: number, shot: Shot, ease = "power2.inOut") {
+    return this.to(f0, f1, shot, ease);
+  }
+  /** a point of the world on the screen, in stage units from its middle */
+  on(f: number, x: number, y: number): [number, number] {
+    const c = this.at(f);
+    return [c.x + c.scaleX * x, c.y + c.scaleX * y];
+  }
+  closest() {
+    return Math.max(
+      this.start.scaleX,
+      ...this.segments.filter((s) => s.prop === "scaleX").map((s) => s.to),
+    );
+  }
+}
+
 export type Painter = (x: Ctx, f: number) => boolean | void;
 /** One scene worked out for a screen size. */
 export type Take = {
+  camera: Camera;
   /** elements by selector; a function gives each matching element its own track */
   tracks: [selector: string, track: Track | ((i: number) => Track)][];
   /** which drawing is up on a frame: twos, or ones when things are quick */
@@ -96,10 +141,32 @@ export type Take = {
   draw: Record<string, Painter>;
   /** canvases that ride on a moving element stay with the drawing that is up */
   rides: Record<string, Track>;
-  /** where a wipe to the next scene starts from */
+  /** where a wipe to the next scene starts from, on the screen */
   leave: [number, number];
-  /** anything a track cannot say: looping flames, lines of steam */
+  /** anything a track cannot say: looping flames */
   more?: (line: Line, part: HTMLElement) => void;
+};
+/** What a scene is built from on the page. Places are in stage units from the middle of the screen. */
+export type Node = {
+  /** the class name, and the name its track goes by */
+  name: string;
+  /** middle and size */
+  box?: number[];
+  /** a picture from /motion/shoti-art */
+  art?: string;
+  /** a canvas drawn frame by frame, by the name of its painter */
+  cel?: string;
+  /** the point it turns and grows about, in percent of its box */
+  origin?: [number, number];
+  /** a turn the picture is given inside its box, in degrees */
+  tilt?: number;
+  /** drawn no sharper than the camera at this size needs */
+  sharp?: number;
+  /** three lines of steam that draw themselves */
+  steam?: boolean;
+  /** not in the scene's last picture */
+  gone?: boolean;
+  inside?: Node[];
 };
 export type Scene = {
   name: string;
@@ -107,7 +174,9 @@ export type Scene = {
   /** the frame the caption comes up on */
   caption: number;
   cues: Cue[];
-  fit: Fit;
+  nodes: Node[];
+  /** canvases over the whole screen, in front of the camera */
+  over?: string[];
   make: (view: View) => Take;
 };
 

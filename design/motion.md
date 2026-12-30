@@ -61,15 +61,16 @@ the scene.
 
 - GSAP moves the elements, and `Track` in `lib/shoti/stage.ts` holds the same moves so the drawings can ask where
   things are on any frame. He is drawn on twos and stays put between drawings.
-- Each scene is enlarged around the ground line with `--z`, so he fills the screen on wide windows.
+- Each scene has a `camera` element that GSAP moves and enlarges; the shots are worked out for the window, so
+  phones get their own framing. Canvases are sized for the closest the camera gets.
 - Scene lengths and cues live in `lib/shoti/scenes`. After changing them, rebuild the sound (below) and record again.
 
 To record it, with the site running on port 3000:
 
 ```
 cd motion-worker
-node scripts/sample.js http://localhost:3000/motion/shoti https://iliagoginashvili.com/motion/shoti shoti \
-  '{"intro":7.8,"stay":9.2,"quiet":1.6,"skip":0.2,"drawings":".scene canvas"}'
+node scripts/sample.js http://localhost:3000/motion/shoti https://motion.iliagoginashvili.com/shoti shoti \
+  '{"intro":9.2,"stay":9.2,"quiet":1.6,"skip":0.2,"drawings":".scene canvas"}'
 ```
 
 `drawings` keeps every new drawing on those canvases and packs them into one picture per canvas. Build the site
@@ -82,7 +83,9 @@ again afterwards, the page has the first recording built in.
 - `design/film-sound/sprite.py` makes the single sounds. The order has to match `NAMES` in `lib/sack/score.ts`.
 
 - `design/shoti/art.mjs` renders the still pictures. `events.mjs` writes `events.json` from the scenes, and
-  `sound.py events.json out.wav out.mp3` makes the soundtrack from it.
+  `sound.py out.wav out.mp3` makes the soundtrack from it out of the recordings in `clips`. Copy the mp3 to
+  `public/motion/shoti/shoti.mp3`. `verify.py out.wav` checks loudness, silences and that every cue is on time.
+- `design/shoti/story.md` is what happens in each scene, and why.
 
 ## Tested
 

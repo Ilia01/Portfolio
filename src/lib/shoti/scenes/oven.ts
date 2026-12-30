@@ -1,574 +1,663 @@
-/** Scene 3. He slaps the loaves on the wall of the oven, and one comes back. */
-import type { Key } from "../../sack/act";
-import { body, brush, drawPuff, type P } from "../../sack/draw";
-import { PAL } from "../../sack/kit";
+/** Scene 3. He carries the loaves to the oven on his head, slaps them on its wall, and gets them back baked. */
+import { inbetween, pace, type Key } from "../../sack/act";
+import { brush, type P, type Pose } from "../../sack/draw";
 import {
   act,
-  arrive,
-  breathe,
-  crown,
+  corner,
+  drawFlame,
   drawHim,
-  hand,
+  drawStack,
   poseAt,
-  SIZE,
+  spot,
+  STACK_LOAF,
+  then,
 } from "../actor";
+import { drawDust, drawSpecks } from "../dust";
+import { stamp } from "../pictures";
+import { BOWL, BY_THE_ROW, LOAF_SIZE, ovenNode, ROW, turnedBowl } from "../set";
 import { INK, type Ctx } from "../shapes";
 import {
+  Camera,
+  FPS,
+  frame,
   GROUND,
+  keyed,
+  mix,
+  ramp,
   Track,
   twos,
+  type Box,
   type Cue,
   type Line,
+  type Node,
   type Scene,
   type View,
 } from "../stage";
 
-const FRAMES = 188;
-/** how far the fire sends him */
-const BOLT = 198;
-export const HOME: P = [110, GROUND];
-export const OVEN = [0, GROUND - 246, 930, 498];
-/** where each loaf sticks, and the tilt of the wall there */
-export const WALL: [x: number, y: number, tilt: number][] = [
-  [-318, 20, -74],
-  [-138, -108, -16],
-  [142, -112, 14],
+const FRAMES = 216;
+/** the middle of the oven, and where he stands in front of it */
+const OVEN = 1830,
+  HOME: P = [1500, GROUND];
+const at = (x: number) => x - HOME[0];
+/** where the loaves stick to the wall, in the order he puts them there, and how each is turned */
+const WALL: [x: number, y: number, tilt: number][] = [
+  [OVEN + 212, GROUND - 262, 52],
+  [OVEN, GROUND - 362, 0],
+  [OVEN - 212, GROUND - 262, -52],
 ];
-/** the loaves wait in a stack; the top one goes first */
-const STACK: P[] = [
-  [315, 136],
-  [315, 184],
-  [315, 232],
-];
-export const FIRE: [x: number, size: number][] = [
-  [-196, 0.8],
-  [-104, 1.1],
-  [0, 1.35],
-  [100, 1.05],
-  [194, 0.85],
-];
+const WALL_LOAF = [230, 87];
+/** the order they end up in on his head, lowest first */
+const PILED = [1, 0, 2];
 
-const LAND = 30,
-  GRABS = [37, 57, 70],
-  WINDS = [42, 61, 73],
-  THROWS = [48, 65, 76],
-  HITS = [51, 68, 79],
-  DUST = [84, 87],
-  PROUD = 91,
-  PEEL = 93,
-  DROPS = 106,
-  HAT = 112,
-  LIFT = 121,
-  CROUCH = 129,
-  SLAM = 132,
-  LETS_GO = 135,
-  DOWN = 139,
-  FLARE = 154,
-  HOPS = [161, 168],
-  PATS = [174, 178];
+const WALK = 2,
+  ARRIVE = 48;
+/** the frame he passes each loaf on the table and takes it on his head */
+const SCOOPS = [2, 1, 0].map(
+  (i) =>
+    WALK +
+    Math.round(
+      ((ROW[i][0] - 40 - BY_THE_ROW) / (HOME[0] - BY_THE_ROW)) *
+        (ARRIVE - WALK),
+    ),
+);
+const STEPS = [8, 14, 20, 26, 32, 38, 44];
+/** each slap: the frame he leaves the ground, hits the wall and is down again */
+const SLAPS: [leave: number, hit: number, down: number][] = [
+    [62, 66, 71],
+    [74, 78, 83],
+    [85, 88, 92],
+  ],
+  /** how far he jumps for each, how high, and how far he leans over */
+  JUMPS: [x: number, y: number, tilt: number][] = [
+    [1836, 150, 1.0],
+    [1700, 160, 0.66],
+    [1556, 64, 0.3],
+  ],
+  BETWEEN = 1570;
+const BAKES = [102, 112, 122],
+  BROWN = 12,
+  LEAN_IN = 136,
+  UNDER = OVEN - 30,
+  HAT = 146,
+  FLARE = 158,
+  RUN = 160,
+  OUT = 168,
+  OUT_AT = 1370,
+  /** the picture cuts to his burning corner */
+  CLOSE = 169,
+  NOTICE = 171,
+  BLOW = 181,
+  WIDE = 187,
+  /** the other two leave the wall and land on him */
+  POPS: [leave: number, land: number, from: number][] = [
+    [191, 197, 0],
+    [198, 204, 2],
+  ],
+  /** the pile has settled; from here the loaves are pictures again */
+  RESTS = 211;
 
 export const cues: Cue[] = [
-  { f: 0, type: "rise", n: 20, v: 1, x: 0 },
-  { f: 16, type: "fire", n: FRAMES - 16, v: 0.5, x: 0 },
-  { f: LAND, type: "land", v: 0.8, x: 0.25 },
-  ...GRABS.map((f) => ({ f, type: "grab", v: 0.5, x: 0.55 })),
-  ...THROWS.map((f, i) => ({ f, type: "whoosh", v: 0.7 + i * 0.1, x: 0.2 })),
-  ...HITS.map((f, i) => ({
+  ...STEPS.map((f, i) => ({ f, type: "step", v: 0.6, x: -0.3 + i * 0.05 })),
+  ...SCOOPS.map((f, i) => ({
     f,
-    type: "slap",
-    v: 0.8 + i * 0.05,
-    x: WALL[i][0] / 450,
+    type: "grab",
+    v: 0.6 + i * 0.1,
+    x: -0.2 + i * 0.1,
   })),
-  ...DUST.map((f) => ({ f, type: "step", v: 0.4, x: 0.25 })),
-  { f: HAT, type: "slap", v: 0.6, x: 0.25 },
-  { f: HAT + 6, type: "look", v: 0.5, x: 0.25 },
-  { f: LIFT, type: "grab", v: 0.7, x: 0.25 },
-  { f: CROUCH, type: "hop", v: 0.9, x: 0.25 },
-  { f: SLAM - 2, type: "whoosh", v: 1, x: 0.3 },
-  { f: SLAM, type: "slap", v: 1, x: 0.3 },
-  { f: DOWN, type: "land", v: 0.6, x: 0.3 },
-  { f: DOWN + 4, type: "look", v: 0.6, x: 0.3 },
-  { f: FLARE, type: "flare", v: 1, x: 0.2 },
-  { f: FLARE + 1, type: "singe", v: 1, x: 0.3 },
-  { f: FLARE + 1, type: "hop", v: 1, x: 0.3 },
-  ...HOPS.map((f, i) => ({
-    f,
-    type: "land",
-    v: 0.7 - i * 0.1,
-    x: 0.5 + i * 0.2,
-  })),
-  ...PATS.map((f) => ({ f, type: "step", v: 0.35, x: 0.7 })),
+  { f: 14, type: "oven", n: ARRIVE - 14, v: 0.8, x: 0.6 },
+  { f: 30, type: "fire", n: FRAMES - 30, v: 0.4, x: 0.4 },
+  { f: ARRIVE + 2, type: "cloth", v: 0.5, x: -0.2 },
+  ...SLAPS.flatMap(([leave, hit, down], i) => [
+    { f: leave, type: "hop", v: 0.9 - i * 0.1, x: -0.1 },
+    { f: hit, type: "slap", v: 1 - i * 0.1, x: [0.45, 0.2, 0][i] },
+    { f: down, type: "land", v: 0.7 - i * 0.1, x: -0.1 },
+  ]),
+  { f: 96, type: "step", v: 0.4, x: -0.2 },
+  { f: 99, type: "step", v: 0.4, x: -0.25 },
+  ...BAKES.flatMap((f, i) => [
+    { f, type: "bake", v: 0.8, x: [0.45, 0.2, 0][i] },
+    { f: f + BROWN + 4, type: "crackle", v: 0.7, x: [0.45, 0.2, 0][i] },
+  ]),
+  { f: BAKES[0] + 2, type: "look", v: 0.4, x: -0.25 },
+  { f: 130, type: "step", v: 0.5, x: -0.1 },
+  { f: 134, type: "step", v: 0.5, x: 0.05 },
+  { f: LEAN_IN + 2, type: "look", v: 0.6, x: 0.15 },
+  { f: HAT - 3, type: "pop", v: 0.5, x: 0.2 },
+  { f: HAT, type: "hat", v: 1, x: 0.2 },
+  { f: FLARE, type: "flare", v: 1, x: 0.25 },
+  { f: FLARE + 1, type: "singe", v: 0.8, x: 0.2 },
+  { f: RUN, type: "step", v: 0.7, x: 0.1 },
+  { f: RUN + 2, type: "step", v: 0.7, x: 0 },
+  { f: RUN + 4, type: "step", v: 0.7, x: -0.1 },
+  { f: RUN + 6, type: "step", v: 0.7, x: -0.2 },
+  { f: OUT, type: "skid", v: 0.7, x: -0.3 },
+  { f: CLOSE, type: "crackle", n: BLOW - CLOSE, v: 0.5, x: 0.1 },
+  { f: NOTICE, type: "look", v: 0.8, x: 0 },
+  { f: BLOW - 5, type: "inhale", n: 5, v: 0.7, x: 0 },
+  { f: BLOW, type: "blow", v: 1, x: 0 },
+  { f: BLOW + 1, type: "singe", n: 10, v: 0.5, x: 0.1 },
+  ...POPS.flatMap(([leave, land], i) => [
+    { f: leave, type: "pop", v: 0.8, x: i ? 0.1 : 0.5 },
+    { f: land, type: "tock", v: 1 - i * 0.1, x: -0.3 },
+  ]),
+  { f: POPS[1][1] + 1, type: "steam", n: 11, v: 0.5, x: -0.3 },
 ];
 
-const AIM = [-36, -22, 5];
-const throwing = (i: number): Key[] => [
-  [
-    GRABS[i] - 3,
-    {
-      h: 100,
-      lean: 12,
-      bend: 0,
-      la: 0.3,
-      ra: 0.1,
-      rl: 36,
-      turn: 0.4,
-      rot: 0,
-      bottom: 1,
-    },
-  ],
-  [
-    GRABS[i],
-    { h: 97 - i * 6, lean: 26, bend: 6, ra: -0.1 - i * 0.22, rl: 46, la: 0.6 },
-    "both",
-  ],
-  [
-    WINDS[i],
-    {
-      h: 92,
-      lean: 22,
-      bend: 10,
-      ra: 0.8,
-      rl: 38,
-      la: -0.5,
-      rot: 0.13,
-      turn: 0.9,
-      bottom: 1.1,
-    },
-  ],
-  [THROWS[i] - 3, { h: 84, lean: 30, rot: 0.2, ra: 0.95 }, "in"],
-  [
-    THROWS[i],
-    {
-      h: 124,
-      lean: AIM[i],
-      bend: -6,
-      ra: 1.5,
-      rl: 46,
-      la: -0.8,
-      rot: -0.13,
-      bottom: 0.86,
-      turn: -0.6,
-    },
-    "out",
-  ],
-  [
-    HITS[i] + 1,
-    {
-      h: 98,
-      lean: AIM[i] * 1.15,
-      ra: 0.8,
-      rl: 34,
-      la: -0.3,
-      rot: -0.04,
-      bottom: 1,
-    },
-  ],
-];
+const STAND: Key[1] = {
+  h: 100,
+  lean: 0,
+  bend: 0,
+  top: 1,
+  bottom: 1,
+  la: 0.35,
+  ra: 0.35,
+  lf: [0, 0],
+  rf: [0, 0],
+  turn: 0.5,
+};
+const DOWN: Key[1] = {
+  h: 72,
+  lean: -6,
+  bottom: 1.18,
+  top: 1.08,
+  la: -0.5,
+  ra: -0.5,
+  lf: [0, 0],
+  rf: [0, 0],
+};
 const keys: Key[] = [
-  ...arrive(LAND, -1),
-  ...throwing(0),
-  ...throwing(1),
-  ...throwing(2),
-  [
-    82,
-    { h: 104, lean: 0, bend: 0, la: 0.4, ra: 0.4, rl: 29, rot: 0, turn: -0.2 },
-  ],
-  [DUST[0] - 1, { la: 1.15, ra: 1.15 }, "in"],
-  [DUST[0] + 1, { la: -0.15, ra: -0.15 }, "out"],
-  [DUST[1] - 1, { la: 1.1, ra: 1.1 }, "in"],
-  [DUST[1] + 1, { la: -0.2, ra: -0.2 }, "out"],
-  // chest out, fists on hips, pleased with himself
-  [
-    PROUD,
-    {
-      h: 114,
-      bend: -13,
-      lean: 7,
-      top: 1.18,
-      bottom: 0.9,
-      la: -0.25,
-      ra: -0.25,
-      lc: 2,
-      rc: 2,
-      ll: 30,
-      rl: 30,
-      turn: -0.55,
-    },
-    "out",
-  ],
-  [PROUD + 4, { h: 107, lean: 5 }],
-  [PROUD + 7, { h: 116, lean: 8 }, "out"],
-  [PROUD + 10, { h: 108 }],
-  [PROUD + 13, { h: 115, lean: 9, rot: -0.03 }, "out"],
-  [PROUD + 17, { h: 110, lean: 7 }],
-  [HAT - 1, {}, "hold"],
+  [ARRIVE, { ...STAND, h: 90, lean: 12, la: 0.9, ra: 0.9 }, "out"],
+  [ARRIVE + 4, { h: 104, lean: -5 }],
+  [ARRIVE + 8, STAND],
+  [SLAPS[0][0] - 4, { ...DOWN, lean: -12 }, "in"],
+  ...SLAPS.flatMap(([leave, hit, down], i): Key[] => [
+    [
+      leave,
+      {
+        h: 134,
+        lean: 12,
+        bottom: 0.8,
+        top: 0.88,
+        la: 1.1,
+        ra: 1.1,
+        lf: [-6, 8],
+        rf: [-6, 6],
+      },
+      "out",
+    ],
+    [hit - 1, { h: 126, lean: 4, la: 1.3, ra: 1.3 }, "in"],
+    [hit, { h: 92, top: 1.2, bottom: 0.95, la: 1.5, ra: 1.5 }, "out"],
+    [hit + 2, { h: 112, top: 1, la: 0.5, ra: 0.5, lf: [4, -6], rf: [-4, -6] }],
+    [down - 1, { h: 118, la: 1.1, ra: 1.1, lf: [0, 5], rf: [0, 5] }, "even"],
+    [down, i < 2 ? { ...DOWN, lean: -10 } : DOWN, "out"],
+  ]),
+  [95, { ...STAND, h: 106, la: 0.8, ra: 0.8 }],
+  [99, { ...STAND, la: -0.5, ra: -0.5, lean: -4 }],
+  // he watches each one puff up
+  ...BAKES.flatMap((f, i): Key[] => [
+    [f - 1, { h: 99, lean: -4 + i * 3, la: -0.5, ra: -0.5 }, "in"],
+    [f + 2, { h: 108, lean: 8 - i * 3, la: 0.7, ra: 0.7, turn: 0.7 }, "out"],
+    [f + 6, { h: 100, la: -0.4, ra: -0.4 }],
+  ]),
+  [129, { ...STAND, lean: 10 }],
+  [LEAN_IN, { h: 108, lean: 18, bend: -8, la: 0.2, ra: 0.6, turn: 0.6 }, "out"],
+  [HAT - 4, { h: 120, lean: 10, bend: -10, la: 0.9, ra: 1.0, top: 0.95 }],
+  [HAT - 1, { h: 122, lean: 10 }, "in"],
   [
     HAT,
-    {
-      h: 68,
-      bottom: 1.26,
-      top: 1.1,
-      la: -0.7,
-      ra: -0.7,
-      lc: 0,
-      rc: 0,
-      lean: 0,
-      bend: 0,
-    },
+    { h: 60, lean: 0, bend: 0, bottom: 1.28, top: 1.22, la: -0.9, ra: -0.9 },
     "out",
   ],
-  [HAT + 4, { h: 80, bottom: 1.12, top: 1.04, la: -0.25, ra: -0.25 }],
-  [HAT + 6, { h: 77, la: 0.15, ra: 0.15 }],
-  [HAT + 8, { h: 79, la: -0.2, ra: -0.2 }],
-  [LIFT - 1, {}],
-  [LIFT + 3, { h: 98, bottom: 1, top: 1, la: 1.35, ra: 1.35, ll: 36, rl: 36 }],
-  [
-    CROUCH - 1,
-    { h: 58, bottom: 1.28, top: 1.1, la: 1.2, ra: 1.2, lean: -4 },
-    "in",
-  ],
-  [
-    CROUCH + 1,
-    {
-      h: 126,
-      bottom: 0.8,
-      top: 0.9,
-      la: 1.45,
-      ra: 1.45,
-      ll: 44,
-      rl: 44,
-      lean: 6,
-      lf: [0, 8],
-      rf: [0, 8],
-    },
-    "out",
-  ],
-  [SLAM, { h: 110, top: 1.22, la: 1.3, ra: 1.3 }],
-  [LETS_GO, { h: 120, top: 1.05 }],
-  [
-    DOWN - 1,
-    {
-      h: 126,
-      top: 0.9,
-      la: 1.0,
-      ra: 1.0,
-      ll: 29,
-      rl: 29,
-      lf: [0, 6],
-      rf: [0, 6],
-    },
-    "even",
-  ],
-  [
-    DOWN,
-    {
-      h: 70,
-      bottom: 1.22,
-      top: 1.1,
-      la: 0,
-      ra: 0,
-      lf: [0, 0],
-      rf: [0, 0],
-      lean: 0,
-    },
-    "out",
-  ],
-  [
-    DOWN + 4,
-    {
-      h: 106,
-      bottom: 1,
-      top: 1,
-      lean: -10,
-      bend: -4,
-      la: 1.0,
-      ra: 1.0,
-      turn: 0.3,
-    },
-  ],
-  [DOWN + 9, { h: 104, lean: -9, la: 0.9, ra: 0.95 }],
-  [FLARE - 3, { h: 102, lean: 0, bend: 0, la: -0.3, ra: -0.3, turn: -0.3 }],
-  [FLARE, {}, "hold"],
+  [HAT + 3, { h: 70, bottom: 1.2, top: 1.15 }],
+  [FLARE - 1, { h: 70 }, "in"],
   [
     FLARE + 1,
     {
-      h: 142,
-      bottom: 0.7,
-      top: 0.82,
+      h: 140,
+      bottom: 0.76,
+      top: 0.84,
       la: 1.5,
       ra: 1.5,
-      ll: 34,
-      rl: 34,
-      lean: 4,
+      lf: [0, 8],
+      rf: [0, 6],
     },
     "out",
   ],
   [
-    FLARE + 3,
+    RUN,
     {
-      h: 120,
-      lean: 30,
-      bend: 4,
-      la: -0.9,
-      ra: -0.9,
-      ll: 29,
-      rl: 29,
-      lf: [-8, 6],
-      rf: [-8, 4],
+      h: 104,
+      lean: 26,
+      bend: -8,
+      la: 0.9,
+      ra: 1.2,
+      top: 1,
+      bottom: 1,
+      lf: [10, 0],
+      rf: [-8, -8],
       turn: 0.5,
     },
   ],
+  [RUN + 2, { lf: [-8, -8], rf: [10, 0], h: 98 }],
+  [RUN + 4, { lf: [10, 0], rf: [-8, -8], h: 104 }],
+  [RUN + 6, { lf: [-8, -8], rf: [10, 0], h: 98 }],
+  [OUT, { h: 88, lean: 16, lf: [6, 0], rf: [12, 0], la: 0.6, ra: 0.9 }],
+  [NOTICE - 1, { ...STAND, turn: 0.3, ra: 0.7 }, "in"],
   [
-    HOPS[0] - 1,
-    { h: 100, lean: 16, la: 0.2, ra: 0.2, lf: [4, -5], rf: [-4, -7] },
-    "even",
-  ],
-  [HOPS[0], { h: 68, lean: 12, bottom: 1.2, lf: [0, 0], rf: [0, 0] }, "out"],
-  [
-    HOPS[0] + 1,
-    {
-      h: 124,
-      lean: 28,
-      la: -0.9,
-      ra: -0.9,
-      bottom: 0.82,
-      lf: [-8, 6],
-      rf: [-8, 4],
-    },
-  ],
-  [
-    HOPS[1] - 1,
-    { h: 112, lean: 4, la: 1.1, ra: 1.1, lf: [4, 5], rf: [4, 5] },
-    "even",
-  ],
-  [
-    HOPS[1],
-    {
-      h: 68,
-      bottom: 1.24,
-      lean: -6,
-      la: -0.2,
-      ra: -0.2,
-      lf: [0, 0],
-      rf: [0, 0],
-    },
+    NOTICE + 1,
+    { h: 112, lean: -14, bend: 6, turn: 0.9, la: -0.6, ra: 0.9, top: 0.95 },
     "out",
   ],
-  [HOPS[1] + 4, { h: 108, bottom: 1, lean: -10, la: 1.1, ra: 0.2, turn: -0.5 }],
-  [PATS[0], { la: 0.3 }, "out"],
-  [PATS[0] + 2, { la: 1.2, h: 104 }],
-  [PATS[1], { la: 0.35 }, "out"],
-  [PATS[1] + 2, { la: 1.05, lean: -12, h: 98 }],
-  [PATS[1] + 7, { la: 0.75, lean: -9, h: 99, ra: 0.1 }],
+  // he flaps it, which does not help
+  [NOTICE + 4, { ra: 1.4, h: 104, lean: -6 }],
+  [NOTICE + 5, { ra: 0.3 }],
+  [NOTICE + 6, { ra: 1.4 }],
+  [NOTICE + 7, { ra: 0.3 }],
+  [BLOW - 5, { h: 100, ra: 0.8, lean: -4, top: 1, bottom: 1 }, "in"],
+  [
+    BLOW - 1,
+    { h: 122, top: 1.32, bottom: 0.9, lean: -16, la: 0.9, ra: 1.0 },
+    "in",
+  ],
+  [
+    BLOW,
+    { h: 82, top: 0.82, bottom: 1.15, lean: 22, bend: -10, la: -0.4, ra: 0.9 },
+    "out",
+  ],
+  [BLOW + 4, { h: 86, lean: 18 }],
+  [BLOW + 8, { ...STAND, h: 96, la: -0.5, ra: 0.2, turn: 0.4 }],
+  ...POPS.flatMap(([, land]): Key[] => [
+    [land - 2, { ...STAND, h: 104, la: 0.6, ra: 0.6, turn: 0.3 }, "in"],
+    [land, { ...DOWN, h: 78, lean: 0 }, "out"],
+    [land + 3, { ...STAND, h: 106, turn: 0.2 }],
+  ]),
+  [RESTS - 1, { ...STAND, turn: 0.2 }],
+  [FRAMES - 1, { ...STAND, turn: 0, la: 0.5, ra: 0.5 }],
+];
+const tilt = keyed([
+  [0, 0],
+  ...SLAPS.flatMap(([leave, hit, down], i): [number, number][] => [
+    [leave, 0.1],
+    [hit - 1, JUMPS[i][2]],
+    [hit + 1, JUMPS[i][2]],
+    [down, 0],
+  ]),
+]);
+/** how far the pile on his head leans over */
+const sway = keyed([
+  [0, -0.5],
+  [ARRIVE - 2, -0.5],
+  [ARRIVE + 2, 1.3],
+  [ARRIVE + 6, -0.7],
+  [ARRIVE + 10, 0.3],
+  [ARRIVE + 13, 0],
+  [RUN - 1, 0],
+  [RUN + 3, 1.2],
+  [OUT, 1.0],
+  [OUT + 3, -0.6],
+  [OUT + 6, 0],
+]);
+/** how high the fire burns */
+const fire = keyed([
+  [0, 0.4],
+  [92, 0.45],
+  [100, 0.75],
+  [FLARE - 1, 0.8],
+  [FLARE + 2, 1.9],
+  [FLARE + 10, 1.2],
+  [180, 0.9],
+]);
+
+const wallLoaf = ([x, y, turn]: (typeof WALL)[number]): Node => ({
+  name: "loaf",
+  box: [x, y, ...WALL_LOAF],
+  tilt: turn,
+  gone: true,
+  inside: ["loaf-half", "raw-loaf", "loaf"].map((art, i) => ({
+    name: ["half", "raw", "baked"][i],
+    art,
+    box: [0, 0, ...WALL_LOAF],
+    tilt: turn,
+  })),
+});
+export const nodes: Node[] = [
+  turnedBowl([BOWL[0] + 330, BOWL[1]]),
+  ovenNode(OVEN),
+  ...ROW.map(([x, turn]): Node => ({
+    name: "row",
+    art: "raw-loaf",
+    box: [x, GROUND - 34, ...LOAF_SIZE],
+    tilt: turn,
+    gone: true,
+  })),
+  ...PILED.map((i) => wallLoaf(WALL[i])),
+  { name: "sack", cel: "sack", box: [HOME[0], HOME[1] - 190, 900, 860] },
+  { name: "steams", steam: true, box: [OUT_AT, GROUND - 452, 230, 126] },
+  { name: "fx", cel: "fx", box: [1500, 60, 1300, 500], sharp: 1.6 },
 ];
 
 function make(view: View) {
-  const sack = new Track({ x: view.w + 190 - HOME[0], y: -150 })
-    .to(LAND - 14, LAND, { x: 0 })
-    .to(LAND - 14, LAND - 9, { y: -240 }, "power2.out")
-    .to(LAND - 9, LAND, { y: 0 }, "power2.in")
-    .to(CROUCH, SLAM, { x: 30, y: -112 }, "power2.out")
-    .to(LETS_GO, DOWN, { y: 0 }, "power2.in")
-    .to(FLARE + 2, HOPS[1], { x: BOLT }, "power2.out")
-    .to(FLARE + 1, FLARE + 4, { y: -86 }, "power2.out")
-    .to(FLARE + 4, HOPS[0], { y: 0 }, "power2.in")
-    .to(HOPS[0], HOPS[0] + 3, { y: -44 }, "power2.out")
-    .to(HOPS[0] + 3, HOPS[1], { y: 0 }, "power2.in");
-  const him = act(keys, FRAMES, sack);
-  const pose = (f: number) => poseAt(him, f);
-  const held = (f: number): P => {
-    const [x, y] = hand(HOME, sack, pose(f), f, "right");
-    return [x + 6, y - 8];
-  };
-  const onHead = (f: number): P => {
-    const [x, y] = crown(HOME, sack, pose(f), f);
-    return [x, y - 26];
-  };
-
-  const loaf = (i: number) => {
-    const [wx, wy, tilt] = WALL[i],
-      from = STACK[i],
-      wind = held(WINDS[i]),
-      let_go = held(THROWS[i]);
-    const t = new Track({ x: from[0] - wx, y: from[1] - wy, rotation: -tilt })
-      .to(
-        GRABS[i],
-        WINDS[i],
-        { x: wind[0] - wx, y: wind[1] - wy, rotation: -tilt + 40 },
-        "power2.out",
-      )
-      .to(
-        THROWS[i] - 3,
-        THROWS[i],
-        { x: let_go[0] - wx, y: let_go[1] - wy, rotation: -tilt - 30 },
-        "power2.in",
-      )
-      .to(THROWS[i], HITS[i], { x: 0, y: 0, rotation: 0 });
-    if (i < 2) return t;
-    const hat = onHead(HAT),
-      settled = onHead(HAT + 4),
-      lifted = onHead(LIFT + 3),
-      low = onHead(CROUCH - 1);
-    return t
-      .to(PEEL, DROPS, { rotation: 42, x: 10, y: 34 }, "power2.in")
-      .to(
-        DROPS,
-        HAT,
-        { x: hat[0] - wx, y: hat[1] - wy, rotation: -tilt },
-        "power2.in",
-      )
-      .to(HAT, HAT + 4, { y: settled[1] - wy }, "power2.out")
-      .to(LIFT, LIFT + 3, { y: lifted[1] - 16 - wy }, "power2.out")
-      .to(LIFT + 4, CROUCH - 1, { y: low[1] - 16 - wy }, "power2.in")
-      .to(CROUCH, SLAM, { x: 0, y: 0, rotation: 0 }, "power2.out");
-  };
-  const splat = (i: number) => {
-    const t = new Track()
-      .to(HITS[i], HITS[i] + 1, { scaleX: 1.3, scaleY: 0.5 })
-      .to(
-        HITS[i] + 1,
-        HITS[i] + 17,
-        { scaleX: 1, scaleY: 1 },
-        "elastic.out(1,0.35)",
-      );
-    if (i < 2) return t;
-    return t
-      .to(HAT, HAT + 1, { scaleX: 1.15, scaleY: 0.7 })
-      .to(HAT + 1, HAT + 9, { scaleX: 1, scaleY: 1 }, "elastic.out(1,0.4)")
-      .to(SLAM, SLAM + 1, { scaleX: 1.4, scaleY: 0.42 })
-      .to(SLAM + 1, SLAM + 19, { scaleX: 1, scaleY: 1 }, "elastic.out(1,0.3)");
-  };
-  const oven = new Track({ y: Math.max(view.h + 250, 520) }).to(
-    0,
-    20,
-    { y: 0 },
-    "power2.out",
-  );
-  const flame = (i: number) =>
-    new Track({ scaleX: 0.5, scaleY: 0 })
-      .to(14 + i * 2, 28 + i * 2, { scaleX: 1, scaleY: 1 }, "back.out(2)")
-      .to(FLARE, FLARE + 2, { scaleX: 1.35, scaleY: 2.2 }, "power2.out")
-      .to(FLARE + 2, FLARE + 16, { scaleX: 1, scaleY: 1 }, "power2.inOut");
-
-  const corner = (f: number): P => hand(HOME, sack, pose(f), f, "left");
-  const drawSack = (x: Ctx, f: number) => {
-    const at = Math.min(f, FRAMES),
-      p = f >= FRAMES ? breathe(pose(at), f) : pose(at);
-    drawHim(x, HOME, p, { n: f, speed: him.speed[at] });
-    if (at <= FLARE) return;
-    // the corner the fire caught
-    const tip = body(p).tl;
-    x.fillStyle = INK;
-    x.beginPath();
-    x.ellipse(
-      HOME[0] + tip[0] * SIZE + 8,
-      HOME[1] + tip[1] * SIZE + 5,
-      20,
-      15,
-      0.6,
-      0,
-      7,
+  const shot = (wide: Box, tall: Box, floor = false) =>
+    frame(view, view.tall ? tall : wide, { floor, most: 2.5 });
+  const atOven = shot([1220, -330, 2340, 300], [1330, -480, 2080, 420]);
+  const camera = new Camera(
+    shot([330, -60, 1600, 300], [800, -40, 1570, 300], true),
+  )
+    .move(4, ARRIVE, atOven, "power1.inOut")
+    .move(130, HAT - 2, shot([1480, -330, 2200, 300], [1560, -480, 2100, 420]))
+    .move(CLOSE, CLOSE, shot([1190, -150, 1570, 130], [1190, -330, 1570, 300]))
+    .move(
+      WIDE,
+      WIDE + 8,
+      shot([1205, -200, 2290, 300], [1205, -200, 1880, 300], true),
     );
-    x.fill();
+
+  const sack = new Track({ x: at(BY_THE_ROW) }).to(WALK, ARRIVE, { x: 0 });
+  SLAPS.forEach(([leave, hit, down], i) =>
+    sack
+      .to(leave, hit, { x: at(JUMPS[i][0]) }, "power1.out")
+      .to(leave, hit, { y: -JUMPS[i][1] }, "power2.out")
+      .to(hit + 1, down, { x: i < 2 ? at(BETWEEN) : 0 }, "power1.in")
+      .to(hit + 1, down, { y: 0 }, "power2.in"),
+  );
+  sack
+    .to(129, LEAN_IN, { x: at(UNDER) }, "power1.inOut")
+    .to(RUN, OUT, { x: at(OUT_AT) }, "power1.out");
+  const walking = (f: number): Pose => {
+    const p = pace(f - WALK, 12, 32, 1),
+      dip = Math.max(0, ...SCOOPS.map((s) => 1 - Math.abs(f - s + 1) / 3));
+    return {
+      ...p,
+      h: p.h - 22 * dip,
+      la: 0.7,
+      ra: 0.7,
+      lean: p.lean + 8 * dip,
+    };
   };
+  const him = act(then(walking, ARRIVE, inbetween(keys)), FRAMES, sack);
+
+  const oven = new Track({ x: 640 }).to(12, ARRIVE - 2, { x: 0 }, "power2.out");
+  const flame = () => {
+    const t = new Track({ scaleX: 0.7, scaleY: 0.4 });
+    [
+      [92, 100, 0.9, 0.75],
+      [FLARE - 1, FLARE + 2, 1.15, 1.9],
+      [FLARE + 2, FLARE + 12, 1, 1.1],
+    ].forEach(([f0, f1, sx, sy], i) =>
+      t.to(
+        f0,
+        f1,
+        { scaleX: sx, scaleY: sy },
+        i === 1 ? "back.out(2)" : "sine.inOut",
+      ),
+    );
+    return t;
+  };
+  const row = (i: number) => new Track().cut(SCOOPS[2 - i] - 2, { opacity: 0 });
+
+  /** where a loaf lies in the pile on his head once he is out of the oven */
+  const onHead = (place: number): P => [OUT_AT, GROUND - 240 - 22 - place * 34];
+  const loaf = (k: number) => {
+    const i = PILED[k],
+      [, hit] = SLAPS[i],
+      t = new Track({ opacity: 0, scaleX: 1.35, scaleY: 0.55 })
+        .cut(hit, { opacity: 1 })
+        .to(hit, hit + 9, { scaleX: 1, scaleY: 1 }, "elastic.out(1,0.4)")
+        .to(
+          BAKES[i],
+          BAKES[i] + 5,
+          { scaleX: 1.14, scaleY: 1.3 },
+          "back.out(3)",
+        )
+        .to(
+          BAKES[i] + BROWN,
+          BAKES[i] + BROWN + 8,
+          { scaleY: 1.18 },
+          "sine.inOut",
+        );
+    if (i === 1)
+      // the middle one lets go and comes down on him
+      return t
+        .to(HAT - 3, HAT, { y: GROUND - 150 - WALL[1][1] }, "power2.in")
+        .to(HAT - 3, HAT, { x: UNDER + 20 - WALL[1][0], scaleX: 1, scaleY: 1 })
+        .cut(HAT, { opacity: 0 })
+        .cut(RESTS, {
+          opacity: 1,
+          x: onHead(0)[0] - WALL[1][0],
+          y: onHead(0)[1] - WALL[1][1],
+          scaleX: 1.13,
+          scaleY: 1.13,
+          rotation: -2.3,
+        });
+    const [leave, land] = POPS.find((p) => p[2] === i)!,
+      place = i === 0 ? 1 : 2,
+      [hx, hy] = onHead(place),
+      spun = -WALL[i][2] + (i ? 360 : -360);
+    return t
+      .to(leave, land, { x: hx - WALL[i][0], scaleX: 1.13, scaleY: 1.13 })
+      .to(leave, leave + 2, { y: -40 }, "power2.out")
+      .to(leave + 2, land, { y: hy - WALL[i][1] }, "power2.in")
+      .to(leave, land, { rotation: spun }, "power1.out")
+      .cut(land, { opacity: 0 })
+      .cut(RESTS, { opacity: 1, rotation: spun + (place % 2 ? 1.7 : -2.3) });
+  };
+  const inner =
+    (name: string) =>
+    (k: number, i = PILED[k]) =>
+      name === "raw"
+        ? new Track().to(BAKES[i], BAKES[i] + 7, { opacity: 0 })
+        : new Track({ opacity: 0 }).to(
+            BAKES[i] + BROWN,
+            BAKES[i] + BROWN + 10,
+            {
+              opacity: 1,
+            },
+          );
+
+  /** what he has on his head */
+  const carried = (f: number): string[] => {
+    const raw =
+        SCOOPS.filter((s) => f >= s).length -
+        SLAPS.filter((s) => f >= s[1]).length,
+      baked =
+        f < HAT || f >= RESTS ? 0 : 1 + POPS.filter((p) => f >= p[1]).length;
+    return [
+      ...Array(Math.max(0, raw)).fill("raw-loaf"),
+      ...Array(baked).fill("loaf"),
+    ];
+  };
+  const alight = (f: number) => f >= FLARE + 1 && f <= BLOW;
+
+  const drawSack = (x: Ctx, f: number) => {
+    const still = f >= FRAMES,
+      n = Math.min(f, FRAMES),
+      p0 = poseAt(him, n),
+      // the pile on his head is pictures by now, so only his corners breathe
+      p = still ? { ...p0, la: p0.la + 0.08 * Math.sin((f - FRAMES) / 8) } : p0,
+      lean = tilt(n);
+    drawHim(x, HOME, p, {
+      n: still ? twos(Math.floor(f / 2)) : f,
+      speed: him.speed[n],
+      tilt: lean,
+    });
+    // the fire on him
+    const glow = fire(n) * ramp(sack.at(n).x + HOME[0], 1200, 1700);
+    if (glow > 0.05) {
+      x.save();
+      x.globalCompositeOperation = "source-atop";
+      x.fillStyle = `rgba(255,128,40,${Math.min(0.5, 0.16 * glow)})`;
+      x.fillRect(HOME[0] - 20, HOME[1] - 600, 600, 700);
+      x.restore();
+    }
+    const tip = corner(HOME, p, lean, "right");
+    if (f >= FLARE + 1) {
+      // the corner that caught
+      x.fillStyle = INK;
+      brush(
+        x,
+        [
+          [tip[0] - 16, tip[1] + 12],
+          [tip[0] - 4, tip[1] + 3],
+          [tip[0] + 2, tip[1] - 2],
+        ],
+        11,
+        4,
+        { from: 0.2, to: 0.6 },
+      );
+    }
+    if (alight(f)) drawFlame(x, tip, f, f < RUN ? 1.5 : 1);
+    if (f > BLOW && f < BLOW + 16) {
+      const t = f - BLOW,
+        wisp: P[] = [];
+      for (let k = 0; k <= 10; k++)
+        wisp.push([
+          tip[0] + 9 * Math.sin(k * 0.9 + t * 0.5) + k * 1.5,
+          tip[1] - 6 - k * (3 + t * 0.9) - Math.max(0, t - 8) * 9,
+        ]);
+      x.fillStyle = INK;
+      brush(x, wisp, 5 - t * 0.25, 9, { from: 0.3, to: 0.05, rough: 0.3 });
+    }
+    // the pile on his head
+    const pile = carried(f),
+      top = spot(HOME, p, lean, 0, 1),
+      lands = [...POPS.map((q) => q[1]), HAT].find((l) => f >= l && f < l + 3),
+      press = lands === undefined ? 0 : 1 - (f - lands) / 3;
+    x.save();
+    x.translate(...top);
+    x.rotate(lean);
+    drawStack(
+      x,
+      [0, 2],
+      pile,
+      sway(n) + 0.25 * Math.sin(f / 3) * (f < ARRIVE ? 1 : 0),
+      press,
+    );
+    x.restore();
+    // one on its way up from the table
+    SCOOPS.forEach((s, i) => {
+      const t = (f - s + 3) / 3;
+      if (t < 0 || t >= 1) return;
+      const from: P = [ROW[2 - i][0] - sack.at(f).x, GROUND - 34],
+        to: P = [top[0], top[1] - 22 - i * 34];
+      stamp(
+        x,
+        "raw-loaf",
+        [
+          mix(from[0], to[0], t),
+          mix(from[1], to[1], t) - 70 * Math.sin(Math.PI * t),
+          ...STACK_LOAF,
+        ],
+        (1 - t) * -1.2,
+      );
+    });
+  };
+
   const drawFx = (x: Ctx, f: number) => {
     let any = false;
-    const puff = (
-      px: number,
-      py: number,
-      size: number,
+    const dust = (
       from: number,
+      px: number,
+      size: number,
       len: number,
       seed: number,
-      spread = 1,
     ) => {
       if (f < from || f >= from + len) return;
       any = true;
-      drawPuff(x, px, py, size, (f - from) / len, f, seed, PAL, { spread });
+      drawDust(x, px, GROUND - 6, size, (f - from) / len, seed, 1.2);
     };
-    puff(-430, GROUND, 70, 12, 16, 1, 1.4);
-    puff(430, GROUND, 70, 12, 16, 2, 1.4);
-    puff(HOME[0], GROUND, 54, LAND, 14, 3);
-    HITS.forEach((h, i) => puff(WALL[i][0], WALL[i][1] + 30, 54, h, 12, 4 + i));
-    DUST.forEach((d, i) => {
-      puff(
-        hand(HOME, sack, pose(d), d, "left")[0],
-        GROUND - 150,
-        24,
-        d,
-        9,
-        8 + i,
-      );
-      puff(
-        hand(HOME, sack, pose(d), d, "right")[0],
-        GROUND - 150,
-        24,
-        d,
-        9,
-        10 + i,
-      );
-    });
-    puff(onHead(HAT)[0], onHead(HAT)[1] + 30, 50, HAT, 12, 12, 1.6);
-    puff(WALL[2][0], WALL[2][1] + 36, 90, SLAM, 14, 13, 1.3);
-    puff(HOME[0] + 30, GROUND, 40, DOWN, 12, 14);
-    HOPS.forEach((h, i) =>
-      puff(HOME[0] + sack.at(h).x, GROUND, 40, h, 12, 15 + i),
-    );
-    // a line of smoke climbs from the corner
-    if (f > FLARE + 1) {
-      any = true;
-      const [cx, cy] = corner(Math.min(f, FRAMES)),
-        t = f * 0.3,
-        grown = Math.min(1, (f - FLARE) / 14),
-        smoke: P[] = [];
-      for (let i = 0; i <= 14; i++) {
-        const s = i / 14;
-        smoke.push([
-          cx - 6 + Math.sin(s * 6.5 - t) * 13 * s,
-          cy - 10 - s * 120 * grown,
-        ]);
+    SLAPS.forEach(([, hit, down], i) => {
+      dust(down, i < 2 ? BETWEEN : HOME[0], 34, 9, 10 + i);
+      if (f >= hit && f < hit + 8) {
+        any = true;
+        drawSpecks(
+          x,
+          WALL[i][0],
+          WALL[i][1] + 30,
+          110,
+          50,
+          (f - hit) / 8,
+          20 + i,
+        );
       }
-      x.fillStyle = INK;
-      brush(x, smoke, 6, twos(f), { from: 0.9, to: 0.05 });
-    }
+    });
+    dust(OUT, OUT_AT + 60, 40, 10, 30);
     return any;
   };
 
   return {
+    camera,
     tracks: [
       [".oven", oven],
       [".flame", flame],
-      [".dough", loaf],
-      [".splat", splat],
+      [".row", row],
+      [".loaf", loaf],
+      [".raw", inner("raw")],
+      [".baked", inner("baked")],
       [".sack", sack],
+      [
+        ".steams",
+        new Track({ opacity: 0 }).to(POPS[1][1], POPS[1][1] + 6, {
+          opacity: 1,
+        }),
+      ],
     ] as [string, Track | ((i: number) => Track)][],
-    shown: (f: number) => (Math.hypot(...him.speed[f]) > 9 ? f : twos(f)),
+    shown: (f: number) =>
+      SLAPS.some(([leave, , down]) => f >= leave - 1 && f <= down + 1) ||
+      (f >= HAT - 2 && f <= HAT + 2) ||
+      (f >= FLARE - 1 && f <= CLOSE + 1) ||
+      (f >= NOTICE + 3 && f <= NOTICE + 8) ||
+      (f >= BLOW - 1 && f <= BLOW + 2) ||
+      POPS.some(([, land]) => f >= land - 1 && f <= land + 2)
+        ? f
+        : twos(f),
     draw: { sack: drawSack, fx: drawFx },
     rides: { sack },
-    leave: [HOME[0] + BOLT, GROUND - 100] as [number, number],
-    more: (line: Line, part: HTMLElement) =>
-      part.querySelectorAll(".flicker").forEach((el, i) =>
-        line.to(
-          el,
-          {
-            scaleY: 1.16,
-            scaleX: 0.93,
-            duration: 0.2 + i * 0.03,
-            ease: "sine.inOut",
-            repeat: -1,
-            yoyo: true,
-          },
-          1,
-        ),
-      ),
+    leave: [0, 60] as [number, number],
+    more: (line: Line, part: HTMLElement) => {
+      flicker(line, part);
+      steaming(line, part, POPS[1][1]);
+    },
   };
 }
+
+/** The flames never stand still. */
+export const flicker = (line: Line, part: HTMLElement) =>
+  part.querySelectorAll(".flicker").forEach((el, i) =>
+    line.to(
+      el,
+      {
+        scaleY: 1.16,
+        scaleX: 0.93,
+        duration: 0.2 + i * 0.03,
+        ease: "sine.inOut",
+        repeat: -1,
+        yoyo: true,
+      },
+      0,
+    ),
+  );
+/** Steam goes up off the hot loaves, line after line, from a frame on. */
+export const steaming = (line: Line, part: HTMLElement, from: number) =>
+  part.querySelectorAll(".steam").forEach((el, i) =>
+    line.fromTo(
+      el,
+      { strokeDashoffset: 1.1 },
+      {
+        strokeDashoffset: -1.1,
+        duration: 1.7,
+        ease: "none",
+        repeat: -1,
+        immediateRender: false,
+      },
+      from / FPS + i * 0.3,
+    ),
+  );
 
 export const oven: Scene = {
   name: "oven",
   frames: FRAMES,
-  caption: 54,
+  caption: 205,
   cues,
-  fit: { w: 480, h: 530, most: 1.4 },
+  nodes,
   make,
 };
