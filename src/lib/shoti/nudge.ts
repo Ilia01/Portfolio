@@ -46,6 +46,7 @@ export class Nudge {
   private x: CanvasRenderingContext2D;
   private words: HTMLElement;
   private last = -1;
+  private wide = 0;
   constructor(
     private strip: HTMLElement,
     private canvas: HTMLCanvasElement,
@@ -65,7 +66,9 @@ export class Nudge {
 
   /** g counts frames since the scene was over */
   show(scene: HTMLElement, g: number) {
-    if (g < 0 || g === this.last) return;
+    const wide = this.words.offsetWidth;
+    if (g < 0 || (g === this.last && wide === this.wide)) return;
+    this.wide = wide;
     const { canvas, strip, x } = this;
     if (this.last < 0) this.size();
     const { width: W, height: H } = canvas,
