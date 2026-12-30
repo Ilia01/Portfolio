@@ -13,6 +13,10 @@ Decided on 30 December. None of it starts before the motion sheet is finished.
 
 The whole of Tbilisi: streets, lights, stops, metro, all of it. Original, with a language of its own, and not handmade like motion. It has to solve something real, and nobody needs another trip planner or live bus map: Tbilisi has My Tbilisi, busti.me, Tbilisi Go and Moovit already.
 
+Rethought the same evening. The three ideas below are one: something is closed to somebody, for some time, and it costs
+them minutes. The record of what's closed and every date that was promised comes first, and closing a street yourself is
+what you do once you're there. Version one is five real closures and needs no live positions.
+
 Looked into on 30 December 2026. Most of it comes from search results and from code on GitHub, because many of the sites couldn't be opened from here. Every number has to be checked at its source before it goes on a page.
 
 ### What the trouble is
@@ -38,6 +42,9 @@ Mini Tokyo 3D (a whole system alive), Visualizing MBTA Data (the chart and the m
 
 - The transport company (TTC) has no open feed and no published terms. Its app's own address turned two independent projects away in the last week of December. So: ask for permission in writing first. One project says it got it for one route.
 - Transitous has a feed with about 1,275 buses and the timetable, made by volunteers, with no licence stated. They want to be asked before anyone reads it all day.
-- Open without asking: OpenStreetMap for streets, stops, buildings and some of the lights, and Copernicus for the hills. Metro only as a timetable. No numbers on how full anything is.
+- Open without asking: OpenStreetMap for streets, stops, buildings and some of the lights, and Copernicus for the hills (roughly). Metro only as a timetable. No numbers on how full anything is.
 - The first idea works from the map and the timetable alone. The bill afterwards and the lights need the live positions, and history can't be made up later. So the letter to TTC goes out before the drawing starts.
-- Buses report every 9 to 27 seconds. Two weeks on a few routes will show whether that's close enough together to blame a light.
+- Buses report every 9 to 27 seconds, and the reports have no time in them. That's enough for an average at a junction
+  over a few hundred buses and never for one bus at one light.
+- Copernicus measures roofs and trees as well. It can say a district is steep, not that a pavement can be used.
+- The volunteer timetable may have the metro's return trips copied from the way out. Check before computing anything.
