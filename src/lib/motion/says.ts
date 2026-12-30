@@ -29,8 +29,9 @@ export const whySays: Record<Why, string> = {
   empty: "There’s no link in there yet.",
   link: "I can’t open that. A link looks something like example.com.",
   private: "That address is on a private network, so I can’t get to it.",
-  closed:
-    "The page didn’t open. The link could have a typo in it, or the site doesn’t let robots in.",
+  closed: "The page didn’t open. Maybe there’s a typo in the link.",
+  robots:
+    "This site checks for robots, and that’s what my recorder is. I don’t sneak past those checks, so try another page.",
   still:
     "Nothing moved while I was watching. If it’s a video, I can’t read it.",
   late: "That page is too heavy and I ran out of time. A smaller page on the same site might work.",

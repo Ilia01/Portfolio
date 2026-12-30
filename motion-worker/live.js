@@ -96,7 +96,13 @@ async function recordLink(
     const m = String(e?.message);
     console.error("recording failed:", m.split("\n")[0].slice(0, 200));
     throw new Failed(
-      late ? "late" : /ERR_|Timeout/.test(m) ? "closed" : "broke",
+      late
+        ? "late"
+        : /^ROBOTS/.test(m)
+          ? "robots"
+          : /ERR_|Timeout/.test(m)
+            ? "closed"
+            : "broke",
     );
   } finally {
     clearTimeout(timer);

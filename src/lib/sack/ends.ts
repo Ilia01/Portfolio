@@ -1189,6 +1189,8 @@ const GAGS: Record<Why, (s: Shoot) => Bit[]> = {
   empty,
   link,
   private: priv,
+  // nobody lets him in there either
+  robots: priv,
   closed,
   still,
   late,
@@ -1236,7 +1238,7 @@ export function stillEnd(s: Shoot, why: Why, stand: Stand) {
       "seat",
     );
   }
-  if (why === "private")
+  if (why === "private" || why === "robots")
     return stand(
       sx + sw + 300 * u,
       { ...SAT, lean: 8, turn: -0.5, la: -0.3, ra: -0.3 },

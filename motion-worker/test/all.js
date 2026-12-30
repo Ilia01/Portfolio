@@ -13,6 +13,7 @@ const jobs = [
     ["turns", "looks", "hands", "spots"].map((page) => ["copy", kind, page]),
   ),
   ["canvas-score"],
+  ["doors"],
   ["guard"],
   ["ease"],
   ["acting"],

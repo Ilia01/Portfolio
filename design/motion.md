@@ -1,14 +1,18 @@
 # Motion sheet (`/motion`)
 
-Paste a link, get the page's animations written out as an exposure sheet, change the timing, copy the GSAP code.
+Paste a link, get the page's animations written out as an exposure sheet, change the timing, copy the code for GSAP, CSS,
+Motion or plain JavaScript.
 
 ## How the recorder works
 
 `motion-worker` opens the page in Chromium with the clock replaced. Time moves 1/120 s per step. Whatever moved lately or
 was just touched by a script is read on every step (`sampler.js`), the rest takes turns. It reads position, scale,
-rotation, skew, 3D, opacity, clip-path, filters, colours, corners, letter spacing and how much of a line is drawn.
-Because it reads the page and not the code, it doesn't matter which library made the animation. WebGL isn't drawn while
-it measures, only for the pictures.
+rotation, skew, 3D, opacity, clip-path, masks, filters, colours, corners, letter spacing, CSS variables, shapes that turn
+into other shapes and how much of a line is drawn. Because it reads the page and not the code, it doesn't matter which
+library made the animation. Shadow roots are read like the rest of the page.
+
+The network can't be stepped, so while the page waits for something it asked for, its clock waits too: 1.5 s at most for
+one answer and 6 s for all of them. Without that a slow page would have moved before there was anything to see.
 
 `analyse.js` turns the samples into movements and `fit.js` finds the easing:
 
@@ -18,7 +22,10 @@ it measures, only for the pictures.
 - What explains one property of an element is tried on its others first. It's also how a fade that got cut off at 1 by
   an elastic ease is recognised.
 - A curve with no name is kept as a path, a movement that ends where it began as keyframes.
+- Springs come out as stiffness, damping, mass and starting speed.
 - Results are rounded to what somebody would have typed, if that fits just as well.
+- Between two scenes the clock is wound forward and nobody records. `leaps` says where, and loops are only counted up to
+  the first one.
 
 `sheet.js` puts them together: properties that move together, staggers with the order they start in, and a selector that
 finds those elements and no others.
@@ -35,9 +42,42 @@ before, and how long that took is the `scrub`.
 
 A page with nothing to scroll gets the wheel instead, up to three times.
 
+### Hover and click
+
+At the end the mouse goes to up to three things that look like they'd answer, and up to two more get clicked. What moves
+because of it gets a scene of its own. The page has to stay where it is meanwhile: forms aren't sent and links lead
+nowhere (a 204 for every new page, because a refused one would put up the browser's error page). Only before the first
+scene is a page allowed to send us on, once.
+
+### Frames
+
+Up to four iframes, 60 × 40 px or more, get a clock and a sampler of their own that keep step with the page around them.
+Their elements are numbered from `INDOORS` up until the recording is over, then they join the rest.
+
+### Canvases
+
+There are no elements in a canvas, so `drawn.js` listens to whoever draws on it:
+
+- three.js and Pixi announce themselves to their own devtools, and from there the scene can be read by name.
+- For other WebGL it's the uniforms, one set per draw call, matrices taken apart.
+- For 2D it's the calls: circles, rectangles, lines, texts and images, in the order they're drawn. More than 90 of them,
+  or a different number each time, is a crowd, and nobody wants a row for each of those.
+
+What they find goes through the same fitting as everything else, measured against how far each number ever goes. The names
+of these properties start with `gl.`. A shader's clock isn't a movement, so numbers that only count up are left out.
+
+The canvas gets filmed as well (`__film`), about 15 pictures a second for up to six canvases and 5 s of work. The sheet
+plays those pictures. When there's only one thing on a canvas, changing its time on the sheet changes the film. With more
+of them that can't work, and the inspector says so.
+
+### Shut doors
+
+Some sites check for robots. `doorman` in `record.js` knows the usual ones by what's on the page, and then we say so
+and leave. The recorder doesn't pretend to be anything else.
+
 ### Tests
 
-`npm test` in `motion-worker`, about two minutes:
+`npm test` in `motion-worker`, about three minutes:
 
 - `score.js` has 21 animations with known timing (GSAP, Motion, anime.js, CSS, WAAPI) and two chains of moves. Start is
   at most 12 ms off, duration at most 19 ms, the curve at most 0.8%.
@@ -47,13 +87,21 @@ A page with nothing to scroll gets the wheel instead, up to three times.
   have to move the same on every frame. Once for GSAP, once for CSS.
 - `replay.js` plays the sheet the way the page does and holds it against the samples. It takes a link as well:
   `node test/replay.js https://gsap.com`.
+- `spots-score.js` is about the awkward places: hover and click, frames, shadow roots, springs, pivots, lists that reuse
+  their items, smooth scrolling, View Transitions between two states.
+- `canvas-score.js` has six canvases with 14 known movements, and runs the copied code on plain objects.
+- `copy.js` copies the code in all four kinds, runs it on the same page and compares every frame.
+- `doors.js` is robot checks, pages that only sound like one, slow data, and pages that try to leave.
 - `guard.js` checks that the recorder can't reach private addresses.
 
 Known limits:
 
-- video isn't measured, and canvas only with the `drawings` option below
-- hover, click and drag animations aren't recorded
-- colours, corners and letter spacing are in the code but the preview doesn't show them
+- video isn't measured
+- a canvas that's drawn somewhere else (a worker, or a frame past the fourth) is only a picture
+- crowds of particles play as a film, without numbers
+- a View Transition of the whole page is left out, the ones with a name of their own aren't
+- dragging isn't recorded
+- some sites want a graphics card, and Vercel hasn't got one. They show their fallback, and so does the sheet
 - when several elements could have set something off, the trigger is a guess, the place on the page isn't
 
 ### Live recording

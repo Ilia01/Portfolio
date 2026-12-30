@@ -45,6 +45,48 @@
       });
     }
   };
+  // The network keeps real time. While a page waits for something it has asked for, its clock waits as well, or
+  // everything would have moved before there was anything to see.
+  const asked = new Set();
+  let patience = 6000;
+  const waitFor = (over) => {
+    const one = { at: R.now(), over };
+    asked.add(one);
+    return () => asked.delete(one);
+  };
+  const { fetch } = window;
+  if (fetch)
+    window.fetch = function (...a) {
+      const got = fetch.apply(this, a),
+        off = waitFor();
+      got.then(off, off);
+      return got;
+    };
+  const { send } = XMLHttpRequest.prototype;
+  XMLHttpRequest.prototype.send = function (...a) {
+    this.addEventListener("loadend", waitFor(), { once: true });
+    return send.apply(this, a);
+  };
+  const Img = window.Image;
+  window.Image = function (...a) {
+    const i = new Img(...a);
+    waitFor(() => !i.src || i.complete);
+    return i;
+  };
+  window.Image.prototype = Img.prototype;
+  /** Until everything the page has asked for is there, but not longer than a second and a half for any of it. */
+  const arrive = async () => {
+    const waits = () => {
+      for (const o of asked)
+        if (R.now() - o.at > 1500 || o.over?.()) asked.delete(o);
+      return asked.size > 0;
+    };
+    while (patience > 0 && waits()) {
+      const from = R.now();
+      await new Promise((r) => R.st(r, 8));
+      patience -= R.now() - from;
+    }
+  };
   // CSS animations, transitions and WAAPI run on the browser's own clock. Each one is frozen the
   // moment it exists and seeked by us; page code still sees a normal running animation.
   const A = Animation.prototype,
@@ -342,7 +384,8 @@
         .filter((a) => a.effect?.target)
         .map((a) => [a.effect.target, a.effect.pseudoElement, changes(a), a]),
     crossed: () => crossing,
-    breathe: (ms) => new Promise((r) => R.st(r, ms)),
+    breathe: (ms) =>
+      new Promise((r) => R.st(r, ms)).then(ms ? undefined : arrive),
     /** Until the browser has really drawn this many frames. */
     frames: (n) =>
       new Promise((r) => {

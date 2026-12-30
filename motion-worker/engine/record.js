@@ -32,6 +32,27 @@ const ticks = (T, end) => {
   );
 };
 
+/** Runs in the page. Some sites have somebody at the door who only lets people in. */
+const doorman = (status) => {
+  const body = document.body?.innerText ?? "",
+    says = `${document.title}\n${body.slice(0, 1500)}`;
+  if (
+    document.querySelector(
+      '#challenge-form,#challenge-running,#cf-challenge-running,#px-captcha,[class*="cf-turnstile"],script[src*="/cdn-cgi/challenge-platform/h/"],iframe[src*="captcha-delivery"],iframe[src*="_Incapsula_Resource"]',
+    ) &&
+    body.length < 1500
+  )
+    return true;
+  const refused = [401, 403, 406, 429, 503].includes(status);
+  return (
+    body.length < 2500 &&
+    (refused || body.length < 700) &&
+    /just a moment|attention required|access (to this page has been )?denied|verify(ing)? (that )?you('re| are)( not a)?|are you a (robot|human)|unusual traffic|enable javascript and cookies|checking your browser|request (was )?blocked|you have been blocked|pardon our interruption|security check/i.test(
+      says,
+    )
+  );
+};
+
 /** Numbers in a canvas can be of any size, so they're measured against how far each of them ever goes. */
 const measure = (dump, end) => {
   for (const [k, all] of [dump.tracks, dump.swept ?? {}].flatMap(
@@ -75,7 +96,7 @@ const PACE = 450;
 const FILTERS =
   /^(blur|brightness|contrast|grayscale|saturate|sepia|invert|hue-rotate)$/;
 // Records a page as a list of scenes: the load, one per scroll stop, then whatever follows the scroll.
-async function record(
+async function visit(
   url,
   {
     width = 1440,
@@ -142,9 +163,29 @@ async function record(
     else await p.addInitScript(src("drawn.js"));
     const keep = drawings && { select: drawings, scale: drawingScale };
     onStep({ at: "open" }, 0.05);
-    await p.goto(url, { waitUntil: "load", timeout: 25000 });
-    await p.waitForTimeout(400);
+    const answer = await p.goto(url, { waitUntil: "load", timeout: 25000 });
+    // The clock stands still until the first step, so nothing is missed while the page gets its scripts together.
+    await p.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {});
     const title = await p.title();
+    if (await p.evaluate(doorman, answer?.status() ?? 200))
+      throw new Error("ROBOTS");
+    // From here on it stays on this page. A 204 leaves everything as it is, a refusal would show an error page.
+    let onward;
+    const cdp = await ctx.newCDPSession(p),
+      main = (await cdp.send("Page.getFrameTree")).frameTree.frame.id;
+    cdp.on("Fetch.requestPaused", ({ requestId, frameId, request }) => {
+      if (frameId === main) onward ??= request.url;
+      cdp
+        .send(
+          ...(frameId === main
+            ? ["Fetch.fulfillRequest", { requestId, responseCode: 204 }]
+            : ["Fetch.continueRequest", { requestId }]),
+        )
+        .catch(() => {});
+    });
+    await cdp.send("Fetch.enable", {
+      patterns: [{ resourceType: "Document" }],
+    });
     await p.evaluate(async () => {
       await Promise.race([document.fonts.ready, __clock.breathe(3000)]);
       window.__f = 0;
@@ -669,6 +710,9 @@ async function record(
     }
     let f = await run((intro - early) * hz);
     await look(0);
+    // It was only the doorstep, and what they typed leads somewhere else.
+    if (onward && onward.split("#")[0] !== p.url().split("#")[0])
+      throw Object.assign(new Error("ONWARD"), { onward });
     await shoot(0, 0, f - 1);
     let swept;
     /** Goes down the page slowly, waiting at every step until things settle, and reads what has changed. */
@@ -799,13 +843,11 @@ async function record(
       // somebody else's page: nothing may be sent, and nobody goes anywhere
       const home = p.url();
       await p.route("**/*", (r) =>
-        /^(GET|HEAD)$/.test(r.request().method()) &&
-        !(
-          r.request().isNavigationRequest() &&
-          r.request().frame() === p.mainFrame()
-        )
+        /^(GET|HEAD)$/.test(r.request().method())
           ? r.continue()
-          : r.abort(),
+          : r.request().isNavigationRequest()
+            ? r.fulfill({ status: 204 })
+            : r.abort(),
       );
       ctx.on("page", (other) => other !== p && other.close().catch(() => {}));
       const left = { hover: touch[0], click: touch[1] };
@@ -1055,4 +1097,18 @@ async function record(
     await b.close();
   }
 }
+/** Opens the page and watches it. Goes along once if the page sends everybody somewhere else. */
+const record = async (url, options = {}) => {
+  const began = Date.now();
+  try {
+    return await visit(url, options);
+  } catch (e) {
+    if (!/^https?:/.test(e.onward)) throw e;
+    const { budget = Infinity } = options;
+    return visit(e.onward, {
+      ...options,
+      budget: budget - (Date.now() - began),
+    });
+  }
+};
 module.exports = { record };

@@ -12,6 +12,8 @@ export type Why =
   | "link"
   | "private"
   | "closed"
+  /** the site only lets people in */
+  | "robots"
   | "still"
   | "late"
   | "broke"
