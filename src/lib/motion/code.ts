@@ -1,5 +1,6 @@
 import { easeForGsap } from "./ease";
 import { filterOf, isFilter, isLook, loopOf, pivotOf, shapeOf } from "./play";
+import { inner, meant, targetsOf } from "./inside";
 import type {
   Filter,
   Member,
@@ -115,6 +116,19 @@ export function toGsap(
   };
   /** Its values at the start or at the end. */
   const values = (m: Motion, side: 0 | 1): Entry[] => {
+    if (m.drawn) {
+      const all = m.members.map((_, i) => inner(m, i, side));
+      return all[0].map(([k], n) => {
+        const list = all.map((a) => a[n][1]);
+        return [
+          k,
+          each(
+            list,
+            list.map((v) => (v.startsWith('"') ? v : +v)),
+          ),
+        ];
+      });
+    }
     const all = inPage(m),
       p = all[0].props,
       out: Entry[] = [],
@@ -257,6 +271,7 @@ export function toGsap(
           o !== m &&
           o.start < m.start &&
           o.members[0].layer === m.members[0].layer &&
+          o.drawn?.each[0] === m.drawn?.each[0] &&
           o.members[0].props[p],
       )
       .sort((a, b) => b.start - a.start)[0]?.members[0].props[p]![1];
@@ -275,9 +290,13 @@ export function toGsap(
   ) => {
     const sel =
       target ??
-      (m.host
-        ? `document.querySelector(${str(m.host)}).shadowRoot.querySelectorAll(${str(m.selector)})`
-        : str(m.selector));
+      (m.drawn
+        ? targetsOf(m).length > 1
+          ? `[${targetsOf(m).join(", ")}]`
+          : targetsOf(m)[0]
+        : m.host
+          ? `document.querySelector(${str(m.host)}).shadowRoot.querySelectorAll(${str(m.selector)})`
+          : str(m.selector));
     if (m.keys)
       return (Object.entries(m.keys) as [Plain, number[]][]).map(([p, k]) => {
         const at: Entry[] = [];
@@ -318,26 +337,29 @@ export function toGsap(
     ];
   };
 
+  const said = new Set<string>();
   const wide = (m: Motion) =>
-    m.hidden === "gone"
-      ? [
-          `// the click puts ${m.selector} on the page, so this has to run after that`,
-        ]
-      : /::(before|after)$/.test(m.selector)
+    m.drawn
+      ? meant(m).filter((l) => !said.has(l) && said.add(l))
+      : m.hidden === "gone"
         ? [
-            `// GSAP can’t reach ${m.selector.match(/::\w+$/)![0]}, so this needs an element of its own. The CSS code works as it is`,
+            `// the click puts ${m.selector} on the page, so this has to run after that`,
           ]
-        : m.frame
-          ? [`// this belongs to the page inside ${m.frame}`]
-          : m.host
-            ? [
-                `// inside ${m.host}. If its shadow root is closed, this has to go in there as well`,
-              ]
-            : m.extra
+        : /::(before|after)$/.test(m.selector)
+          ? [
+              `// GSAP can’t reach ${m.selector.match(/::\w+$/)![0]}, so this needs an element of its own. The CSS code works as it is`,
+            ]
+          : m.frame
+            ? [`// this belongs to the page inside ${m.frame}`]
+            : m.host
               ? [
-                  `// this also finds ${m.extra} other${m.extra > 1 ? "s" : ""} that didn’t move like this, so narrow it down`,
+                  `// inside ${m.host}. If its shadow root is closed, this has to go in there as well`,
                 ]
-              : [];
+              : m.extra
+                ? [
+                    `// this also finds ${m.extra} other${m.extra > 1 ? "s" : ""} that didn’t move like this, so narrow it down`,
+                  ]
+                : [];
 
   /** Where a scroll starts and ends, moved along when someone changed it. */
   const triggerOf = (m: Motion, pin: boolean): Entry[] => {
@@ -379,7 +401,7 @@ export function toGsap(
   for (const m of list) {
     const loop = loopOf(m);
     if ((loop?.moves ?? 1) < 2) continue;
-    const key = `${m.members[0].layer}|${num(loop!.period)}|${Object.keys(m.members[0].props)}`;
+    const key = `${m.members[0].layer}|${num(loop!.period)}|${Object.keys(m.members[0].props)}|${m.drawn?.each ?? ""}`;
     rounds.set(key, [...(rounds.get(key) ?? []), m]);
   }
   const round = (m: Motion): string[] | null => {

@@ -171,7 +171,15 @@ const known = (list: Motion[]) =>
   );
 
 export function toStyles(motions: Motion[], scene: Scene): string {
-  const list = motions.filter((m) => m.kind === "tween");
+  const all = motions.filter((m) => m.kind === "tween"),
+    list = all.filter((m) => !m.drawn),
+    canvases = [...new Set(all.map((m) => m.drawn && m.selector))].filter(
+      Boolean,
+    );
+  if (canvases.length) {
+    const note = `/* CSS doesn’t reach what’s drawn on ${canvases.join(" and ")}. The other three kinds of code do. */`;
+    return list.length ? `${note}\n\n${toStyles(list, scene)}` : note;
+  }
   if (!list.length)
     return "/* Nothing here follows an easing, so there is no code to copy. */";
   if (scene.who) return touched(list, scene);

@@ -25,6 +25,14 @@ module.exports.pick = ({ f0, f1, max, swept, not }) => {
     const name = p.split(":")[0];
     // a page that scrolls by sliding one big box: that's the scrolling, not an animation
     if (name === "y" && window.__smooth.has(+i)) continue;
+    const { span } = window.__els[i];
+    if (span && name.startsWith("gl.")) {
+      const [a, b] = span[name];
+      if (hi - lo <= Math.max(1e-4, (b - a) * 0.02)) continue;
+      const mine = moved.get(+i) || moved.set(+i, []).get(+i);
+      if (!mine.includes(name)) mine.push(name);
+      continue;
+    }
     const enough = /^(css|attr)\./.test(name)
       ? 0.01
       : /^(opacity|dash|brightness|contrast|saturate|grayscale|sepia|invert)$/.test(
@@ -214,10 +222,30 @@ module.exports.pick = ({ f0, f1, max, swept, not }) => {
       for (let a = e; a; a = __up(a)) if (a === who) return true;
       return false;
     };
-  const out = [];
+  const out = [],
+    things = [];
   for (const [i, props] of moved) {
-    const { e, pseudo: part } = window.__els[i];
+    const { e, pseudo: part, drawn } = window.__els[i];
     if (!e.isConnected) continue;
+    if (drawn) {
+      const b = box(e.getBoundingClientRect()),
+        seen = cut(b, { x: 0, y: 0, r: W, b: H });
+      if (things.length < 24 && seen.r - seen.x > 40 && seen.b - seen.y > 40)
+        things.push({
+          i,
+          props,
+          drawn,
+          canvas: window.__idOf(e),
+          rect: b,
+          tag: drawn.kind,
+          text: drawn.label,
+          cls: "",
+          path: `${cssPath(e)} ${drawn.by} ${drawn.kind}.${drawn.part}`,
+          within: who && holds(e) ? "inside" : undefined,
+          ways: window.__ways(e),
+        });
+      continue;
+    }
     const s = getComputedStyle(e, part);
     if (part && s.content === "none") continue;
     if (s.visibility === "hidden" || s.display === "none") continue;
@@ -407,6 +435,13 @@ module.exports.pick = ({ f0, f1, max, swept, not }) => {
       dress(r);
     }
   };
+  // a canvas that's only there as pictures needs a name as well
+  window.__about = (e) => ({
+    tag: "canvas",
+    text: "canvas",
+    cls: e.getAttribute("class") || "",
+    path: cssPath(e),
+  });
   dress(document);
-  return L;
+  return [...L, ...things];
 };

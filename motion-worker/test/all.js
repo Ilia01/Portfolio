@@ -12,6 +12,7 @@ const jobs = [
   ...["gsap", "css", "waapi", "react"].flatMap((kind) =>
     ["turns", "looks", "hands", "spots"].map((page) => ["copy", kind, page]),
   ),
+  ["canvas-score"],
   ["guard"],
   ["ease"],
   ["acting"],

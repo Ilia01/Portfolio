@@ -549,7 +549,72 @@
   };
   const crossed = new Map();
 
+  /** The same for everything inside the canvases. Each thing in there is kept like an element of its own. */
+  const inside = (b, f) => {
+    for (const t of window.__drawn?.() ?? []) {
+      if (!t.canvas.isConnected) continue;
+      if (t.i === undefined) {
+        // most of it never moves, and doesn't need a place in the list before it does
+        const now = JSON.stringify([t.now, t.colour]);
+        t.first ??= [f, now, { ...t.now }, t.colour];
+        if (t.first[1] === now) {
+          t.f = f;
+          continue;
+        }
+        t.i = els.length;
+        els.push({
+          e: t.canvas,
+          drawn: {
+            by: t.by,
+            target: t.target,
+            kind: t.kind,
+            called: t.called,
+            label: t.label,
+            part: t.part,
+          },
+          name: t.label,
+          text: "",
+          up: ids.get(t.canvas) ?? -1,
+          hot: 0,
+          shape: {},
+          looks: new Set(),
+          span: {},
+        });
+        const m = { f: t.f ?? f, first: t.first[0], v: {}, born: {} };
+        main.seen.set(t.i, m);
+        write(main, m, t.i, t.first[2], t.first[3], t.first[0]);
+      }
+      let m = b.seen.get(t.i);
+      if (!m) b.seen.set(t.i, (m = { f, first: f, v: {}, born: {} }));
+      write(b, m, t.i, t.now, t.colour, f);
+      m.f = f;
+    }
+  };
+  /** It turned out to be one of a crowd. */
+  window.__forget = (i) => {
+    if (i === undefined) return;
+    for (const b of [main, sweep])
+      for (const k in b?.tracks) if (k.startsWith(`${i}|`)) delete b.tracks[k];
+  };
+  const write = (b, m, i, now, colour, f) => {
+    const { span } = els[i];
+    for (const p in now) {
+      const v = now[p];
+      if (!Number.isFinite(v)) continue;
+      // the names mean something else in here, a position in a scene isn't in px
+      const name = /^rotate/.test(p) ? p : `gl.${p}`,
+        s = (span[name] ??= [v, v]);
+      s[0] = Math.min(s[0], v);
+      s[1] = Math.max(s[1], v);
+      put(b, m, i, name, v, f, 1e-7);
+    }
+    colour?.forEach((v, k) => put(b, m, i, `fill:${k}`, v, f));
+  };
+  const leaps = [];
+  let when;
   window.__sample = (f) => {
+    if (when !== undefined && __clock.t - when > 20) leaps.push(f);
+    when = __clock.t;
     note(watch.takeRecords());
     if (n++ % 10 === 0) scan();
     const heat = (e) => {
@@ -579,8 +644,9 @@
     touched.clear();
     const all = everything;
     everything = false;
+    inside(main, f);
     els.forEach((o, i) => {
-      if (!o.e.isConnected) return;
+      if (!o.e.isConnected || o.drawn) return;
       if (!all && o.hot < f && i % TURNS !== f % TURNS) return;
       if (read(main, o, i, f)) o.hot = f + WARM;
     });
@@ -595,6 +661,7 @@
       const o = els[i];
       if (
         !o.pseudo &&
+        !o.drawn &&
         Math.abs((m.v.y ?? 0) + scrollY) < 3 &&
         main.tracks[i + "|y"]?.length > 4 &&
         o.e.offsetWidth > innerWidth * 0.6 &&
@@ -652,7 +719,23 @@
     restless(first) {
       const now = new Map(),
         out = [];
+      const deep = new Map(
+        [...(window.__drawn?.() ?? [])].map((t) => [
+          t.i,
+          JSON.stringify([t.now, t.colour]),
+        ]),
+      );
       for (const i of sweep.who) {
+        if (els[i].drawn) {
+          now.set(i, deep.get(i));
+          if (
+            !first &&
+            sweep.was.get(i) !== now.get(i) &&
+            !sweep.restless.has(i)
+          )
+            out.push(i);
+          continue;
+        }
         const s = getComputedStyle(els[i].e, els[i].pseudo);
         now.set(
           i,
@@ -673,7 +756,8 @@
     ignore: (list) => list.forEach((i) => sweep.restless.add(i)),
     read(k) {
       for (const i of sweep.who)
-        if (els[i].e.isConnected) read(sweep, els[i], i, k);
+        if (els[i].e.isConnected && !els[i].drawn) read(sweep, els[i], i, k);
+      inside(sweep, k);
       for (const e of document.querySelectorAll(".pin-spacer > *")) {
         const i = ids.get(e);
         if (i !== undefined && getComputedStyle(e).position === "fixed")
@@ -874,9 +958,12 @@
       deep: o.deep,
       pseudo: o.pseudo,
       via: o.via,
+      drawn: o.drawn,
+      span: o.span,
       svg: o.e instanceof SVGElement,
     })),
     tracks: main.tracks,
+    leaps,
     swept: sweep?.tracks,
     still: still(main),
     sweptStill: sweep && still(sweep),

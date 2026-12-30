@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Canvases</title>
+<style>
+  body {
+    margin: 0;
+    background: #efe9dd;
+    font: 16px sans-serif;
+    height: 2600px;
+  }
+  canvas {
+    position: absolute;
+    width: 420px;
+    height: 300px;
+  }
+  #world {
+    left: 20px;
+    top: 20px;
+  }
+  #raw {
+    left: 460px;
+    top: 20px;
+  }
+  #flat {
+    left: 900px;
+    top: 20px;
+  }
+  #crowd {
+    left: 20px;
+    top: 340px;
+  }
+  #deep {
+    position: fixed;
+    left: 900px;
+    top: 340px;
+  }
+  #sprites {
+    position: absolute;
+    left: 460px;
+    top: 340px;
+  }
+</style>
+<canvas id="world"></canvas>
+<canvas id="raw" width="420" height="300"></canvas>
+<canvas id="flat" width="840" height="600"></canvas>
+<canvas id="crowd" width="420" height="300"></canvas>
+<canvas id="deep"></canvas>
+<div id="sprites"></div>
+<script src="canvas.bundle.js"></script>

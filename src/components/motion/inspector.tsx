@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { easeFn, easeLabel, springFrom, springOf } from "@/lib/motion/ease";
-import { cue, describe, loopOf } from "@/lib/motion/play";
+import { cue, describe, filmFor, loopOf } from "@/lib/motion/play";
 import { toGsap } from "@/lib/motion/code";
 import { toReact } from "@/lib/motion/react";
 import { toStyles } from "@/lib/motion/styles";
@@ -55,6 +55,7 @@ export function Inspector({
             (o) =>
               o.members[0].layer === m.members[0].layer &&
               loopOf(o)?.moves === round!.moves &&
+              o.drawn?.each[0] === m.drawn?.each[0] &&
               Object.keys(o.members[0].props).join() ===
                 Object.keys(m.members[0].props).join(),
           )
@@ -73,6 +74,13 @@ export function Inspector({
   const scroll = scene.by === "scroll" ? scene : undefined,
     pace = scroll?.pace ?? 1,
     wait = cue(m, scene);
+  const stuck =
+    m.drawn &&
+    !filmFor(
+      scene,
+      { [m.id]: { start: m.start, dur: m.dur, ease: m.ease } },
+      m.members[0].layer,
+    );
   const bez = m.ease?.t === "bezier" ? m.ease.p : null;
   const spring = m.ease?.t === "spring" ? springOf(m.ease, m.dur) : null;
   const value = m.ease?.t === "named" ? m.ease.n : "measured";
@@ -90,6 +98,12 @@ export function Inspector({
         )}
         <p>{describe(m)}</p>
         {wait && <p>{wait}</p>}
+        {m.drawn && m !== original && stuck && (
+          <p>
+            The canvas was filmed in one piece, so the picture still shows it
+            the way it was. The code has your changes.
+          </p>
+        )}
         {m === original && m.off !== undefined && !scroll && (
           <p>{close(m.off)}</p>
         )}

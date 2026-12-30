@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   // things the recorder opens by path, which the build can't see
   outputFileTracingIncludes: {
     "/api/motion": [
-      "./motion-worker/engine/{clock,sampler,drawings}.js",
+      "./motion-worker/engine/{clock,sampler,drawings,drawn}.js",
       "./node_modules/playwright-core/{package,browsers}.json",
       "./node_modules/playwright-core/lib/*.{js,wasm}",
       "./node_modules/playwright-core/lib/server/**",

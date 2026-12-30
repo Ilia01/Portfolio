@@ -49,7 +49,8 @@ const TINY = {
   blur: 0.1,
   spacing: 0.05,
 };
-const tiny = (p) => TINY[p] ?? (isLook(p) ? 0.02 : 0.4);
+const tiny = (p) =>
+  TINY[p] ?? (isLook(p) ? 0.02 : p.startsWith("gl.") ? 0.012 : 0.4);
 
 /** Places where one move may end and the next begin: turning points and sudden changes of speed. */
 function corners(v, most = 8) {
@@ -425,8 +426,14 @@ function analyse(rec, only, ms = Infinity) {
       // does it go round and round?
       const loop = (k) => {
         const a = Math.round(S[k].t0 * hz) - f0,
-          rest = v.slice(a);
-        const going = f0 + v.length - 1 >= end - hz * 1.5;
+          // between two scenes time went by that nobody recorded, and the beat is lost there
+          leap =
+            (rec.leaps ?? []).find((f) => f > S[k].t0 * hz + 3) ?? Infinity,
+          lost = leap - f0 < v.length && leap - f0 - a > hz * 1.2,
+          rest = v.slice(a, lost ? leap - f0 : undefined);
+        const going =
+          (lost && rest.at(-1) !== rest.at(-12)) ||
+          f0 + v.length - 1 >= end - hz * 1.5;
         const range = Math.max(...rest) - Math.min(...rest);
         if (rest.length < 24 || range < tiny(prop)) return false;
         // a steady turn never comes back to where it was, the angle just grows
@@ -441,14 +448,17 @@ function analyse(rec, only, ms = Infinity) {
             (x, n) => Math.abs(x - rest[0] - n * speed) < range * 0.004 + 0.1,
           )
         ) {
-          const dur = 360 / Math.abs(speed) / hz,
+          // it had already gone a step when it was first seen
+          const first =
+              Math.abs(rest[0]) <= Math.abs(speed) * 1.5 ? 0 : rest[0],
+            dur = 360 / Math.abs(speed) / hz,
             tidy = Math.round(dur * 20) / 20;
           add({
             kind: "tween",
             start: S[k].t0,
             dur: Math.abs(tidy - dur) < dur * 0.01 ? tidy : +dur.toFixed(2),
-            from: rest[0],
-            to: rest[0] + 360 * Math.sign(speed),
+            from: first,
+            to: first + 360 * Math.sign(speed),
             spec: { t: "named", n: "none" },
             E: NAMED.none,
             loop: { period: dur, id: `${i}.${prop}.${k}` },

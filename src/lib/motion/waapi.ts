@@ -1,6 +1,7 @@
 import { num, str } from "./code";
 import { cssEase, toCss } from "./css";
 import { easeFn } from "./ease";
+import { driver, meant, steps, targetsOf } from "./inside";
 import { loopOf } from "./play";
 import { slotsOf } from "./slots";
 import { registered, state } from "./styles";
@@ -39,12 +40,72 @@ export function toScript(
   if (!list.length)
     return "// Nothing here follows an easing, so there is no code to copy.";
   const scroll = scene.by === "scroll",
-    slots = slotsOf(list),
+    slots = slotsOf(list.filter((m) => !m.drawn)),
     easing = (m: Motion) => cssEase(m.ease);
 
+  const said = new Set<string>();
+  /** The same for something on a canvas: the browser keeps the time, and the numbers get set on every frame. */
+  const within = (m: Motion) => {
+    const loop = loopOf(m),
+      ease = easing(m),
+      delay = m.members.map(
+        (a) =>
+          (m.start + (m.step ? (a.k ?? m.members.indexOf(a)) * m.step : 0)) *
+          1000,
+      ),
+      timing = (start: string) => {
+        const t: string[] = [];
+        if (scroll) {
+          const y = scene.from! + m.start * scene.pace!;
+          t.push(
+            `scroll: [${Math.round(y)}, ${Math.round(y + m.dur * scene.pace!)}]`,
+            "duration: 1000",
+          );
+        } else {
+          t.push(`duration: ${num(m.dur * 1000, 0)}`);
+          if (start !== "0") t.push(`delay: ${start}`);
+        }
+        if (ease !== "linear") t.push(`easing: ${str(ease)}`);
+        // the one before it still holds the value where this one starts
+        if (
+          list.some(
+            (o) =>
+              o !== m &&
+              o.start < m.start &&
+              o.drawn?.each[0] === m.drawn!.each[0] &&
+              Object.keys(o.members[0].props).some(
+                (p) => p in m.members[0].props,
+              ),
+          )
+        )
+          t.push('fill: "forwards"');
+        if (loop) {
+          t.push(
+            `iterations: ${loop.times ? loop.times * (loop.yoyo ? 2 : 1) : "Infinity"}`,
+          );
+          if (loop.yoyo) t.push('direction: "alternate"');
+        }
+        return t.join(", ");
+      },
+      notes = meant(m).filter((l) => !said.has(l) && said.add(l));
+    if (loop?.wait)
+      notes.push(`// between rounds it also rests for ${num(loop.wait)} s`);
+    const each = targetsOf(m).map(
+      (_, i) => (pad: string) =>
+        `${pad}drive({ ${timing(num(delay[i], 0))} }, (p) => {\n${steps(m, i)
+          .map((l) => `${pad}  ${l}`)
+          .join("\n")}\n${pad}})`,
+    );
+    return {
+      notes,
+      call: (pad: string) =>
+        each.map((c) => c(pad)).join(scene.who ? ",\n" : ";\n"),
+    };
+  };
   const one = (
     m: Motion,
   ): { notes: string[]; call: (pad: string, target?: string) => string } => {
+    if (m.drawn) return within(m);
     const inPage = [...m.members].sort((a, b) => a.layer - b.layer),
       slot = slots.get(m)!,
       loop = loopOf(m),
@@ -164,10 +225,13 @@ export function toScript(
     return { notes, call };
   };
 
-  const known = registered(list).map(
-    ([name, [syntax, first]]) =>
-      `CSS.registerProperty({ name: ${str(name)}, syntax: ${str(syntax)}, inherits: true, initialValue: ${str(first)} });`,
-  );
+  const known = [
+    ...(list.some((m) => m.drawn) ? [driver(scroll)] : []),
+    ...registered(list.filter((m) => !m.drawn)).map(
+      ([name, [syntax, first]]) =>
+        `CSS.registerProperty({ name: ${str(name)}, syntax: ${str(syntax)}, inherits: true, initialValue: ${str(first)} });`,
+    ),
+  ];
   if (scene.who) {
     const all = list.map((m) => ({ m, ...one(m) })),
       name = str(scene.who.selector),
@@ -178,7 +242,7 @@ export function toScript(
       `const it = document.querySelector(${name});`,
       "const moves = [",
       ...all.map(({ m, call }) =>
-        m.members.length === 1 && !m.extra
+        (m.members.length === 1 && !m.extra) || m.drawn
           ? `${call("  ")},`
           : // forEach gives nothing back, and these have to be kept
             `  ...Array.from(${m.host ? `document.querySelector(${str(m.host)}).shadowRoot` : "document"}.querySelectorAll(${str(m.selector)}), (el, i) =>\n${call("    ", "el")},\n  ),`,

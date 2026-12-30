@@ -34,6 +34,8 @@ export function progressAt(
     return easeFn(m.ease)(
       runAt({ start: m.start, dur: m.dur, loop: loopOf(m) }, t),
     );
+  // only pictures: a straight line for as long as they change
+  if (m.drawn?.by === "film") return 0.5;
   const p = Object.keys(m.members[0].props)[0] as Plain;
   const r = layer?.raw?.[p];
   if (!r?.length) return 0;

@@ -29,7 +29,9 @@ export type Filter =
 export type Colour = "background" | "color" | "border" | "fill" | "stroke";
 /** Anything less usual that something animates, "css.mask-size" or "attr.cx", with its value the way it's written. */
 export type Look = `css.${string}` | `attr.${string}`;
-export type Prop = Plain | Colour | Look | "clip";
+/** A value inside a canvas, "gl.x" or "gl.uProgress". It has whatever unit it has in there. */
+export type Inner = `gl.${string}`;
+export type Prop = Plain | Colour | Look | Inner | "clip";
 /** A number, a colour as it's written in CSS, or every number in a clip-path. */
 export type Value = number | string | number[];
 
@@ -85,6 +87,8 @@ export type Layer = {
   img: string;
   /** drawings from a canvas: seconds, then x, y, width, height in img and x, y on the layer, in img pixels */
   cels?: number[][];
+  /** how big those are next to the canvas, when it isn't three quarters */
+  fine?: number;
 };
 
 export type Member = {
@@ -131,6 +135,16 @@ export type Motion = {
   host?: string;
   /** the iframe it's in. What's in there is a page of its own, and this is code for that page */
   frame?: string;
+  /** it's in the drawing on a canvas, and the selector is the canvas */
+  drawn?: {
+    /** where its numbers come from. "film": there are none, only pictures */
+    by: "three" | "pixi" | "gl" | "2d" | "film";
+    part?: string;
+    /** what to call each of them in code, "planet.position" */
+    each: string[];
+    /** the name its author gave it */
+    called?: string;
+  };
   /** in a scene of the mouse: it's the thing the mouse is on, or sits inside it */
   within?: "self" | "inside";
   /** nobody saw it before the click: hidden with visibility or display, or not on the page at all */

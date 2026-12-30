@@ -1,4 +1,5 @@
 import { easeFn } from "./ease";
+import { movesOf } from "./inside";
 import type {
   Edits,
   Filter,
@@ -124,7 +125,7 @@ export function buildTracks(scene: Scene, edits: Edits): Tracks {
   const map: Tracks = new Map(),
     looks = new Map(scene.layers.map((l) => [l.id, l.look]));
   for (const base of scene.motions) {
-    if (base.kind !== "tween") continue;
+    if (base.kind !== "tween" || base.drawn) continue;
     const m = withEdit(base, edits);
     const f = easeFn(m.ease);
     m.members.forEach((member, i) => {
@@ -205,6 +206,38 @@ export function valuesAt(layer: Layer, tracks: Tracks, t: number): Values {
     else v[p] = layer.end[p];
   }
   return v;
+}
+
+/**
+ * A canvas is filmed as a whole, so changing one of several things on it can't be shown. With only one thing on it the
+ * film can be run faster, slower or later until it matches. Says which moment of the recording to show at t.
+ */
+export function filmFor(scene: Scene, edits: Edits, id: number) {
+  const mine = scene.motions.filter(
+    (m) => m.drawn && m.members[0].layer === id,
+  );
+  const [m] = mine;
+  if (mine.length !== 1 || !edits[m.id]) return undefined;
+  if (m.kind !== "tween" || m.loop || m.members.length > 1) return null;
+  const now = withEdit(m, edits),
+    was = easeFn(m.ease),
+    f = easeFn(now.ease),
+    same = JSON.stringify(m.ease) === JSON.stringify(now.ease);
+  return (t: number) => {
+    const x = (t - now.start) / Math.max(now.dur, 0.001);
+    if (x <= 0) return Math.min(t, m.start);
+    if (x >= 1) return m.start + m.dur + (t - now.start - now.dur);
+    if (same) return m.start + x * m.dur;
+    // where the old easing was as far along as the new one is now
+    const p = f(x);
+    let best = x,
+      least = Infinity;
+    for (let k = 0; k <= 200; k++) {
+      const d = Math.abs(was(k / 200) - p) + Math.abs(k / 200 - x) * 1e-3;
+      if (d < least) [least, best] = [d, k / 200];
+    }
+    return m.start + best * m.dur;
+  };
 }
 
 /** A background or a camera: about as big as the page itself. */
@@ -303,22 +336,25 @@ export function describe(m: Motion): string {
   const pair = (k: Plain) => p[k] as [number, number] | undefined;
   const delta = (k: Plain) => (pair(k) ? pair(k)![1] - pair(k)![0] : 0);
   const loop = loopOf(m);
+  if (m.drawn?.by === "film")
+    return "This is drawn on a canvas, and I found no numbers behind it that I can follow. So it plays as pictures.";
   if (m.kind === "raw")
     return m.loop
       ? "Keeps going for as long as the page is open."
       : m.keys
         ? "Goes out and comes back to where it was. No easing does that, so it’s copied point by point."
         : "No easing I know fits this one, so it plays exactly as recorded.";
+  if (m.drawn) out.push(...movesOf(m));
   const way: string[] = [];
   if (Math.abs(delta("y")) >= 0.5)
     way.push(`${delta("y") < 0 ? "up" : "down"} ${px(delta("y"))}`);
   if (Math.abs(delta("x")) >= 0.5)
     way.push(`${delta("x") < 0 ? "left" : "right"} ${px(delta("x"))}`);
   if (way.length) out.push(`moves ${way.join(" and ")}`);
-  if (Math.abs(delta("rotate")) >= 0.1)
+  if (!m.drawn && Math.abs(delta("rotate")) >= 0.1)
     out.push(`turns ${+Math.abs(delta("rotate")).toFixed(1)}°`);
   const flip = Math.max(Math.abs(delta("rotateX")), Math.abs(delta("rotateY")));
-  if (flip >= 0.1) out.push(`flips ${+flip.toFixed(1)}°`);
+  if (!m.drawn && flip >= 0.1) out.push(`flips ${+flip.toFixed(1)}°`);
   if (Math.abs(delta("skewX")) + Math.abs(delta("skewY")) >= 0.1)
     out.push(delta("x") || delta("y") ? "straightens out" : "leans over");
   const s = pair("scaleX") ?? pair("scaleY");
@@ -345,7 +381,7 @@ export function describe(m: Motion): string {
         .join(" and its ")}`,
     );
   const colour = p.background ?? p.color ?? p.fill ?? p.stroke ?? p.border;
-  if (colour) out.push(`goes from ${colour[0]} to ${colour[1]}`);
+  if (colour && !m.drawn) out.push(`goes from ${colour[0]} to ${colour[1]}`);
   if (p.radius) out.push("changes its corners");
   if (!out.length) return "Hardly moves at all.";
   const text =
@@ -369,7 +405,9 @@ export function describe(m: Motion): string {
           : "Repeats for as long as the page is open."),
     m.via &&
       `It’s a ${m.via}: the browser slides a picture of it from the old place to the new one.`,
-    colour && "The picture above doesn’t show the colour, the code does.",
+    colour &&
+      !m.drawn &&
+      "The picture above doesn’t show the colour, the code does.",
   ]
     .filter(Boolean)
     .join(" ");

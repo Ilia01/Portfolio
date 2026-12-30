@@ -136,7 +136,14 @@ ${parts
       build(`import "./${spots ? "spots" : "cases"}.js";`),
     ),
     sheet = await toSheet(a, async (n) => n),
-    scenes = sheet.scenes.filter((s) => s.by !== "scroll" && !s.y),
+    // what's in a frame or on a canvas has a page or an object of its own, which isn't here
+    scenes = sheet.scenes
+      .filter((s) => s.by !== "scroll" && !s.y)
+      .map((s) => ({
+        ...s,
+        motions: s.motions.filter((m) => !m.frame && !m.drawn),
+      }))
+      .filter((s) => s.motions.length),
     codes = scenes.map((s) => writers[write](s.motions, s));
   if (out) fs.writeFileSync(out, codes.join("\n\n/* --- */\n\n"));
   // the page's own script also builds a few things

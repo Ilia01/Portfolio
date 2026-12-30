@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   fills,
+  filmFor,
   FPS,
   tracksFor,
   offsetOf,
@@ -44,9 +45,19 @@ export function Stage({ ref, scene, edits, selected, trails, label }: Props) {
   const time = useRef(0);
   const tracks = useMemo(() => tracksFor(scene, edits), [scene, edits]);
 
+  const films = useMemo(
+    () =>
+      new Map(
+        scene.layers
+          .filter((l) => l.cels)
+          .map((l) => [l.id, filmFor(scene, edits, l.id)]),
+      ),
+    [scene, edits],
+  );
+
   const paint = (t: number) => {
     time.current = t;
-    cels.current.forEach((show) => show(t));
+    cels.current.forEach((show, id) => show(films.get(id)?.(t) ?? t));
     // the button is down for four frames
     if (mouse.current)
       mouse.current.dataset.down = String(
@@ -262,7 +273,7 @@ function Photo({ layer: { rect, img, look } }: { layer: Layer }) {
 
 /** A canvas from the page, showing whichever drawing was up at the time. */
 function Cel({
-  layer: { rect, img, cels = [] },
+  layer: { rect, img, cels = [], fine = CEL_SCALE },
   at = 0,
   hold,
 }: {
@@ -271,8 +282,8 @@ function Cel({
   hold?: (show: (t: number) => void) => () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const w = Math.round(rect[2] * CEL_SCALE),
-    h = Math.round(rect[3] * CEL_SCALE);
+  const w = Math.round(rect[2] * fine),
+    h = Math.round(rect[3] * fine);
   useEffect(() => {
     const x = ref.current!.getContext("2d")!,
       sheet = new Image();
@@ -327,7 +338,7 @@ function Trail({
   tracks: Tracks;
 }) {
   const i = motion.members.findIndex((m) => m.layer === layer.id);
-  if (i < 0 || motion.kind !== "tween") return null;
+  if (i < 0 || motion.kind !== "tween" || motion.drawn) return null;
   const start = motion.start + offsetOf(motion, i);
   const count = Math.min(14, Math.max(2, Math.floor((motion.dur * FPS) / 2)));
   return Array.from({ length: count }, (_, n) => {

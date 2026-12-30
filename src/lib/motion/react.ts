@@ -1,6 +1,7 @@
 import { num, str } from "./code";
 import { bezierOf, toCss } from "./css";
 import { easeFn, springOf } from "./ease";
+import { inner, meant, targetsOf } from "./inside";
 import { filterOf, isFilter, isLook, loopOf, pivotOf, shapeOf } from "./play";
 import type {
   Ease,
@@ -67,12 +68,14 @@ const object = (list: Entry[], pad: string, before = 0): string => {
 };
 
 export function toReact(motions: Motion[], scene: Scene): string {
-  const list = motions.filter((m) => m.kind === "tween" || m.keys);
-  if (!list.length)
+  const every = motions.filter((m) => m.kind === "tween" || m.keys),
+    list = every.filter((m) => !m.drawn),
+    drawn = every.filter((m) => m.drawn);
+  if (!every.length)
     return "// Nothing here follows an easing, so there is no code to copy.";
   const layerOf = new Map(scene.layers.map((l) => [l.id, l])),
     helpers = new Map<string, string>(),
-    imports = new Set<string>(["motion"]),
+    imports = new Set<string>(list.length ? ["motion"] : []),
     hooks = new Set<string>(),
     names = new Set<string>(),
     scroll = scene.by === "scroll";
@@ -449,7 +452,7 @@ ${lines.join("\n")}
 }`,
       );
     }
-  } else if (scene.who) {
+  } else if (scene.who && list.length) {
     const hover = scene.by === "hover",
       state = hover ? "hover" : "open",
       who = scene.who;
@@ -567,6 +570,113 @@ ${styled(b.still)}      {...props}
 }`,
       );
     }
+
+  // What's on a canvas has no component of its own. These go into whichever one draws it.
+  for (const m of drawn) {
+    imports.add("animate");
+    hooks.add("useEffect");
+    const about = meant(m),
+      targets = targetsOf(m),
+      roots = [...new Set(targets.map((t) => t.split(".")[0]))],
+      loop = loopOf(m),
+      later = (pad: string, i: number) => {
+        const from = inner(m, i, 0),
+          to = inner(m, i, 1),
+          // it starts from the scroll, or from the mouse, and then nothing waits
+          delay = scroll
+            ? 0
+            : m.start + (m.step ? (m.members[i].k ?? i) * m.step : 0),
+          t: Entry[] = [];
+        if (m.ease?.t === "spring" && !loop && !scroll) {
+          const s = springOf(m.ease, m.dur),
+            by = +to[0][1] - +from[0][1];
+          t.push(
+            ["type", '"spring"'],
+            ["stiffness", num(s.stiffness, 1)],
+            ["damping", num(s.damping)],
+          );
+          if (s.velocity && by) t.push(["velocity", num(s.velocity * by, 3)]);
+        } else
+          t.push(
+            ["duration", scroll ? "1" : num(m.dur)],
+            ["ease", easeText(m.ease)],
+          );
+        if (delay > 0.004) t.push(["delay", num(delay)]);
+        if (loop) {
+          t.push([
+            "repeat",
+            loop.times
+              ? String(loop.times * (loop.yoyo ? 2 : 1) - 1)
+              : "Infinity",
+          ]);
+          if (loop.yoyo) t.push(["repeatType", '"reverse"']);
+          if (loop.wait) t.push(["repeatDelay", num(loop.wait)]);
+        }
+        return `animate(${targets[i]}, ${object(
+          from.map(([k, a], n) => [k, `[${a}, ${to[n][1]}]`]),
+          pad,
+          24,
+        )}, ${object(t, pad, 24)})`;
+      },
+      moves = (pad: string) =>
+        `[\n${targets.map((_, i) => `${pad}  ${later(`${pad}  `, i)},`).join("\n")}\n${pad}]`;
+    const body: string[] = [];
+    if (scroll) {
+      imports.add("scroll");
+      const y = Math.round(scene.from! + m.start * scene.pace!),
+        far = Math.round(m.dur * scene.pace!);
+      body.push(
+        `    const all = ${moves("    ")};`,
+        "    all.forEach((a) => a.pause());",
+        "    return scroll((_, { y }) => {",
+        `      const p = Math.min(1, Math.max(0, (y.current - ${y}) / ${far}));`,
+        "      all.forEach((a) => (a.time = p));",
+        "    });",
+      );
+    } else if (scene.who) {
+      const hover = scene.by === "hover";
+      imports.add(hover ? "hover" : "press");
+      body.push(
+        `    const all = ${moves("    ")};`,
+        "    all.forEach((a) => a.pause());",
+        "    // forwards, and back from wherever it had got to",
+        "    const go = (speed) => all.forEach((a) => ((a.speed = speed), a.play()));",
+        ...(hover
+          ? [
+              `    return hover(${str(scene.who.selector)}, () => {`,
+              "      go(1);",
+              "      return () => go(-1);",
+              "    });",
+            ]
+          : [
+              "    let open = false;",
+              `    return press(${str(scene.who.selector)}, () => go((open = !open) ? 1 : -1));`,
+            ]),
+      );
+    } else if (m.on?.trigger) {
+      imports.add("inView");
+      const { margin, part } = sight(m.on.start!);
+      body.push(
+        `    return inView(${str(m.on.trigger)}, () => {`,
+        ...targets.map((_, i) => `      ${later("      ", i)};`),
+        `    }, { margin: ${str(margin)}${part ? `, amount: ${part === 1 ? '"all"' : part}` : ""} });`,
+      );
+    } else
+      body.push(
+        ...(m.on ? [`    // once the page is ${m.on.y}px down`] : []),
+        `    const all = ${moves("    ")};`,
+        "    return () => all.forEach((a) => a.stop());",
+      );
+    // the thing is handed in, so how to get at it is only a note here
+    out.push(
+      `${about.map((l) => (l.startsWith("//") ? l : `// ${l}`)).join("\n")}
+export function use${nameFor({ ...m, selector: "", name: m.name })}(${roots.join(", ")}) {
+  useEffect(() => {
+${body.join("\n")}
+  }, [${roots.join(", ")}]);
+}`,
+    );
+  }
 
   // out and inOut come before whatever is made with them
   const order = [...helpers].sort(

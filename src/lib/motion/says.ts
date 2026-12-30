@@ -32,7 +32,7 @@ export const whySays: Record<Why, string> = {
   closed:
     "The page didn’t open. The link could have a typo in it, or the site doesn’t let robots in.",
   still:
-    "Nothing moved while I was watching. If it’s a video or it’s drawn on a canvas, I can’t read it.",
+    "Nothing moved while I was watching. If it’s a video, I can’t read it.",
   late: "That page is too heavy and I ran out of time. A smaller page on the same site might work.",
   broke: "Something broke on my side. Try it once more.",
   offline: "I can’t reach the recorder. Check your connection and try again.",

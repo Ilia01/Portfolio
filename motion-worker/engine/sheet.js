@@ -55,6 +55,13 @@ const rawName = (l) => {
   return t || TAG[l.tag] || shape(l.rect);
 };
 const nameOf = (l) => {
+  if (l.drawn) {
+    const { label, part = "" } = l.drawn,
+      // its author's own word for it, spelled the way it is in the shader
+      uniform = part.match(/uniforms\.(\w+)/)?.[1];
+    if (uniform || l.drawn.kind === "uniform") return uniform ?? label;
+    return `${label[0].toUpperCase()}${label.slice(1)}${part ? ` ${part.split(".")[0]}` : ""}`;
+  }
   const n = rawName(l.on ? { ...l, text: l.on } : l);
   return /^[a-z]/.test(n) ? n[0].toUpperCase() + n.slice(1) : n;
 };
@@ -63,6 +70,14 @@ const r3 = (n) => (n === null ? null : +n.toFixed(3));
 const neat = (n) => {
   const near = Math.round(n * 2) / 2;
   return Math.abs(n - near) < 0.006 ? near : r3(n);
+};
+/** The same for a number that can be of any size, next to how far it goes. */
+const round = (n, unit) => {
+  for (let d = 0; d < 7; d++) {
+    const r = +n.toFixed(d);
+    if (Math.abs(r - n) < unit * 0.006) return r;
+  }
+  return n;
 };
 const r3all = (v) => (Array.isArray(v) ? v.map(r3) : r3(v));
 /** Packs the drawings of one canvas into a single picture, with a list of when each is shown. */
@@ -109,11 +124,12 @@ async function cels(d, sc, hz, n, save) {
     id: d.i,
     parent: d.parent,
     rect: d.rect.map(r3),
-    clip: null,
+    clip: d.clip ? [d.clip.x, d.clip.y, d.clip.r, d.clip.b].map(r3) : null,
     origin: [0, 0],
     wipe: false,
     init: {},
     end: {},
+    fine: d.fine && r3(d.fine),
     img: await save(`${n}-${d.i}.webp`, sheet),
     // seconds, then where it sits in the picture and on the canvas, in picture pixels
     cels: d.list.map((c) => [
@@ -212,8 +228,15 @@ function staggers(moves, layerOf) {
 
 /** The shortest selector that picks these layers and nothing else, or as little else as possible. */
 function selector(members, layerOf, places) {
-  const want = new Set(members),
-    first = layerOf.get(members[0]);
+  const first = layerOf.get(members[0]);
+  // things in a canvas go by the canvas
+  if (first.drawn)
+    return selector(
+      [first.canvas],
+      new Map([[first.canvas, { ...first, drawn: null }]]),
+      places,
+    );
+  const want = new Set(members);
   let best = [Infinity, first.path];
   for (const [sel, ids] of first.ways || []) {
     if (members.some((i) => !ids.includes(i))) continue;
@@ -294,7 +317,9 @@ function together(list, t0, els) {
           : isLook(a.prop)
             ? written(els[a.i], a.prop, a.many)
             : a.many.map((v) => v.map(r3))
-        : [neat(a.from), neat(a.to)],
+        : a.prop.startsWith("gl.")
+          ? [a.from, a.to]
+          : [neat(a.from), neat(a.to)],
       keys =
         a.keys &&
         !a.many &&
@@ -349,6 +374,30 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
     };
   const byScroll = inScroll.size ? analyse(slow, inScroll, fitFor * 0.3) : [];
   let byTime = analyse(rec, inTime, fitFor - (Date.now() - t));
+  // Then what's inside canvases. A lot of that never stands still, and it may not take time from everything else.
+  const drawn = (scroll) =>
+      new Set(
+        rec.scenes
+          .filter((s) => (s.by === "scroll") === scroll)
+          .flatMap((sc) => (sc.things ?? []).map((l) => l.i)),
+      ),
+    known = (a) => a.kind === "tween",
+    real = (a) => {
+      const unit = a.prop.startsWith("gl.") && rec.els[a.i].unit[a.prop];
+      if (unit) {
+        a.from = round(a.from * unit, unit);
+        a.to = round(a.to * unit, unit);
+      }
+      return a;
+    },
+    left = () => Math.max(1500, fitFor - (Date.now() - t));
+  if (slow)
+    byScroll.push(
+      ...analyse(slow, drawn(true), left() / 2)
+        .filter(known)
+        .map(real),
+    );
+  byTime.push(...analyse(rec, drawn(false), left()).filter(known).map(real));
 
   // What follows the scroll also moved after every jump down the page. That isn't an animation of its own, but it
   // tells how long it takes to catch up.
@@ -372,7 +421,7 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
       { hz } = src,
       t0 = sc.f0 / hz,
       t1 = sc.f1 / hz,
-      by = new Map(sc.layers.map((l) => [l.i, l]));
+      by = new Map([...sc.layers, ...(sc.things ?? [])].map((l) => [l.i, l]));
     const at = (k, f) => valueAt(src.tracks[k], f);
     const inside = (scroll ? byScroll : byTime).filter(
       (a) =>
@@ -441,6 +490,7 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
         if (F(run[0]) <= sc.end + 1) {
           const own =
             run.length > 1 &&
+            !by.get(run[0].i).drawn &&
             run.every((m) => F(m) <= sc.end + 1) &&
             eachItsOwn(
               run.map((m) => ({
@@ -608,8 +658,14 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
       }
       return o;
     });
-    for (const d of sc.drawings || [])
-      layers.push(await cels(d, sc, hz, n, save));
+    for (const d of sc.drawings || []) {
+      const film = await cels(d, sc, hz, n, save),
+        own = layers.find((l) => l.id === d.i);
+      // it moves as a whole as well
+      if (own)
+        Object.assign(own, { img: film.img, cels: film.cels, fine: film.fine });
+      else layers.push(film);
+    }
     layers.sort((a, b) => a.id - b.id);
     const img = async (k, q) =>
       save(
@@ -707,6 +763,12 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
         frame: by.get(g.i).frame,
         within: by.get(g.i).within,
         via: rec.els[g.i].via,
+        drawn: by.get(g.i).drawn && {
+          by: by.get(g.i).drawn.by,
+          part: by.get(g.i).drawn.part,
+          each: g.members.map((m) => by.get(m.i).drawn.target),
+          called: g.members.length === 1 ? by.get(g.i).drawn.called : undefined,
+        },
         kind: g.kind === "tween" ? "tween" : "raw",
         loop: g.loop && {
           period: r3(g.loop.period),
@@ -720,22 +782,47 @@ async function toSheet(rec, save, { fitFor = Infinity } = {}) {
         ease: g.ease,
         step: g.members.length > 1 ? r3(g.step) : undefined,
         from: g.from,
-        off: g.kind === "tween" && !g.loop ? off(g) : undefined,
+        off:
+          g.kind === "tween" && !g.loop && !by.get(g.i).drawn
+            ? off(g)
+            : undefined,
         on: g.on,
         keys: g.keys,
         members: g.members.map((m) => ({
-          layer: m.i,
+          layer: by.get(m.i).canvas ?? m.i,
           at: r3(m.start - g.start),
           k: g.from ? g.ranks.get(m.i) : undefined,
           props: Object.fromEntries(
             Object.entries(m.props).map(([p, v]) => [
               p,
-              v.map((x) => (typeof x === "string" ? x : r3all(x))),
+              p.startsWith("gl.")
+                ? v
+                : v.map((x) => (typeof x === "string" ? x : r3all(x))),
             ]),
           ),
         })),
       })),
     });
+    // a canvas that moves without a single number behind it still has its pictures
+    const { motions } = scenes.at(-1);
+    for (const d of sc.drawings ?? []) {
+      if (!d.fine || d.list.length < 8) continue;
+      if (motions.some((m) => m.drawn && m.members[0].layer === d.i)) continue;
+      const [first, last] = [d.list[1].f, d.list.at(-1).f],
+        l = d.about;
+      motions.push({
+        id: `${n}.${motions.length}`,
+        name: nameOf(l),
+        selector: l.path,
+        tag: "canvas",
+        kind: "raw",
+        frame: d.frame,
+        drawn: { by: "film", each: [] },
+        start: r3(Math.max(0, (first - sc.f0) / hz)),
+        dur: r3(Math.max(0.1, (last - first) / hz)),
+        members: [{ layer: d.i, at: 0, props: {} }],
+      });
+    }
   }
   return {
     url: rec.url,

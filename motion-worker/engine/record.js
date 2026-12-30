@@ -14,6 +14,41 @@ const src = (f) => fs.readFileSync(path.join(here, f), "utf8");
 /** elements in the first frame count from here, in the second from twice this */
 const INDOORS = 1e5;
 
+/** Goes on at the same speed from beginning to end. */
+const ticks = (T, end) => {
+  const a = T[0],
+    b = T.at(-1);
+  if (T.length < 60 || b[0] < end - 30 || b[0] - a[0] < end * 0.5) return false;
+  const [m, n] = [T[T.length >> 2], T[(T.length * 3) >> 2]],
+    pace = (n[1] - m[1]) / (n[0] - m[0]),
+    speeds = [];
+  for (let k = 1; k < T.length; k++)
+    if (T[k][0] > T[k - 1][0])
+      speeds.push((T[k][1] - T[k - 1][1]) / (T[k][0] - T[k - 1][0]));
+  return (
+    pace !== 0 &&
+    speeds.filter((s) => Math.abs(s - pace) < Math.abs(pace) * 0.02).length >
+      speeds.length * 0.85
+  );
+};
+
+/** Numbers in a canvas can be of any size, so they're measured against how far each of them ever goes. */
+const measure = (dump, end) => {
+  for (const [k, all] of [dump.tracks, dump.swept ?? {}].flatMap(
+    Object.entries,
+  )) {
+    const [i, prop] = k.split("|"),
+      { span, drawn } = dump.els[i];
+    if (!drawn || !prop.startsWith("gl.")) continue;
+    const unit = span[prop][1] - span[prop][0] || 1;
+    (dump.els[i].unit ||= {})[prop] = unit;
+    for (const s of all) s[1] /= unit;
+  }
+  // a clock that a shader reads the time from isn't a movement
+  for (const [k, T] of Object.entries(dump.tracks))
+    if (/\|gl\./.test(k) && ticks(T, end)) delete dump.tracks[k];
+};
+
 /** Takes the first of these browsers that can really open a page. */
 async function open(browsers, options) {
   for (const [i, one] of browsers.entries()) {
@@ -104,6 +139,7 @@ async function record(
     await p.addInitScript(src("clock.js"));
     await p.addInitScript(src("sampler.js"));
     if (drawings) await p.addInitScript(src("drawings.js"));
+    else await p.addInitScript(src("drawn.js"));
     const keep = drawings && { select: drawings, scale: drawingScale };
     onStep({ at: "open" }, 0.05);
     await p.goto(url, { waitUntil: "load", timeout: 25000 });
@@ -147,8 +183,11 @@ async function record(
           kid.frame
             .evaluate(
               async ([to, dt]) => {
-                while (window.__f < to) {
-                  __clock.step(dt);
+                let rolling = window.__film?.start(to - window.__f);
+                for (let k = 0; window.__f < to; k++) {
+                  if (rolling && k % __film.every === 0)
+                    rolling = __film.step(window.__f, () => __clock.step(dt));
+                  else __clock.step(dt);
                   await __clock.breathe(0);
                   __sample(window.__f++);
                 }
@@ -166,8 +205,12 @@ async function record(
         async ([n, still, dt, keep, every]) => {
           let quiet = 0,
             last = -1;
+          const film = !keep && window.__film?.start(n);
+          let rolling = film;
           for (let k = 0; k < n; k++) {
-            __clock.step(dt);
+            if (rolling && k % __film.every === 0)
+              rolling = __film.step(window.__f, () => __clock.step(dt));
+            else __clock.step(dt);
             await __clock.breathe(0);
             __sample(window.__f++);
             if (keep && k % every === 0) __keepDrawings(window.__f - 1, keep);
@@ -342,6 +385,10 @@ async function record(
           return [];
         kid.box = at;
         const list = await kid.frame.evaluate(pick, { f0, f1, max: 12 }),
+          films = await kid.frame.evaluate(
+            ([ids, f0, f1]) => window.__film?.take(ids, f0, f1) ?? [],
+            [list.filter((l) => !l.drawn).map((l) => l.i), f0, f1],
+          ),
           id = (i) => i + n * INDOORS,
           move = (v) => v && [v[0] + at.x, v[1] + at.y],
           slide = (b) => ({
@@ -362,9 +409,18 @@ async function record(
             r: Math.min(a.r, b.r),
             b: Math.min(a.b, b.b),
           });
+        kid.films = films.map((d) => ({
+          ...d,
+          i: id(d.i),
+          parent: d.parent === null ? at.up : id(d.parent),
+          rect: [d.rect[0] + at.x, d.rect[1] + at.y, d.rect[2], d.rect[3]],
+          clip: edge,
+          frame: at.path,
+        }));
         return list.map((l) => ({
           ...l,
           i: id(l.i),
+          canvas: l.canvas === undefined ? undefined : id(l.canvas),
           frame: at.path,
           parent: l.parent === null ? at.up : id(l.parent),
           rect: slide(l.rect),
@@ -382,6 +438,27 @@ async function record(
         return [];
       }
     };
+    /** Films the canvases of a scene that follows the scroll, from a number of places along the way. */
+    const along = ({ y, f0, f1, step }) =>
+      p.evaluate(
+        async ([y, f0, f1, step]) => {
+          if (!window.__film?.start(1)) return;
+          const n = 16;
+          for (let k = 0; k <= n; k++) {
+            const f = Math.round(f0 + ((f1 - f0) * k) / n);
+            scrollTo({ top: f * step, behavior: "instant" });
+            dispatchEvent(new Event("scroll"));
+            await __clock.breathe(18);
+            for (let t = 0; t < 1200; t += 100) __clock.step(100);
+            if (!__film.step(f, () => __clock.step(100))) break;
+          }
+          scrollTo({ top: y, behavior: "instant" });
+          dispatchEvent(new Event("scroll"));
+          await __clock.breathe(18);
+          for (let t = 0; t < 2000; t += 100) __clock.step(100);
+        },
+        [y, f0, f1, step],
+      );
     const shoot = async (y, f0, f1, more) => {
       const sc = { y, f0, f1, width, height, layers: [], images: {}, ...more };
       scenes.push(sc);
@@ -396,14 +473,32 @@ async function record(
       });
       delete sc.only;
       delete sc.not;
-      if (sc.who && !sc.layers.length) return scenes.pop();
-      const inside = new Map();
+      // what's inside a canvas has no picture of its own, the canvas gets filmed as a whole
+      sc.things = sc.layers.filter((l) => l.drawn);
+      sc.layers = sc.layers.filter((l) => !l.drawn);
+      if (sc.who && !sc.layers.length && !sc.things.length) return scenes.pop();
+      if (!keep) {
+        if (sc.by === "scroll" && sc.things.length) await along(sc);
+        sc.drawings = await p.evaluate(
+          ([ids, f0, f1]) => window.__film?.take(ids, f0, f1),
+          [sc.layers.map((l) => l.i), f0, f1],
+        );
+      }
+      const inside = new Map(),
+        dressed = new Set();
       if (!sc.by && !sc.wheel)
         for (const [n, kid] of kids.entries())
           for (const l of await indoors(kid, n + 1, f0, f1)) {
-            inside.set(l.i, kid);
-            sc.layers.push(l);
+            if (!l.drawn) inside.set(l.i, kid);
+            (l.drawn ? sc.things : sc.layers).push(l);
           }
+      for (const kid of kids) {
+        if (kid.films?.length) {
+          (sc.drawings ??= []).push(...kid.films);
+          dressed.add(kid);
+        }
+        kid.films = undefined;
+      }
       if (keep) {
         sc.drawings = await p.evaluate(
           (ids) => __takeDrawings(ids),
@@ -418,7 +513,7 @@ async function record(
           ([c, on]) => document.documentElement.classList.toggle(c, on),
           [c, on],
         );
-      const within = [...new Set(inside.values())];
+      const within = [...new Set([...inside.values(), ...dressed])];
       // what moves in there stays out of every picture but its own
       for (const kid of within) await cls("mx-plate", true, kid.frame);
       await cls("mx-shoot", true);
@@ -426,7 +521,9 @@ async function record(
       sc.images.plate = await p.screenshot({ type: "png" });
       await cls("mx-plate", false);
       await cls("mx-solo", true);
+      const filmed = new Set(keep ? [] : sc.drawings?.map((d) => d.i));
       for (const l of sc.layers) {
+        if (filmed.has(l.i)) continue;
         const kid = inside.get(l.i),
           on = kid?.frame ?? p,
           i = l.i % INDOORS,
@@ -676,7 +773,7 @@ async function record(
             found.frames,
             Math.ceil(Math.max(...mine.map((l) => l.b)) / step),
           ),
-          { by: "scroll", at: y / step, only: mine.map((l) => l.i) },
+          { by: "scroll", at: y / step, step, only: mine.map((l) => l.i) },
         );
       }
       await p.evaluate(async () => {
@@ -823,6 +920,7 @@ async function record(
           async ([y, dt]) => {
             const from = scrollY,
               scan = [];
+            let rolling = window.__film?.start(312);
             for (let k = 1; k <= 15; k++) {
               scrollTo({
                 top: from + ((y - from) * k) / 15,
@@ -832,7 +930,9 @@ async function record(
               await __clock.breathe(18);
               scan.push([window.__f, Math.round(scrollY)]);
               for (let j = 0; j < 3; j++) {
-                __clock.step(dt);
+                if (rolling && !j && k % 3 === 0)
+                  rolling = __film.step(window.__f, () => __clock.step(dt));
+                else __clock.step(dt);
                 await __clock.breathe(0);
                 __sample(window.__f++);
               }
@@ -893,6 +993,7 @@ async function record(
     }
     onStep({ at: "timing" }, 0.9);
     const dump = await p.evaluate(() => __dump());
+    measure(dump, f);
     // the frames' elements come after the page's own
     for (const [n, kid] of kids.entries()) {
       const more = await kid.frame.evaluate(() => __dump()).catch(() => null),
@@ -900,7 +1001,14 @@ async function record(
         id = (i) =>
           Math.floor(i / INDOORS) === n + 1 ? first + (i % INDOORS) : i;
       for (const sc of scenes) {
-        sc.layers = sc.layers.filter((l) => more || id(l.i) === l.i);
+        for (const what of ["layers", "things", "drawings"])
+          sc[what] = sc[what]?.filter((l) => more || id(l.i) === l.i);
+        for (const l of [...(sc.things ?? []), ...(sc.drawings ?? [])]) {
+          l.i = id(l.i);
+          if (l.canvas !== undefined) l.canvas = id(l.canvas);
+          if (l.parent != null) l.parent = id(l.parent);
+          if (l.frame) l.ways = l.ways?.map(([sel, m]) => [sel, m.map(id)]);
+        }
         for (const l of sc.layers) {
           if (sc.images[l.i]) {
             const picture = sc.images[l.i];
@@ -913,6 +1021,7 @@ async function record(
         }
       }
       if (!more) continue;
+      measure(more, f);
       for (const e of more.els)
         dump.els.push({ ...e, up: e.up < 0 ? -1 : e.up + first });
       for (const what of ["tracks", "still"])
